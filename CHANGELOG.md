@@ -11,6 +11,7 @@ and this project adheres to
 ### Added
 
 - 🤖(agents) add AGENTS.md and AI skills
+- ✨(backend) add file-scanner malware webhook endpoint
 
 ### Fixed
 
