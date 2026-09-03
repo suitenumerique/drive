@@ -12,6 +12,7 @@ and this project adheres to
 
 - 🤖(agents) add AGENTS.md and AI skills
 - ✨(backend) add file-scanner malware webhook endpoint
+- 🔧(backend) make malware reschedule delay configurable
 
 ### Fixed
 
