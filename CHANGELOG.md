@@ -11,6 +11,7 @@ and this project adheres to
 ### Fixed
 
 - 🐛(frontend) fix invitation pagination in ShareModal
+-  ✅(backend) accept optional full_name when creating e2e test users
 
 ## [v1.3.0] - 2026-12-14
 
