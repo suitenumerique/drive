@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- 🐛(frontend) fix image type declarations to match Next.js StaticImageData
+
 ## [v1.3.0] - 2026-12-14
 
 ### Added
