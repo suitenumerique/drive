@@ -1384,6 +1384,9 @@ class Item(TreeModel, BaseModel):
         ),
     )
 
+    # Keep the path required, TreeModel declares it nullable
+    path = PathField(unique=True)
+
     label_size = 7
 
     objects = ItemManager()
