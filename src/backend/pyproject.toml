@@ -53,6 +53,7 @@ dependencies = [
     "gunicorn==27.0.1",
     "jsonschema==4.26.0",
     "markdown==3.11.3",
+    "menshen-client==0.2.0",
     "mozilla-django-oidc<5.0.0",
     "nested-multipart-parser==1.6.0",
     "posthog==8.1.0",
