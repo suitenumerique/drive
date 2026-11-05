@@ -14,7 +14,8 @@ and this project adheres to
 
 ### Changed
 
-- ♻️(backend) deprecate EXTERNAL_API_AUD_ITEM_ATTRIBUTES for EXTERNAL_API_AUD_SETTINGS
+- ♻️(backend) deprecate EXTERNAL_API_AUD_ITEM_ATTRIBUTES,
+  replaced by EXTERNAL_API_AUD_SETTINGS
 - 🔧(backend) time out the connections to the redis cache
 - 🔧(helm) probe the celery workers with a heartbeat file
 - 🔊(backend) log the gunicorn messages as JSON with the request id
@@ -22,6 +23,7 @@ and this project adheres to
 ### Fixed
 
 - 🐛(backend) analyse uploads even if the storage cache invalidation fails
+- 💄(frontend) default to the neutral gray theme
 
 ## [v1.1.1] - 2026-11-23
 
