@@ -2361,16 +2361,30 @@ class ItemViewSet(
             logger.debug("Item '%s' is not previewable", item.id)
             raise drf.exceptions.PermissionDenied()
 
-        # Generate S3 authorization headers using the extracted URL parameters
-        authorization = utils.generate_s3_authorization_headers(f"{url_params.get('key'):s}")
+        # Sign the item's actual storage key: blobs/<hash> when the item is attached
+        # to a blob, the historical item/<uuid>/<filename> key otherwise.
+        storage_key = item.file_key
+        signed_request = utils.generate_s3_authorization_headers(storage_key)
 
-        headers = dict(authorization.headers)
+        headers = dict(signed_request.headers)
+        # Nginx proxies to this path instead of the public URL one, so blob-backed
+        # items are served from their content-addressed key. The path is taken from
+        # the presigned URL to keep the exact encoding the signature covers.
+        headers["X-Storage-Path"] = urlparse(signed_request.url).path
         # Downloads are always attachments. A preview of active content (e.g. SVG)
         # is forced to download too, so opening the preview URL directly in a
         # browser cannot run scripts on the application origin. The in-app preview,
         # fetched as a subresource, ignores Content-Disposition and keeps working.
-        if not url_params.get("preview") or utils.is_active_content_mimetype(item.mimetype):
+        attachment = not url_params.get("preview") or utils.is_active_content_mimetype(
+            item.mimetype
+        )
+        if attachment:
             headers["Content-Disposition"] = "attachment"
+        if item.blob_id is not None:
+            # The blob key no longer carries the filename: reinject it, along with
+            # the inline/attachment disposition, for the proxy to forward.
+            disposition = "attachment" if attachment else "inline"
+            headers["X-Content-Disposition"] = f'{disposition}; filename="{item.filename}"'
 
         return drf.response.Response("authorized", headers=headers, status=200)
 
