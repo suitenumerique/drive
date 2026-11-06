@@ -28,7 +28,7 @@ import {
   useGlobalExplorer,
 } from "../components/GlobalExplorerContext";
 import { useDownloadItem } from "@/features/items/hooks/useDownloadItem";
-import { baseApiUrl } from "@/features/api/utils";
+import { useExportItem } from "@/features/items/hooks/useExportItem";
 import { ConfirmationLeaveModal } from "../components/modals/ConfirmationLeaveModal";
 import { ExplorerRenameItemModal } from "../components/modals/ExplorerRenameItemModal";
 import { ExplorerCreateFolderModal } from "../components/modals/ExplorerCreateFolderModal";
@@ -80,6 +80,7 @@ export const useItemActionMenuItems = ({
   const { setRightPanelForcedItem, setRightPanelOpen, ...explorerContext } =
     useGlobalExplorer();
   const { handleDownloadItem } = useDownloadItem();
+  const { exportItem } = useExportItem();
   const {
     deleteItems: deleteItem,
     modals: deleteModals,
@@ -205,7 +206,7 @@ export const useItemActionMenuItems = ({
         label: t("explorer.item.actions.download"),
         isHidden: !folder.abilities?.export || minimal,
         callback: () => {
-          window.location.href = `${baseApiUrl()}items/${folder.id}/export/`;
+          exportItem(folder.id);
         },
       },
       {
