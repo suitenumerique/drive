@@ -20,7 +20,7 @@ from django.db import DatabaseError, IntegrityError, transaction
 from django.db import models as db
 from django.db.models.expressions import RawSQL
 from django.db.models.functions import Coalesce
-from django.http import StreamingHttpResponse
+from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -58,7 +58,7 @@ from core.services.accesses import (
     batch_share_process_rows,
     synchronize_descendants_accesses,
 )
-from core.services.item_exports import build_zip_stream, export_descendants
+from core.services.item_exports import EXPORT_KEY_BASE
 from core.services.sdk_relay import SDKRelayManager
 from core.services.search_indexers import (
     get_file_indexer,
@@ -67,6 +67,7 @@ from core.services.search_indexers import (
 from core.services.uploads import reserve_upload
 from core.storage.cache import invalidate_storage_used_cache
 from core.tasks.item import duplicate_file, process_item_purge, rename_file
+from core.tasks.item_exports import build_item_export
 from core.utils.analytics import posthog_capture
 from wopi.conversion import exceptions as conversion_exceptions
 from wopi.conversion.services import prepare_conversion
@@ -95,6 +96,9 @@ FILE_EXT_REGEX = '[^.\\/:*?&"<>|\r\n]+'
 MEDIA_STORAGE_URL_PATTERN = re.compile(
     f"{settings.MEDIA_URL:s}(?P<preview>preview/)?"
     f"(?P<key>{ITEM_FOLDER:s}/(?P<pk>{UUID_REGEX:s})/.*{FILE_EXT_REGEX:s})$"
+)
+MEDIA_EXPORT_URL_PATTERN = re.compile(
+    f"{settings.MEDIA_URL:s}{EXPORT_KEY_BASE:s}/(?P<pk>{UUID_REGEX:s})/(?P<export_id>{UUID_REGEX:s})\\.zip$"
 )
 # pylint: disable=too-many-ancestors
 
@@ -452,6 +456,8 @@ class ItemViewSet(
     breadcrumb_serializer_class = serializers.BreadcrumbItemSerializer
     recents_serializer_class = serializers.ListItemLightSerializer
     favorite_list_serializer_class = serializers.ListItemLightSerializer
+    export_serializer_class = serializers.ItemExportSerializer
+    export_detail_serializer_class = serializers.ItemExportSerializer
     throttle_classes = []
 
     def get_throttles(self):
@@ -2127,7 +2133,7 @@ class ItemViewSet(
         posthog_capture("item_left", request.user, {}, item=item)
         return drf.response.Response(status=drf.status.HTTP_204_NO_CONTENT)
 
-    def _authorize_subrequest(self, request, pattern):
+    def _authorize_subrequest(self, request, pattern, ability=None):
         """
         Shared method to authorize access based on the original URL of an Nginx subrequest
         and user permissions. Returns a dictionary of URL parameters if authorized.
@@ -2144,6 +2150,7 @@ class ItemViewSet(
 
         Parameters:
         - pattern: The regex pattern to extract identifiers from the URL.
+        - ability: The ability key to check, defaults to the view action.
 
         Returns:
         - A dictionary of URL parameters if the request is authorized.
@@ -2193,7 +2200,8 @@ class ItemViewSet(
 
         user_abilities = item.get_abilities(request.user)
 
-        if not user_abilities.get(self.action, False):
+        ability = ability or self.action
+        if not user_abilities.get(ability, False):
             logger.debug("User '%s' lacks permission for item '%s'", request.user.id, pk)
             raise drf.exceptions.PermissionDenied()
 
@@ -2223,23 +2231,70 @@ class ItemViewSet(
             headers={"Location": redirect_url},
         )
 
-    @drf.decorators.action(detail=True, methods=["get"], url_path="export")
+    @extend_schema(request=None, responses={201: serializers.ItemExportSerializer})
+    @drf.decorators.action(detail=True, methods=["post"], url_path="export")
     def export(self, request, *args, **kwargs):
         """
-        Stream a recursive ZIP archive of a folder's content.
+        Start building a recursive ZIP archive of a folder's content.
+
+        The archive is built by a celery task in object storage: poll the
+        returned export until its state is "ready", then follow its
+        "download_url" to download the archive.
         """
         folder = self.get_object()
 
-        descendants = export_descendants(folder)
-        zip_stream = build_zip_stream(descendants)
+        export = models.ItemExport.objects.create(
+            item=folder,
+            created_by=request.user if request.user.is_authenticated else None,
+        )
+        build_item_export.delay(str(export.id))
 
         posthog_capture("item_exported", request.user, {}, item=folder)
 
-        encoded_name = quote(f"{folder.title}.zip", safe="")
-        return StreamingHttpResponse(
-            zip_stream,
-            content_type="application/zip",
-            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}"},
+        serializer = self.get_serializer(export)
+        return drf.response.Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(responses=serializers.ItemExportSerializer)
+    @drf.decorators.action(
+        detail=True,
+        methods=["get"],
+        url_path=r"export/(?P<export_id>[^/.]+)",
+        url_name="export-detail",
+    )
+    def export_detail(self, request, *args, **kwargs):
+        """Return the state of a folder export archive build."""
+        folder = self.get_object()
+        export = get_object_or_404(folder.exports, pk=kwargs["export_id"])
+        serializer = self.get_serializer(export)
+        return drf.response.Response(serializer.data)
+
+    @extend_schema(responses={302: None})
+    @drf.decorators.action(
+        detail=True,
+        methods=["get"],
+        url_path=r"export/(?P<export_id>[^/.]+)/download",
+        url_name="export-download",
+    )
+    def export_download(self, request, *args, **kwargs):
+        """
+        Download a ready folder export archive.
+
+        Redirects to the media URL of the archive, authorized by the media-auth
+        mechanism like any other item file.
+        """
+        folder = self.get_object()
+        export = get_object_or_404(folder.exports, pk=kwargs["export_id"])
+
+        if export.state != models.ItemExportStateChoices.READY or not export.file_key:
+            return drf.response.Response(
+                {"detail": "The export archive is not ready yet."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        redirect_url = f"{settings.MEDIA_BASE_URL}{settings.MEDIA_URL}{quote(export.file_key)}"
+        return drf.response.Response(
+            status=status.HTTP_302_FOUND,
+            headers={"Location": redirect_url},
         )
 
     @drf.decorators.action(detail=False, methods=["get"], url_path="media-auth")
@@ -2256,21 +2311,40 @@ class ItemViewSet(
         The response also carries a Content-Disposition for downloads and active
         content previews, which the proxy relays to the client response.
         """
-        url_params, _, _, item = self._authorize_subrequest(request, MEDIA_STORAGE_URL_PATTERN)
-        if item.type != models.ItemTypeChoices.FILE:
-            logger.debug("Item '%s' is not a file", item.id)
-            raise drf.exceptions.PermissionDenied()
+        original_url = request.META.get("HTTP_X_ORIGINAL_URL", "")
+        if MEDIA_EXPORT_URL_PATTERN.search(unquote(urlparse(original_url).path)):
+            # Folder export archives are authorized with the export ability and
+            # can only be downloaded once their build is ready.
+            url_params, _, _, item = self._authorize_subrequest(
+                request, MEDIA_EXPORT_URL_PATTERN, ability="export"
+            )
+            export_id = url_params.get("export_id")
+            if not models.ItemExport.objects.filter(
+                id=export_id,
+                item=item,
+                state=models.ItemExportStateChoices.READY,
+            ).exists():
+                logger.debug("Export '%s' of item '%s' is not ready", export_id, item.id)
+                raise drf.exceptions.PermissionDenied()
+            key = f"{EXPORT_KEY_BASE:s}/{item.id!s}/{export_id!s}.zip"
+        else:
+            url_params, _, _, item = self._authorize_subrequest(request, MEDIA_STORAGE_URL_PATTERN)
+            if item.type != models.ItemTypeChoices.FILE:
+                logger.debug("Item '%s' is not a file", item.id)
+                raise drf.exceptions.PermissionDenied()
 
-        if item.upload_state == models.ItemUploadStateChoices.PENDING:
-            logger.debug("Item '%s' is not ready", item.id)
-            raise drf.exceptions.PermissionDenied()
+            if item.upload_state == models.ItemUploadStateChoices.PENDING:
+                logger.debug("Item '%s' is not ready", item.id)
+                raise drf.exceptions.PermissionDenied()
 
-        if url_params.get("preview") and not utils.is_previewable_item(item):
-            logger.debug("Item '%s' is not previewable", item.id)
-            raise drf.exceptions.PermissionDenied()
+            if url_params.get("preview") and not utils.is_previewable_item(item):
+                logger.debug("Item '%s' is not previewable", item.id)
+                raise drf.exceptions.PermissionDenied()
+
+            key = f"{url_params.get('key'):s}"
 
         # Generate S3 authorization headers using the extracted URL parameters
-        authorization = utils.generate_s3_authorization_headers(f"{url_params.get('key'):s}")
+        authorization = utils.generate_s3_authorization_headers(key)
 
         headers = dict(authorization.headers)
         # Downloads are always attachments. A preview of active content (e.g. SVG)

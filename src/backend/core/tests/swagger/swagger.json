@@ -549,9 +549,9 @@
             }
         },
         "/api/v1.0/items/{id}/export/": {
-            "get": {
-                "operationId": "items_export_retrieve",
-                "description": "Stream a recursive ZIP archive of a folder's content.",
+            "post": {
+                "operationId": "items_export_create",
+                "description": "Start building a recursive ZIP archive of a folder's content.\n\nThe archive is built by a celery task in object storage: poll the\nreturned export until its state is \"ready\", then follow its\n\"download_url\" to download the archive.",
                 "parameters": [
                     {
                         "in": "path",
@@ -568,14 +568,89 @@
                     "items"
                 ],
                 "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ItemExport"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1.0/items/{id}/export/{export_id}/": {
+            "get": {
+                "operationId": "items_export_detail_retrieve",
+                "description": "Return the state of a folder export archive build.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "primary key for the record as UUID"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "export_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "items"
+                ],
+                "responses": {
                     "200": {
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/Item"
+                                    "$ref": "#/components/schemas/ItemExport"
                                 }
                             }
                         },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1.0/items/{id}/export/{export_id}/download/": {
+            "get": {
+                "operationId": "items_export_download_retrieve",
+                "description": "Download a ready folder export archive.\n\nRedirects to the media URL of the archive, authorized by the media-auth\nmechanism like any other item file.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "primary key for the record as UUID"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "export_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "items"
+                ],
+                "responses": {
+                    "302": {
                         "description": ""
                     }
                 }
@@ -2830,6 +2905,68 @@
                     }
                 }
             },
+            "ItemExport": {
+                "type": "object",
+                "description": "Serialize folder export archives built in the background.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "readOnly": true,
+                        "description": "primary key for the record as UUID"
+                    },
+                    "item": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ItemLight"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "state": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/StateEnum"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "error": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "download_url": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true,
+                        "description": "Return the download endpoint URL once the archive is ready."
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "title": "Created on",
+                        "description": "date and time at which a record was created"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "title": "Updated on",
+                        "description": "date and time at which a record was last updated"
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "download_url",
+                    "error",
+                    "id",
+                    "item",
+                    "state",
+                    "updated_at"
+                ]
+            },
             "ItemLight": {
                 "type": "object",
                 "description": "Minimal item serializer for nesting in item accesses.",
@@ -3893,6 +4030,16 @@
                     "url_preview",
                     "user_role"
                 ]
+            },
+            "StateEnum": {
+                "enum": [
+                    "pending",
+                    "building",
+                    "ready",
+                    "failed"
+                ],
+                "type": "string",
+                "description": "* `pending` - Pending\n* `building` - Building\n* `ready` - Ready\n* `failed` - Failed"
             },
             "TypeEnum": {
                 "enum": [

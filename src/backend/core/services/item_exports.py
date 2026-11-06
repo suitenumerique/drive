@@ -1,4 +1,4 @@
-"""Service for exporting item folders as streaming ZIP archives."""
+"""Service for exporting item folders as ZIP archives in object storage."""
 
 import logging
 
@@ -11,6 +11,7 @@ from core import models
 logger = logging.getLogger(__name__)
 
 DEFAULT_STORAGE_READ_CHUNK_SIZE = 64 * 1024
+EXPORT_KEY_BASE = "export"
 
 
 def iter_storage_chunks(file_key, chunk_size=DEFAULT_STORAGE_READ_CHUNK_SIZE):
@@ -78,3 +79,50 @@ def build_zip_stream(descendants):
                 arcname=archive_path,
             )
     return zip_stream
+
+
+def export_storage_key(item_id, export_id):
+    """Return the storage key of a folder export archive."""
+    return f"{EXPORT_KEY_BASE}/{item_id!s}/{export_id!s}.zip"
+
+
+class IteratorReader:
+    """Adapt a bytes iterator to the read() interface expected by boto3 upload_fileobj."""
+
+    def __init__(self, chunks):
+        self._chunks = iter(chunks)
+        self._buffer = b""
+
+    def read(self, size=-1):
+        """Return up to size bytes, consuming the iterator as needed."""
+        while size < 0 or len(self._buffer) < size:
+            try:
+                self._buffer += next(self._chunks)
+            except StopIteration:
+                break
+        if size < 0:
+            data, self._buffer = self._buffer, b""
+        else:
+            data, self._buffer = self._buffer[:size], self._buffer[size:]
+        return data
+
+
+def build_export_archive(folder, export_id):
+    """
+    Build the folder's ZIP archive and upload it to object storage.
+
+    The archive is streamed to storage part by part so the whole archive is
+    never held in memory. Returns the storage key of the uploaded archive.
+    """
+    file_key = export_storage_key(folder.id, export_id)
+    zip_stream = build_zip_stream(export_descendants(folder))
+    s3_client = default_storage.connection.meta.client
+    # A failed upload must not leave a downloadable object behind: s3transfer
+    # aborts its multipart upload when the read fails, and a failed PUT does
+    # not create the object.
+    s3_client.upload_fileobj(
+        Fileobj=IteratorReader(zip_stream),
+        Bucket=default_storage.bucket_name,
+        Key=file_key,
+    )
+    return file_key

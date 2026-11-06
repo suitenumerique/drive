@@ -1,6 +1,7 @@
 """Tests for the item_exports service."""
 
 import uuid
+import zipfile
 from io import BytesIO
 from unittest import mock
 
@@ -9,7 +10,13 @@ from django.core.files.storage import default_storage
 import pytest
 
 from core import factories, models
-from core.services.item_exports import export_descendants, iter_storage_chunks
+from core.services.item_exports import (
+    IteratorReader,
+    build_export_archive,
+    export_descendants,
+    export_storage_key,
+    iter_storage_chunks,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -167,3 +174,71 @@ def test_services_item_exports_export_descendants_skips_soft_deleted_descendants
     descendants = list(export_descendants(folder))
 
     assert [archive_path for _, archive_path in descendants] == ["keep.txt"]
+
+
+def test_services_item_exports_export_storage_key():
+    """The archive key embeds the item and export ids."""
+    item_id = uuid.uuid4()
+    export_id = uuid.uuid4()
+
+    assert export_storage_key(item_id, export_id) == f"export/{item_id!s}/{export_id!s}.zip"
+
+
+def test_services_item_exports_iterator_reader_reads_across_chunks():
+    """read() serves bytes spanning several chunks of the wrapped iterator."""
+    reader = IteratorReader(iter([b"ab", b"cde", b"f"]))
+
+    assert reader.read(3) == b"abc"
+    assert reader.read(2) == b"de"
+    assert reader.read() == b"f"
+    assert reader.read(1) == b""
+
+
+def test_services_item_exports_build_export_archive_uploads_zip():
+    """The archive is uploaded under the export key and holds the folder content."""
+    folder = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER)
+    factories.ItemFactory(
+        parent=folder,
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        upload_bytes=b"hello",
+        upload_bytes__filename="hello.txt",
+    )
+    export_id = uuid.uuid4()
+
+    file_key = build_export_archive(folder, export_id)
+
+    try:
+        assert file_key == export_storage_key(folder.id, export_id)
+        with default_storage.open(file_key, "rb") as fh:
+            payload = fh.read()
+        with zipfile.ZipFile(BytesIO(payload)) as archive:
+            assert archive.namelist() == ["hello.txt"]
+            assert archive.read("hello.txt") == b"hello"
+    finally:
+        default_storage.delete(file_key)
+
+
+def test_services_item_exports_build_export_archive_missing_object():
+    """A file missing from storage becomes an empty entry in the uploaded archive."""
+    folder = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER)
+    orphan = factories.ItemFactory(
+        parent=folder,
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        upload_bytes=b"gone",
+        upload_bytes__filename="gone.txt",
+    )
+    default_storage.delete(orphan.file_key)
+    export_id = uuid.uuid4()
+
+    file_key = build_export_archive(folder, export_id)
+
+    try:
+        with default_storage.open(file_key, "rb") as fh:
+            payload = fh.read()
+        with zipfile.ZipFile(BytesIO(payload)) as archive:
+            assert archive.namelist() == ["gone.txt"]
+            assert archive.read("gone.txt") == b""
+    finally:
+        default_storage.delete(file_key)

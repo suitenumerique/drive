@@ -181,3 +181,13 @@ class InvitationFactory(factory.django.DjangoModelFactory):
     item = factory.SubFactory(ItemFactory)
     role = factory.fuzzy.FuzzyChoice([role[0] for role in RoleChoices.choices])
     issuer = factory.SubFactory(UserFactory)
+
+
+class ItemExportFactory(factory.django.DjangoModelFactory):
+    """A factory to create folder export records."""
+
+    class Meta:
+        model = models.ItemExport
+
+    item = factory.SubFactory(ItemFactory)
+    state = models.ItemExportStateChoices.PENDING
