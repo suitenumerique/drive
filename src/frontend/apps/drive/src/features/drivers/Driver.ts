@@ -160,7 +160,7 @@ export abstract class Driver {
   ): Promise<void>;
   abstract deleteAccess(payload: DTODeleteAccess): Promise<void>;
   // Invitations
-  abstract getItemInvitations(itemId: string): Promise<APIList<Invitation>>;
+  abstract getItemInvitations(itemId: string, page?: number): Promise<APIList<Invitation>>;
   abstract createInvitation(data: DTOCreateInvitation): Promise<Invitation>;
   abstract deleteInvitation(payload: DTODeleteInvitation): Promise<void>;
   abstract updateInvitation(payload: DTOUpdateInvitation): Promise<Invitation>;

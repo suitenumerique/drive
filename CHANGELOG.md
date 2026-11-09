@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- 🐛(frontend) fix invitation pagination in ShareModal
+
 ## [v1.3.0] - 2026-12-14
 
 ### Added
