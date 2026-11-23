@@ -21,6 +21,7 @@ and this project adheres to
 - ⬆️(backend) upgrade django-lasuite to 1.4.0
 - ✨(backend) raise the share import file limit to 500 rows,
   make it configurable
+- ⚡️(backend) speed up the share import on large folders
 
 ### Fixed
 

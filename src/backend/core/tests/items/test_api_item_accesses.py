@@ -1167,6 +1167,38 @@ def test_api_item_accesses_update_authenticated_owner_syncronize_descendants_acc
     )
 
 
+def test_api_item_accesses_update_authenticated_owner_synchronize_descendants_accesses_team():
+    """
+    Updating the access of a team should remove the accesses of this team with a
+    lower role on the descendants of the item, and keep those of the other teams.
+    """
+    user = factories.UserFactory()
+
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER)
+    item = factories.ItemFactory(parent=root, type=models.ItemTypeChoices.FOLDER)
+
+    factories.UserItemAccessFactory(item=root, user=user, role="owner")
+
+    root_access = factories.TeamItemAccessFactory(item=root, team="lasuite", role="reader")
+    factories.TeamItemAccessFactory(item=item, team="lasuite", role="editor")
+    factories.TeamItemAccessFactory(item=item, team="other", role="editor")
+
+    response = client.put(
+        f"/api/v1.0/items/{root.id!s}/accesses/{root_access.id!s}/",
+        data={
+            "role": "administrator",
+        },
+        format="json",
+    )
+    assert response.status_code == 200
+
+    assert not models.ItemAccess.objects.filter(item=item, team="lasuite").exists()
+    assert models.ItemAccess.objects.filter(item=item, team="other").exists()
+
+
 def test_api_item_accesses_update_to_same_role_as_max_ancestors_role():
     """
     If the role is updated and is the same role as the max ancestors role,
