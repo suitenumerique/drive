@@ -2,7 +2,10 @@
 Test the item batch share API endpoint in drive's core app.
 """
 
+from unittest import mock
+
 from django.core import mail
+from django.core.cache import cache
 from django.test import override_settings
 
 import pytest
@@ -493,3 +496,46 @@ def test_api_item_batch_share_synchronizes_descendants():
     assert response.status_code == 200
     assert models.ItemAccess.objects.filter(item=item, user=shared_user, role="editor").exists()
     assert not models.ItemAccess.objects.filter(item=child, user=shared_user).exists()
+
+
+# Without EMAIL_URL_APP, the emails read their base url from the site: one more query
+@override_settings(ALLOW_SHARE_IMPORT_FILE=True, EMAIL_URL_APP="https://drive.example.com")
+@pytest.mark.parametrize(
+    "users_count, expected_queries, expected_cache_calls",
+    [(1, 22, 1), (20, 307, 20), (500, 7507, 500)],
+)
+def test_api_item_batch_share_cost(
+    users_count,
+    expected_queries,
+    expected_cache_calls,
+    django_assert_num_queries,
+    django_capture_on_commit_callbacks,
+):
+    """
+    Sharing a folder of 3 items with 1, 20 or 500 users should run the pinned
+    number of queries and cache invalidation calls.
+    """
+    user = factories.UserFactory()
+    item = factories.ItemFactory(users=[(user, "owner")], type=models.ItemTypeChoices.FOLDER)
+    child = factories.ItemFactory(parent=item, type=models.ItemTypeChoices.FOLDER)
+    factories.ItemFactory(parent=child)
+    rows = [
+        {"email": f"contact{index}@example.com", "role": "reader"} for index in range(users_count)
+    ]
+    for row in rows:
+        factories.UserFactory(email=row["email"])
+
+    client = APIClient()
+    client.force_login(user)
+
+    # The cache is invalidated once the transaction commits
+    with (
+        mock.patch.object(cache, "delete_many") as cache_delete_many,
+        django_assert_num_queries(expected_queries),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        response = client.post(batch_share_url(item), {"rows": rows}, format="json")
+
+    assert response.status_code == 200
+    assert response.json()["accesses_created"] == users_count
+    assert cache_delete_many.call_count == expected_cache_calls
