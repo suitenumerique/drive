@@ -29,7 +29,7 @@ Please ensure the following items are checked before submitting your pull reques
 * [ ] I have signed off my commits with `git commit --signoff` (DCO compliance)
 * [ ] I have signed my commits with my SSH or GPG key (`git commit -S`)
 * [ ] My commit messages follow the required format: `<gitmoji>(type) title description`
-* [ ] I have added a changelog entry under `## [Unreleased]` section (if noticeable change)
+* [ ] I have added a changelog entry under `## [Unreleased]` section, or asked for the `noChangeLog` label (if no noticeable change)
 
 ### AI requirements
 
