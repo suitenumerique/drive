@@ -1,0 +1,8 @@
+{% load i18n %}
+<ul>
+  {% for invitation in invitations %}
+    <li>{{ invitation.email }} ({{ invitation.role }}), {% translate "invited by" %} {{ invitation.issuer|default:"-" }}, {% if invitation.is_expired %}{% translate "expired" %}{% else %}{% translate "pending" %}{% endif %}</li>
+  {% empty %}
+    <li>-</li>
+  {% endfor %}
+</ul>

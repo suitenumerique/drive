@@ -1,5 +1,6 @@
 """Tests for the item admin class."""
 
+from datetime import timedelta
 from unittest import mock
 
 from django.conf import settings
@@ -7,6 +8,7 @@ from django.contrib import admin
 from django.db import connection
 from django.test import RequestFactory, override_settings
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 
 import pytest
 from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionStatus
@@ -321,6 +323,115 @@ def test_admin_items_change_view(client):
     html = response.content.decode()
     assert "text/x-drive-test" in html
     assert item.link_password not in html
+
+
+def test_admin_items_sharing():
+    """The item should show its restriction and the link combined with its ancestors."""
+    user = factories.UserFactory()
+    folder = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER,
+        link_reach="public",
+        link_role="editor",
+        users=[(user, "owner")],
+    )
+    subfolder = factories.ItemFactory(
+        parent=folder, type=models.ItemTypeChoices.FOLDER, link_reach=None
+    )
+    admin_instance = ItemAdmin(models.Item, admin.site)
+
+    assert admin_instance.computed_link(subfolder) == "public / editor"
+    assert admin_instance.is_restricted(subfolder) is False
+
+    subfolder = subfolder.restrict(user)
+
+    assert admin_instance.is_restricted(subfolder) is True
+
+
+@override_settings(
+    STORAGES={
+        **settings.STORAGES,
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+)
+def test_admin_items_change_view_invitations(client):
+    """The change view should list the pending invitations of the item."""
+    invitation = factories.InvitationFactory(email="john.doe@example.com")
+    client.force_login(factories.UserFactory(is_staff=True, is_superuser=True))
+
+    response = client.get(f"/admin/core/item/{invitation.item.pk}/change/")
+
+    assert response.status_code == 200
+    line = f"john.doe@example.com ({invitation.role}), invited by {invitation.issuer}, pending"
+    assert f"<li>{line}</li>" in response.content.decode()
+
+
+def _change_form_data(response):
+    """Return the data the change form of the response posts as it is shown."""
+    form = response.context["adminform"].form
+    data = {name: value for name, value in form.initial.items() if name in form.fields}
+    for inline in response.context["inline_admin_formsets"]:
+        formset = inline.formset
+        data.update(
+            {
+                formset.management_form.add_prefix(k): v
+                for k, v in formset.management_form.initial.items()
+            }
+        )
+        for inline_form in formset.forms:
+            data[inline_form.add_prefix("id")] = inline_form.instance.pk
+            data.update(
+                {
+                    inline_form.add_prefix(name): value
+                    for name, value in inline_form.initial.items()
+                    if name in inline_form.fields
+                }
+            )
+    return {name: value for name, value in data.items() if value is not None and value is not False}
+
+
+@override_settings(
+    STORAGES={
+        **settings.STORAGES,
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+)
+def test_admin_items_change_with_invitation_of_registered_user(client):
+    """Saving an item should work when one of its invitations targets a registered user."""
+    invitation = factories.InvitationFactory(email="john.doe@example.com")
+    # Expired, the invitation stays when its user signs up
+    models.Invitation.objects.filter(pk=invitation.pk).update(
+        created_at=timezone.now() - timedelta(seconds=settings.INVITATION_VALIDITY_DURATION + 1)
+    )
+    factories.UserFactory(email="john.doe@example.com")
+    client.force_login(factories.UserFactory(is_staff=True, is_superuser=True))
+    url = f"/admin/core/item/{invitation.item.pk}/change/"
+
+    response = client.post(url, {**_change_form_data(client.get(url)), "title": "Renamed"})
+
+    assert response.status_code == 302
+    invitation.item.refresh_from_db()
+    assert invitation.item.title == "Renamed"
+
+
+@override_settings(
+    STORAGES={
+        **settings.STORAGES,
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+)
+def test_admin_items_accesses_of_a_user(client):
+    """The access list filtered on a user should only list its accesses, read only."""
+    alice, bob = factories.UserFactory.create_batch(2)
+    folder = factories.ItemFactory(title="folder", users=[(alice, "owner"), (bob, "reader")])
+    factories.ItemFactory(title="other", users=[(bob, "owner")])
+    client.force_login(factories.UserFactory(is_staff=True, is_superuser=True))
+
+    response = client.get(f"/admin/core/itemaccess/?user={alice.pk}")
+
+    assert response.status_code == 200
+    assert [access.item for access in response.context["cl"].result_list] == [folder]
+    assert f'href="/admin/core/item/{folder.pk}/change/"' in response.content.decode()
+    assert client.get("/admin/core/itemaccess/add/").status_code == 403
 
 
 @override_settings(
