@@ -16,6 +16,7 @@ and this project adheres to
 - ⚡️(backend) cache the token introspections of the resource server
 - 🥅(backend) answer 503 when the token introspection is unavailable
 - ✨(backend) sign up new users to the marketing emails on first login
+- ✨(backend) add the read-only and operations support groups to the admin
 
 ### Fixed
 

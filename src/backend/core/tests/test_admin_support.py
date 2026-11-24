@@ -37,6 +37,20 @@ def _change_data(user, **data):
     return {"timezone": str(user.timezone), "is_active": "on", **data}
 
 
+def test_admin_support_groups_permissions():
+    """The support groups should be created with their permissions."""
+    permissions = {
+        group.name: set(group.permissions.values_list("codename", flat=True))
+        for group in Group.objects.filter(name__startswith="Support")
+    }
+
+    read = {"view_user", "view_item", "view_itemaccess", "view_invitation"}
+    assert permissions == {
+        "Support read-only": read,
+        "Support operations": {*read, "change_user"},
+    }
+
+
 def test_admin_support_view_no_actions(client):
     """Staff users who only view should browse the users and items without any action."""
     client = _staff_client(client, VIEW)
