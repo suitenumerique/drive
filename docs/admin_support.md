@@ -4,7 +4,7 @@ Every `migrate` creates two groups in the Django admin and resets their
 permissions, so a manual change to them does not last:
 
 - `Support read-only`: views the users, items, item accesses and invitations,
-  and the history of the items.
+  and the history of the items, also of purged items.
 - `Support operations`: the same, and changes the users: storage limit, merge
   of accounts, transfer of all the contents of an account to another.
 
@@ -19,10 +19,19 @@ account, and act on staff users through the user actions.
 ## What the support finds
 
 - **User**: storage used and limit, last login, number of files created, root
-  items, and a link to all its direct accesses with their role.
+  items, a link to all its direct accesses with their role, and a link to all
+  the history entries of the user.
 - **Item**: link reach and role, set and combined with the ancestors, whether
   the folder is restricted, direct accesses, pending invitations, and the tree
   of its ancestors with their accesses.
+- **History of an item**: the "History" button of the item lists who moved it
+  to the trash, restored it, deleted it from the trash, moved it (with its
+  previous and new parent folders), restricted it or lifted its restriction.
+  Only the item the user acted on is recorded, not its descendants.
+- **History of purged items**: an item that the purge deleted has no "History"
+  button. The "Log entries" page of the "Administration" section lists the
+  history of all the items, also of purged items. Search an item there by its
+  id, its title or the email of the user who acted on it.
 
 ## Actions on users
 

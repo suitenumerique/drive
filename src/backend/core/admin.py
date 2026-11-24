@@ -232,7 +232,7 @@ class UserAdmin(auth_admin.UserAdmin):
                 )
             },
         ),
-        (_("Items"), {"fields": ("files_count", "all_accesses", "root_items")}),
+        (_("Items"), {"fields": ("files_count", "all_accesses", "history", "root_items")}),
         (_("Important dates"), {"fields": ("created_at", "updated_at", "last_login")}),
         (
             _("Permissions"),
@@ -296,6 +296,7 @@ class UserAdmin(auth_admin.UserAdmin):
         "top_files",
         "files_count",
         "all_accesses",
+        "history",
         "root_items",
         *SUPERUSER_FIELDS,
     )
@@ -636,6 +637,12 @@ class UserAdmin(auth_admin.UserAdmin):
         url = f"{reverse('admin:core_itemaccess_changelist')}?user={obj.pk}"
         return format_html('<a href="{}">{}</a>', url, _("All the accesses of the user"))
 
+    @admin.display(description=_("history"))
+    def history(self, obj):
+        """Return a link to the history entries the user wrote, on any item."""
+        url = f"{reverse('admin:admin_logentry_changelist')}?user={obj.pk}"
+        return format_html('<a href="{}">{}</a>', url, _("All the changes of the user"))
+
 
 @admin.register(models.UserReconciliationCsvImport)
 class UserReconciliationCsvImportAdmin(admin.ModelAdmin):
@@ -719,6 +726,35 @@ class ItemAccessAdmin(admin.ModelAdmin):
     def item_link_reach(self, obj):
         """Return the link reach set on the item itself."""
         return obj.item.link_reach
+
+
+@admin.register(LogEntry)
+class LogEntryAdmin(admin.ModelAdmin):
+    """Admin class listing the history, read only, also of the objects purged since."""
+
+    list_display = ("action_time", "user", "object", "action_flag", "message")
+    list_display_links = None
+    list_filter = ("action_time", "action_flag", "content_type")
+    list_select_related = ("user", "content_type")
+    search_fields = ("object_id", "object_repr", "user__email")
+
+    def has_add_permission(self, request):
+        """Forbid creating a history entry."""
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        """Forbid changing a history entry."""
+        return False
+
+    @admin.display(description=_("object"), ordering="object_repr")
+    def object(self, obj):
+        """Return the object of the entry with its id, which stays after a purge."""
+        return f"{obj.object_repr} ({obj.object_id})"
+
+    @admin.display(description=_("message"))
+    def message(self, obj):
+        """Return the message of the entry."""
+        return obj.get_change_message()
 
 
 class TransferItemsForm(forms.Form):

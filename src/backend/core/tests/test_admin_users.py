@@ -321,6 +321,15 @@ def test_admin_users_all_accesses():
     assert f'href="/admin/core/itemaccess/?user={user.pk}"' in admin_instance.all_accesses(loaded)
 
 
+def test_admin_users_history():
+    """The user should link to the list of what it did."""
+    user = factories.UserFactory()
+
+    admin_instance, loaded = _get_user(user)
+
+    assert f'href="/admin/admin/logentry/?user={user.pk}"' in admin_instance.history(loaded)
+
+
 STATIC_STORAGES = {
     **settings.STORAGES,
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
@@ -331,6 +340,22 @@ def _admin_client(client):
     """Log a superuser in the client."""
     client.force_login(factories.UserFactory(is_staff=True, is_superuser=True))
     return client
+
+
+@override_settings(STORAGES=STATIC_STORAGES)
+def test_admin_users_history_list(client):
+    """The list behind the history link should keep the entries of the user."""
+    user, other = factories.UserFactory.create_batch(2)
+    item = factories.ItemFactory()
+    LogEntry.objects.log_actions(user.pk, [item], CHANGE, "Moved to the trash.")
+    LogEntry.objects.log_actions(other.pk, [item], CHANGE, "Restored from the trash.")
+
+    response = _admin_client(client).get(f"/admin/admin/logentry/?user={user.pk}")
+
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert "Moved to the trash." in content
+    assert "Restored from the trash." not in content
 
 
 @override_settings(STORAGES=STATIC_STORAGES)

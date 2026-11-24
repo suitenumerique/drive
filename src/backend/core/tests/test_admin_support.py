@@ -1,5 +1,6 @@
 """Tests for the admin used by the support, staff users who are not superusers."""
 
+from django.contrib.admin.models import DELETION, LogEntry
 from django.contrib.auth.models import Group, Permission
 from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -26,7 +27,9 @@ def _staff_client(client, codenames):
     """Log a staff user with the given core permissions in the client."""
     user = factories.UserFactory(is_staff=True)
     user.user_permissions.add(
-        *Permission.objects.filter(content_type__app_label="core", codename__in=codenames)
+        *Permission.objects.filter(
+            content_type__app_label__in=("core", "admin"), codename__in=codenames
+        )
     )
     client.force_login(user)
     return client
@@ -44,7 +47,7 @@ def test_admin_support_groups_permissions():
         for group in Group.objects.filter(name__startswith="Support")
     }
 
-    read = {"view_user", "view_item", "view_itemaccess", "view_invitation"}
+    read = {"view_user", "view_item", "view_itemaccess", "view_invitation", "view_logentry"}
     assert permissions == {
         "Support read-only": read,
         "Support operations": {*read, "change_user"},
@@ -218,3 +221,40 @@ def test_admin_support_import_storage_limits_staff(client):
     user.refresh_from_db()
     assert staff.storage_limit_override is None
     assert user.storage_limit_override == 0
+
+
+def test_admin_support_superuser_delete(client):
+    """Superusers should delete a user and an item with accesses and a history."""
+    user = factories.UserFactory()
+    item = factories.ItemFactory(users=[user])
+    item.soft_delete()
+    LogEntry.objects.log_actions(user.pk, [item], DELETION, "Deleted from the trash.")
+    client.force_login(factories.UserFactory(is_staff=True, is_superuser=True))
+
+    for url in (f"/admin/core/item/{item.pk}/delete/", f"/admin/core/user/{user.pk}/delete/"):
+        response = client.post(url, {"post": "yes"})
+        assert response.status_code == 302
+
+    assert not models.Item.objects.filter(pk=item.pk).exists()
+    assert not models.User.objects.filter(pk=user.pk).exists()
+
+
+def test_admin_support_history_of_purged_item(client):
+    """Staff users who view the history should find the changes of a purged item."""
+    user = factories.UserFactory(email="john.doe@example.com")
+    item = factories.ItemFactory(title="Budget 2026.xlsx")
+    LogEntry.objects.log_actions(user.pk, [item], DELETION, "Deleted from the trash.")
+    models.Item.objects.filter(pk=item.pk).delete()
+    client = _staff_client(client, ["view_logentry"])
+
+    response = client.get(f"/admin/admin/logentry/?q={item.pk}")
+
+    content = response.content.decode()
+    assert response.status_code == 200
+    assert "Budget 2026.xlsx" in content
+    assert "john.doe@example.com" in content
+    assert "Deleted from the trash." in content
+    entry = LogEntry.objects.get()
+    assert client.get("/admin/admin/logentry/add/").status_code == 403
+    assert client.post(f"/admin/admin/logentry/{entry.pk}/delete/").status_code == 403
+    assert LogEntry.objects.exists()

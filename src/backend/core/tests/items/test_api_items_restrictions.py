@@ -2,6 +2,7 @@
 
 from unittest import mock
 
+from django.contrib.admin.models import LogEntry
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
@@ -548,3 +549,26 @@ def test_api_items_restrictions_listings_constant_queries(endpoint):
         assert len([item for item in items if item["target"]]) == 4
 
     assert len(many) == len(single)
+
+
+def test_api_items_restrictions_move_logged_on_folder():
+    """Moving a restriction should record the move in the history of its folder."""
+    owner = factories.UserFactory()
+    source, target = factories.ItemFactory.create_batch(
+        2, type=models.ItemTypeChoices.FOLDER, users=[(owner, "owner")]
+    )
+    folder = _create_restricted_folder(source, owner)
+    client = APIClient()
+    client.force_login(owner)
+
+    response = client.post(
+        f"/api/v1.0/items/{folder.restriction.id!s}/move/",
+        data={"target_item_id": str(target.id)},
+    )
+
+    assert response.status_code == 200
+    log = LogEntry.objects.get()
+    assert log.object_id == str(folder.id)
+    assert log.change_message == (
+        f"Moved from {source.title} ({source.id}) to {target.title} ({target.id})."
+    )
