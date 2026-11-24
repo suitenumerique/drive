@@ -80,7 +80,7 @@ This document lists all configurable environment variables for the Drive applica
 | `FEATURES_INDEXED_SEARCH` | Enable the search of indexed files through the API | `True` |
 | `FILE_EXTENSIONS_ALLOWED` | List of file extension allowed to be uploaded | See in the settings.py file |
 | `FILE_EXTENSIONS_DENIED` | List of file extension refused at upload in `denylist` mode | See in the settings.py file |
-| `FILE_MIMETYPE_ALLOWED` | List of file mimetype allowed to be uploaded | See in the setings.py file |
+| `FILE_MIMETYPE_ALLOWED` | List of file mimetype allowed to be uploaded | See in the settings.py file |
 | `FILE_MIMETYPE_DENIED` | List of file mimetype refused at upload in `denylist` mode | See in the settings.py file |
 | `FRONTEND_THEME` | Frontend theme. When unset, the interface uses the neutral gray theme (`default`), same as Docs. `dsfr-light` and `anct-light` stay available. | `None` |
 | `FRONTEND_EXTERNAL_HOME_URL` | Frontend external home url to redirect to | `None` |
@@ -92,7 +92,7 @@ This document lists all configurable environment variables for the Drive applica
 | `FRONTEND_FEEDBACK_MESSAGES_WIDGET_CHANNEL` | Channel for feedback messages widget | `None` |
 | `FRONTEND_FEEDBACK_MESSAGES_WIDGET_PATH` | Path for feedback messages widget | `None` |
 | `FRONTEND_HELP_MENU_CONFIG` | Help menu of the left panel, as a Python dict (JSON with `True` / `False`), see [customization.md](customization.md#help-menu) | `{}` |
-| `FRONTEND_RELEASE_NOTE_ENABLED` | Enable release notes modal on connexion | `True` |
+| `FRONTEND_RELEASE_NOTE_ENABLED` | Enable release notes modal on connection | `True` |
 | `FRONTEND_ENTITLEMENTS_DISCLAIMERS` | Enable entitlements disclaimers with custom params | `{}` |
 | `ITEM_FILE_MAX_SIZE` | Maximum file size for uploads in bytes | `5368709120` (5GB) |
 | `ITEM_SOURCE_APPS` | Apps offered by the "App" filter, keyed by the `app` name of `EXTERNAL_API_AUD_SETTINGS`, with a `label` and an optional `icon`: a built-in icon (`docs`, `meet` or `migrator`) or an image URL, e.g. `{"migrator": {"label": "Migrator", "icon": "migrator"}}`. See [resource_server.md](resource_server.md) | `{}` |
