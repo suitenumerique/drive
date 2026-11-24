@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- 🤖(agents) add AGENTS.md and AI skills
+
 ### Fixed
 
 - 🐛(frontend) remove leading dot from file extension in File type column
