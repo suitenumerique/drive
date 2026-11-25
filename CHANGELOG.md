@@ -11,6 +11,7 @@ and this project adheres to
 ### Fixed
 
 - 🐛(frontend) remove leading dot from file extension in File type column
+- 🔒️(frontend) warn in the SDK picker that the chosen files become public
 
 ## [v1.2.0] - 2026-12-02
 
