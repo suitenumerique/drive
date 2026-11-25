@@ -7,6 +7,7 @@ import os
 import re
 import uuid
 from io import BytesIO
+from itertools import dropwhile
 from urllib.parse import quote, unquote, urlparse
 
 from django.conf import settings
@@ -1826,12 +1827,26 @@ class ItemViewSet(
         """
         Compute parents for the items by analyzing their paths and fetching missing parents.
         """
+        # Ancestors above the highest one the user can read must stay hidden
+        readable_ids = {
+            str(item_id)
+            for item_id in models.Item.objects.filter(
+                id__in={item_id for item in items for item_id in item.path}
+            )
+            .readable_per_se(self.request.user)
+            .values_list("id", flat=True)
+        }
+        visible_paths = {
+            item.id: list(dropwhile(lambda item_id: item_id not in readable_ids, item.path))
+            for item in items
+        }
+
         # Build parents dictionary and collect missing parent IDs
         parents = {str(item.id): item for item in items}
         missing_parent_ids = set()
 
         for item in items:
-            for item_id in item.path:
+            for item_id in visible_paths[item.id]:
                 if item_id not in parents and item_id not in missing_parent_ids:
                     missing_parent_ids.add(item_id)
 
@@ -1846,7 +1861,9 @@ class ItemViewSet(
 
         # Set parents for each item
         for item in items:
-            item.parents = [parents[item_id] for item_id in item.path if item_id != str(item.id)]
+            item.parents = [
+                parents[item_id] for item_id in visible_paths[item.id] if item_id != str(item.id)
+            ]
 
         return items
 

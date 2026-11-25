@@ -17,6 +17,7 @@ and this project adheres to
 - 🐛(frontend) remove leading dot from file extension in File type column
 - 🔒️(wopi) keep WOPI access tokens in their own cache namespace
 - ♿️(frontend) give the search filters a heading and named reset rows
+- 🔒️(backend) list only the readable parents of the search results
 
 ## [v1.2.0] - 2026-12-02
 
