@@ -15,6 +15,7 @@ and this project adheres to
 - ✨(frontend) add the app filter to the explorer and the search
 - 📈(frontend) track the applied filters in posthog
 - ✨(thumbnails) show document thumbnails rendered by the office editors
+- ✨(frontend) add a grid view to the explorer
 
 ### Changed
 

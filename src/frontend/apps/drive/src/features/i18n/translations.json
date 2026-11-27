@@ -280,6 +280,7 @@
             }
           },
           "no_url": "This resource does not have an URL",
+          "open_aria_label": "Open {{name}}",
           "actions": {
             "button_aria_label": "More actions for {{name}}",
             "info": "Info",
@@ -460,6 +461,11 @@
           "move": "Move",
           "delete": "Delete",
           "reset_selection": "Reset selection"
+        },
+        "viewMode": {
+          "label": "View mode",
+          "list": "List view",
+          "grid": "Grid view"
         },
         "folders": {
           "edit": {
@@ -1038,6 +1044,7 @@
             }
           },
           "no_url": "Cette ressource n'a pas d'URL",
+          "open_aria_label": "Ouvrir {{name}}",
           "actions": {
             "button_aria_label": "Plus d'actions pour {{name}}",
             "info": "Informations",
@@ -1218,6 +1225,11 @@
           "move": "Déplacer",
           "delete": "Supprimer",
           "reset_selection": "Réinitialiser la sélection"
+        },
+        "viewMode": {
+          "label": "Mode d'affichage",
+          "list": "Vue en liste",
+          "grid": "Vue en grille"
         },
         "folders": {
           "edit": {
@@ -1796,6 +1808,7 @@
             }
           },
           "no_url": "Deze bron heeft geen URL",
+          "open_aria_label": "{{name}} openen",
           "actions": {
             "button_aria_label": "Meer acties voor {{name}}",
             "info": "Info",
@@ -1976,6 +1989,11 @@
           "move": "Verplaats",
           "delete": "Verwijder",
           "reset_selection": "Herstel selectie"
+        },
+        "viewMode": {
+          "label": "Weergave",
+          "list": "Lijstweergave",
+          "grid": "Rasterweergave"
         },
         "folders": {
           "edit": {
