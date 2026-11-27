@@ -1380,6 +1380,17 @@ class Base(Configuration):
     CELERY_TASK_ROUTES = values.DictValue({})
     # Keep the LOGGING handlers in the workers instead of Celery's own
     CELERY_WORKER_HIJACK_ROOT_LOGGER = False
+    # Checked by the probes of the worker containers, see the helm chart
+    WORKER_HEARTBEAT_FILE = values.Value(
+        "/tmp/celery_worker_heartbeat",  # noqa: S108
+        environ_name="CELERY_WORKER_HEARTBEAT_FILE",
+        environ_prefix=None,
+    )
+    WORKER_HEARTBEAT_INTERVAL = values.PositiveIntegerValue(
+        10,  # interval in seconds
+        environ_name="CELERY_WORKER_HEARTBEAT_INTERVAL",
+        environ_prefix=None,
+    )
 
     # Session
     SESSION_ENGINE = "core.authentication.sessions"

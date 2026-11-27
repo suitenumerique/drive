@@ -25,6 +25,8 @@ This document lists all configurable environment variables for the Drive applica
 | `CACHES_DEFAULT_TIMEOUT` | Default cache timeout in seconds | `30` |
 | `CACHES_SOCKET_CONNECT_TIMEOUT` | Timeout in seconds to connect to the Redis cache | `2` |
 | `CACHES_SOCKET_TIMEOUT` | Timeout in seconds of a Redis cache read or write | `2` |
+| `CELERY_WORKER_HEARTBEAT_FILE` | File touched by the celery workers to show they are alive. The worker probes check its age, change both together | `/tmp/celery_worker_heartbeat` |
+| `CELERY_WORKER_HEARTBEAT_INTERVAL` | Interval in seconds between two touches of the heartbeat file, keep it well below the age checked by the worker probes | `10` |
 | `CORS_ALLOW_ALL_ORIGINS` | Allow all origins for CORS | `False` |
 | `CORS_ALLOWED_ORIGINS` | List of allowed origins for CORS | `[]` |
 | `CORS_ALLOWED_ORIGIN_REGEXES` | List of allowed origin regexes for CORS | `[]` |
