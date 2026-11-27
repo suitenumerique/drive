@@ -15,6 +15,7 @@ and this project adheres to
 ### Changed
 
 - ♻️(backend) deprecate EXTERNAL_API_AUD_ITEM_ATTRIBUTES for EXTERNAL_API_AUD_SETTINGS
+- 🔧(backend) time out the connections to the redis cache
 
 ## [v1.1.1] - 2026-11-23
 
