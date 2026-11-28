@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- 🐛(frontend) avoid duplicate share requests for the same recipient
+
 ## [v1.1.1] - 2026-11-23
 
 ### Fixed
