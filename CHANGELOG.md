@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+- 🔒️(docker) move frontend to nginx/nginx-unprivileged image #1018
+
 ## [v1.1.1] - 2026-11-23
 
 ### Fixed
