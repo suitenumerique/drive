@@ -207,12 +207,19 @@ run: run-backend
 	$(COMPOSE) up --force-recreate -d frontend-dev
 .PHONY: run
 
+run-eurooffice: ## start the development stack with the Euro-Office document server
+	@grep -qs '^WOPI_CLIENTS=.*eurooffice' env.d/development/common.local || \
+		echo "⚠️  WOPI_CLIENTS does not include eurooffice in env.d/development/common.local, see docker/eurooffice/README.md"
+	@$(COMPOSE) up -d --wait postgresql eurooffice
+	@$(MAKE) run
+.PHONY: run-eurooffice
+
 status: ## an alias for "docker compose ps"
 	@$(COMPOSE) ps
 .PHONY: status
 
 stop: ## stop the development server using Docker
-	@$(COMPOSE) stop
+	@$(COMPOSE) --profile eurooffice stop
 .PHONY: stop
 
 # -- Backend
