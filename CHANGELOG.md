@@ -18,6 +18,10 @@ and this project adheres to
 - 🔧(backend) time out the connections to the redis cache
 - 🔧(helm) probe the celery workers with a heartbeat file
 
+### Fixed
+
+- 🐛(backend) analyse uploads even if the storage cache invalidation fails
+
 ## [v1.1.1] - 2026-11-23
 
 ### Fixed
