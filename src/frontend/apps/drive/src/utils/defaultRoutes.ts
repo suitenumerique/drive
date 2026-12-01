@@ -77,7 +77,7 @@ export const isMyFilesRoute = (pathname: string): boolean => {
 };
 
 export const getMyFilesQueryKey = (): string[] => {
-  return ["items", "infinite", JSON.stringify({ is_creator_me: true })];
+  return ["items", "infinite", JSON.stringify({ location: "my_files" })];
 };
 
 export const getRecentItemsQueryKey = (): string[] => {
@@ -85,7 +85,7 @@ export const getRecentItemsQueryKey = (): string[] => {
 };
 
 export const getSharedWithMeQueryKey = (): string[] => {
-  return ["items", "infinite", JSON.stringify({ is_creator_me: false })];
+  return ["items", "infinite", JSON.stringify({ location: "shared_with_me" })];
 };
 
 export const getQueryKeyForRouteId = (pathname: string): string[] => {

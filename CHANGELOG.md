@@ -37,6 +37,7 @@ and this project adheres to
 - 🔒️(backend) duplicate at the user root when the folder is read-only
 - ⚡️(backend) speed up nb_accesses cache invalidation on large subtrees
 - 🔒️(backend) keep the admin actions and staff accounts to the right users
+- 🐛(backend) exclude items from "my files" when no more owner
 
 ## [v1.2.0] - 2026-12-02
 

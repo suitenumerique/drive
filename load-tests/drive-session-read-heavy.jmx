@@ -285,7 +285,7 @@
             <elementProp name="HTTPsampler.Arguments" elementType="Arguments">
               <collectionProp name="Arguments.arguments"/>
             </elementProp>
-            <stringProp name="HTTPSampler.path">${BASE_URL}/api/v1.0/items/?page=1&amp;page_size=100&amp;is_creator_me=false</stringProp>
+            <stringProp name="HTTPSampler.path">${BASE_URL}/api/v1.0/items/?page=1&amp;page_size=100&amp;location=shared_with_me</stringProp>
             <stringProp name="HTTPSampler.method">GET</stringProp>
             <boolProp name="HTTPSampler.follow_redirects">false</boolProp>
             <boolProp name="HTTPSampler.auto_redirects">false</boolProp>

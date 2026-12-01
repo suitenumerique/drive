@@ -87,7 +87,7 @@ loops over a basic session, with think time between actions:
 1. `01 list root items` — `GET /items/`
 2. `02 view recents` — `GET /items/recents/` (the `/explorer/items/recent`
    page)
-3. `03 view shared with me` — `GET /items/?is_creator_me=false` (the
+3. `03 view shared with me` — `GET /items/?location=shared_with_me` (the
    `/explorer/items/shared-with-me` page)
 4. `04 create folder` — `POST /items/`
 5. `05 open folder` — `GET /items/{id}/children/`

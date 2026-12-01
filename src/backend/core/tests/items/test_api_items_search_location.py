@@ -11,28 +11,44 @@ pytestmark = pytest.mark.django_db
 
 
 def test_api_items_search_authenticated_by_location_my_files():
-    """Searching with location=my_files should only return items created by the user."""
+    """location=my_files returns items the user owns, directly or through an ancestor."""
     user = factories.UserFactory()
     other = factories.UserFactory()
     client = APIClient()
     client.force_login(user)
 
-    workspace = factories.ItemFactory(
-        title="Workspace",
+    # Workspace owned by user: user owns everything inside it.
+    owned_workspace = factories.ItemFactory(
+        title="Owned workspace",
         creator=user,
         users=[(user, models.RoleChoices.OWNER)],
         type=models.ItemTypeChoices.FOLDER,
     )
     factories.ItemFactory(
         title="My file",
-        parent=workspace,
+        parent=owned_workspace,
         creator=user,
         type=models.ItemTypeChoices.FILE,
         update_upload_state=models.ItemUploadStateChoices.READY,
     )
+    # Created by other but inside user's workspace: user is owner via ancestry.
+    factories.ItemFactory(
+        title="Colleague file",
+        parent=owned_workspace,
+        creator=other,
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    # Workspace owned by other, shared with user as reader: not owned by user.
+    shared_workspace = factories.ItemFactory(
+        title="Shared workspace",
+        creator=other,
+        users=[(other, models.RoleChoices.OWNER), (user, models.RoleChoices.READER)],
+        type=models.ItemTypeChoices.FOLDER,
+    )
     factories.ItemFactory(
         title="Shared file",
-        parent=workspace,
+        parent=shared_workspace,
         creator=other,
         type=models.ItemTypeChoices.FILE,
         update_upload_state=models.ItemUploadStateChoices.READY,
@@ -41,42 +57,52 @@ def test_api_items_search_authenticated_by_location_my_files():
     response = client.get("/api/v1.0/items/search/?location=my_files")
     assert response.status_code == 200
     assert {item["title"] for item in response.data["results"]} == {
-        "Workspace",
+        "Owned workspace",
         "My file",
+        "Colleague file",
     }
 
     # location composes with an explicit scope.
     response = client.get("/api/v1.0/items/search/?location=my_files&scope=all")
     assert response.status_code == 200
     assert {item["title"] for item in response.data["results"]} == {
-        "Workspace",
+        "Owned workspace",
         "My file",
+        "Colleague file",
     }
 
 
 def test_api_items_search_authenticated_by_location_shared_with_me():
-    """Searching with location=shared_with_me should exclude items created by the user."""
+    """location=shared_with_me returns items the user does not own."""
     user = factories.UserFactory()
     other = factories.UserFactory()
     client = APIClient()
     client.force_login(user)
 
-    workspace = factories.ItemFactory(
-        title="Workspace",
+    # Workspace owned by user: not shared with me.
+    owned_workspace = factories.ItemFactory(
+        title="Owned workspace",
         creator=user,
         users=[(user, models.RoleChoices.OWNER)],
         type=models.ItemTypeChoices.FOLDER,
     )
     factories.ItemFactory(
         title="My file",
-        parent=workspace,
+        parent=owned_workspace,
         creator=user,
         type=models.ItemTypeChoices.FILE,
         update_upload_state=models.ItemUploadStateChoices.READY,
     )
+    # Workspace owned by other, shared with user as reader.
+    shared_workspace = factories.ItemFactory(
+        title="Shared workspace",
+        creator=other,
+        users=[(other, models.RoleChoices.OWNER), (user, models.RoleChoices.READER)],
+        type=models.ItemTypeChoices.FOLDER,
+    )
     factories.ItemFactory(
         title="Shared file",
-        parent=workspace,
+        parent=shared_workspace,
         creator=other,
         type=models.ItemTypeChoices.FILE,
         update_upload_state=models.ItemUploadStateChoices.READY,
@@ -84,7 +110,44 @@ def test_api_items_search_authenticated_by_location_shared_with_me():
 
     response = client.get("/api/v1.0/items/search/?location=shared_with_me")
     assert response.status_code == 200
-    assert {item["title"] for item in response.data["results"]} == {"Shared file"}
+    assert {item["title"] for item in response.data["results"]} == {
+        "Shared workspace",
+        "Shared file",
+    }
+
+
+def test_api_items_search_location_my_files_excludes_after_ownership_transfer():
+    """A workspace created by user but whose ownership was transferred should leave my_files."""
+    user = factories.UserFactory()
+    other = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    # User created the workspace but other is now the owner; user is demoted to admin.
+    transferred = factories.ItemFactory(
+        title="Transferred workspace",
+        creator=user,
+        users=[(other, models.RoleChoices.OWNER), (user, models.RoleChoices.ADMIN)],
+        type=models.ItemTypeChoices.FOLDER,
+    )
+    factories.ItemFactory(
+        title="File inside",
+        parent=transferred,
+        creator=user,
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+
+    response = client.get("/api/v1.0/items/search/?location=my_files")
+    assert response.status_code == 200
+    assert {item["title"] for item in response.data["results"]} == set()
+
+    response = client.get("/api/v1.0/items/search/?location=shared_with_me")
+    assert response.status_code == 200
+    assert {item["title"] for item in response.data["results"]} == {
+        "Transferred workspace",
+        "File inside",
+    }
 
 
 def test_api_items_search_authenticated_by_location_starred():
