@@ -38,6 +38,7 @@ and this project adheres to
 - ⚡️(backend) speed up nb_accesses cache invalidation on large subtrees
 - 🔒️(backend) keep the admin actions and staff accounts to the right users
 - 🐛(backend) exclude items from "my files" when no more owner
+- 🐛(backend) fix is_favorite on restricted roots and siblings
 
 ## [v1.2.0] - 2026-12-02
 

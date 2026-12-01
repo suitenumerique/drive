@@ -244,6 +244,78 @@ def test_api_items_list_restricted_differs_per_user():
     assert str(folder.id) in _listed_ids(outsider_client)
 
 
+def test_api_items_list_restricted_visible_when_container_excluded_by_favorite_filter():
+    """
+    Restricted root stays visible when the is_favorite filter hides the container.
+
+    Alice owns "Projects" and was invited directly into "Budget" as a reader.
+    She favorites "Budget" but not "Projects". The restriction entry lives inside
+    "Projects".
+
+    Filtered by is_favorite=true: "Projects" is excluded (not favorited), so the
+    restriction entry is no longer in any visible subtree. "Budget" must appear.
+    """
+    alice = factories.UserFactory()
+    projects = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER,
+        users=[(alice, "owner")],
+    )
+    budget = _create_restricted_folder(projects, factories.UserFactory())
+    factories.UserItemAccessFactory(item=budget, user=alice, role="reader")
+    models.ItemFavorite.objects.create(item=budget, user=alice)
+
+    client = APIClient()
+    client.force_login(alice)
+
+    # Unfiltered: Projects is visible and the restriction suppresses the Budget root.
+    unfiltered = _listed_ids(client)
+    assert str(projects.id) in unfiltered
+    assert str(budget.id) not in unfiltered
+
+    # is_favorite=true: Projects is excluded (not favorited), so the restriction
+    # is no longer in any visible subtree — Budget must appear.
+    response = client.get("/api/v1.0/items/?is_favorite=true")
+    assert response.status_code == 200
+    favorited_ids = {r["id"] for r in response.json()["results"]}
+    assert str(budget.id) in favorited_ids
+    assert str(projects.id) not in favorited_ids
+
+
+def test_api_items_list_is_favorite_false_promotes_child_when_parent_favorited():
+    """A child with a direct access should be a root when is_favorite=false hides its parent."""
+    user = factories.UserFactory()
+    parent = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER,
+        users=[(user, "owner")],
+    )
+    child = factories.ItemFactory(
+        parent=parent,
+        type=models.ItemTypeChoices.FOLDER,
+        users=[(user, "editor")],
+    )
+    models.ItemFavorite.objects.create(item=parent, user=user)
+
+    # Confirm the child has its own direct access — its absence in the unfiltered
+    # listing below is due to deduplication, not a missing access row.
+    assert models.ItemAccess.objects.filter(item=child, user=user).exists()
+
+    client = APIClient()
+    client.force_login(user)
+
+    # Unfiltered: only the parent appears (child is deduplicated as a descendant).
+    unfiltered = _listed_ids(client)
+    assert str(parent.id) in unfiltered
+    assert str(child.id) not in unfiltered
+
+    # is_favorite=false: parent excluded (it is favorited). Child has its own direct
+    # access so it surfaces as a root in the filtered view.
+    response = client.get("/api/v1.0/items/?is_favorite=false")
+    assert response.status_code == 200
+    non_favorited_ids = {r["id"] for r in response.json()["results"]}
+    assert str(child.id) in non_favorited_ids
+    assert str(parent.id) not in non_favorited_ids
+
+
 def test_api_items_list_restricted_visible_when_container_excluded_by_location_filter():
     """
     Restricted root stays visible when the location filter hides the container.
