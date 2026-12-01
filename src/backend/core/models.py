@@ -1141,6 +1141,15 @@ class ItemQuerySet(AnnotateUserRoleQuerySetMixin, TreeQuerySet):
         )
         return self.filter(models.Exists(owner_access))
 
+    def not_owned_by(self, user):
+        """Filter items the given user does not own."""
+        owner_access = ItemAccess.objects.filter(
+            models.Q(user=user) | models.Q(team__in=user.teams),
+            IdInPath(models.F("item_id"), models.OuterRef("path")),
+            role=RoleChoices.OWNER,
+        )
+        return self.exclude(models.Exists(owner_access))
+
     def trashed_owned_by(self, user):
         """
         Filter soft-deleted items the given user owns, directly or through an ancestor

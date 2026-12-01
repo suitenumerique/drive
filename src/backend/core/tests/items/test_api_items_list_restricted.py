@@ -244,6 +244,42 @@ def test_api_items_list_restricted_differs_per_user():
     assert str(folder.id) in _listed_ids(outsider_client)
 
 
+def test_api_items_list_restricted_visible_when_container_excluded_by_location_filter():
+    """
+    Restricted root stays visible when the location filter hides the container.
+
+    Setup: Alice owns "Projects" and was also invited directly into "Budget" as a reader.
+    Inside "Projects" there is a restriction entry pointing to "Budget".
+
+    Unfiltered: "Budget" is hidden — Alice reaches it through "Projects".
+    Filtered by shared_with_me: "Projects" is excluded (Alice owns it), so the
+    restriction entry is no longer in any visible subtree. "Budget" must appear.
+    """
+    alice = factories.UserFactory()
+    projects = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER,
+        users=[(alice, "owner")],
+    )
+    budget = _create_restricted_folder(projects, factories.UserFactory())
+    factories.UserItemAccessFactory(item=budget, user=alice, role="reader")
+
+    client = APIClient()
+    client.force_login(alice)
+
+    # Unfiltered: Projects is visible and the restriction suppresses the Budget root.
+    unfiltered = _listed_ids(client)
+    assert str(projects.id) in unfiltered
+    assert str(budget.id) not in unfiltered
+
+    # Shared-with-me: Projects is excluded, so the restriction is no longer reachable
+    # through any visible root subtree — Budget must appear here.
+    response = client.get("/api/v1.0/items/?location=shared_with_me")
+    assert response.status_code == 200
+    shared_ids = {r["id"] for r in response.json()["results"]}
+    assert str(budget.id) in shared_ids
+    assert str(projects.id) not in shared_ids
+
+
 def test_api_items_list_restricted_visible_when_container_link_not_visited():
     """A link the user never opened does not hide the restricted root."""
     user = factories.UserFactory()
