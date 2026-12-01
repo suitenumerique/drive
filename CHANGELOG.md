@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- 🐛(frontend) remove leading dot from file extension in File type column
+
 ## [v1.2.0] - 2026-12-02
 
 ### Added

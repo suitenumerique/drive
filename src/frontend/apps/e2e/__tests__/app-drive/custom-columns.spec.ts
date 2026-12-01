@@ -225,7 +225,7 @@ test.describe("Custom columns", () => {
 
     // File should show its extension
     const fileTypeText = await getCellText(page, "pv_cm", 2);
-    expect(fileTypeText).toBe(".pdf");
+    expect(fileTypeText).toBe("pdf");
 
     // Folder should still show "Folder"
     const folderTypeText = await getCellText(page, "TestFolder", 2);
