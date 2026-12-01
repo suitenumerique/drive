@@ -65,7 +65,8 @@ This document lists all configurable environment variables for the Drive applica
 | `EMAIL_URL_APP` | URL used in emails to link back to the app | `None` |
 | `EMAIL_USE_SSL` | Use SSL for SMTP connection | `False` |
 | `EMAIL_USE_TLS` | Use TLS for SMTP connection | `False` |
-| `EXTERNAL_API_AUD_ITEM_ATTRIBUTES` | Extra attributes applied to items created through the external API, keyed by the token audience of the request, e.g. `{"some_audience": {"quota_excluded": true}}` | `{}` |
+| `EXTERNAL_API_AUD_ITEM_ATTRIBUTES` | Deprecated, use the `item_attributes` of `EXTERNAL_API_AUD_SETTINGS`. Read only for the audiences that setting does not list, e.g. `{"some_audience": {"quota_excluded": True}}` | `{}` |
+| `EXTERNAL_API_AUD_SETTINGS` | Behaviour of the external API, keyed by the token audience of the request: attributes of the items created, e.g. `{"some_audience": {"item_attributes": {"quota_excluded": True}}}` | `{}` |
 | `FEATURES_ALPHA` | Enable alpha features | `False` |
 | `FEATURES_INDEXED_SEARCH` | Enable the search of indexed files through the API | `True` |
 | `FILE_EXTENSIONS_ALLOWED` | List of file extension allowed to be uploaded | See in the settings.py file |

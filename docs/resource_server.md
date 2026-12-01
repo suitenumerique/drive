@@ -55,24 +55,32 @@ EXTERNAL_API = {
 
 Each endpoint has `enabled` (boolean) and `actions` (list of allowed actions). Only actions explicitly listed are accessible.
 
-## Customise created item attributes per audience
+## Customise the external API per audience
 
-Configure the `EXTERNAL_API_AUD_ITEM_ATTRIBUTES` setting to apply extra attributes to items
-created through the external API, depending on the token audience of the request (the claim
-configured by `OIDC_RS_AUDIENCE_CLAIM`). Set it via the `EXTERNAL_API_AUD_ITEM_ATTRIBUTES`
-environment variable (as JSON) or in Django settings.
+Configure the `EXTERNAL_API_AUD_SETTINGS` setting to change how the external API treats the
+requests of an audience, the token audience of the request (the claim configured by
+`OIDC_RS_AUDIENCE_CLAIM`). Set it via the `EXTERNAL_API_AUD_SETTINGS` environment variable
+(as a Python dict literal, with `True` and not `true`) or in Django settings.
 
 ```python
-EXTERNAL_API_AUD_ITEM_ATTRIBUTES = {
+EXTERNAL_API_AUD_SETTINGS = {
     "some_audience": {
-        "quota_excluded": True,
+        "item_attributes": {
+            "quota_excluded": True,
+        },
     },
 }
 ```
 
-With this configuration, every item created by a request authenticated with the
-`some_audience` audience is excluded from its creator's storage quota computation.
-Audiences without an entry keep the default item attributes.
+With this configuration, for the requests of the `some_audience` audience:
+
+- `item_attributes` are applied to every item created: here, the item is excluded from its
+  creator's storage quota computation.
+
+Audiences without an entry keep the default behaviour.
+
+`EXTERNAL_API_AUD_ITEM_ATTRIBUTES` is deprecated: it is read only for the audiences that
+`EXTERNAL_API_AUD_SETTINGS` does not list, as their `item_attributes`.
 
 ## Permissions
 

@@ -1569,12 +1569,19 @@ class Base(Configuration):
         environ_prefix=None,
     )
 
-    # Extra attributes applied to items created through the external API,
-    # keyed by the token audience of the request,
+    # Deprecated, replaced by the item_attributes of EXTERNAL_API_AUD_SETTINGS:
+    # read only for the audiences that setting does not list.
     # e.g. {"some_audience": {"quota_excluded": True}}
     EXTERNAL_API_AUD_ITEM_ATTRIBUTES = values.DictValue(
         default={},
         environ_name="EXTERNAL_API_AUD_ITEM_ATTRIBUTES",
+        environ_prefix=None,
+    )
+    # Behaviour of the external API, keyed by the token audience of the request,
+    # e.g. {"some_audience": {"item_attributes": {"quota_excluded": True}}}
+    EXTERNAL_API_AUD_SETTINGS = values.DictValue(
+        default={},
+        environ_name="EXTERNAL_API_AUD_SETTINGS",
         environ_prefix=None,
     )
 

@@ -16,6 +16,11 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+- `EXTERNAL_API_AUD_ITEM_ATTRIBUTES` is deprecated: move each audience to the
+  `item_attributes` of `EXTERNAL_API_AUD_SETTINGS`, e.g.
+  `{"some_audience": {"item_attributes": {"quota_excluded": True}}}`. It is still
+  read for the audiences `EXTERNAL_API_AUD_SETTINGS` does not list.
+
 ## [v1.0.1] - 2026-11-20
 
 - ⚠️ Media responses carry new security headers. The Helm chart and

@@ -78,3 +78,29 @@ def test_api_items_create_resource_server_aud_attributes_override_source(
     assert response.status_code == 201
     child = models.Item.objects.get(id=response.json()["id"])
     assert child.source == "custom_source"
+
+
+@override_settings(
+    EXTERNAL_API_AUD_SETTINGS={
+        "some_service_provider": {"item_attributes": {"source": "custom_source"}}
+    },
+    EXTERNAL_API_AUD_ITEM_ATTRIBUTES={"some_service_provider": {"source": "deprecated_source"}},
+)
+def test_api_items_create_resource_server_aud_settings_override_source(
+    user_token, resource_server_backend, user_specific_sub
+):
+    """
+    The item_attributes of EXTERNAL_API_AUD_SETTINGS should win over the client_id,
+    and over the deprecated EXTERNAL_API_AUD_ITEM_ATTRIBUTES.
+    """
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {user_token}")
+
+    response = client.post(
+        "/external_api/v1.0/items/",
+        {"size": 8, "type": models.ItemTypeChoices.FILE, "filename": "file.txt"},
+    )
+
+    assert response.status_code == 201
+    child = models.Item.objects.get(id=response.json()["id"])
+    assert child.source == "custom_source"

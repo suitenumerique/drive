@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- ♻️(backend) deprecate EXTERNAL_API_AUD_ITEM_ATTRIBUTES for EXTERNAL_API_AUD_SETTINGS
+
 ## [v1.1.1] - 2026-11-23
 
 ### Fixed
