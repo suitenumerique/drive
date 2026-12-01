@@ -944,6 +944,11 @@ class LinkItemSerializer(serializers.ModelSerializer):
         if not link_reach:
             raise serializers.ValidationError({"link_reach": _("This field is required.")})
 
+        if link_reach != LinkReachChoices.RESTRICTED and not settings.ALLOW_LINK_SHARING:
+            raise serializers.ValidationError(
+                {"link_reach": _("Link sharing is disabled on this instance.")}
+            )
+
         if link_reach == LinkReachChoices.RESTRICTED:
             if attrs.get("link_expires_at") is not None:
                 raise serializers.ValidationError(

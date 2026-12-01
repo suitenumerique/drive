@@ -100,9 +100,17 @@ class ItemAbilities:  # pylint: disable=too-many-public-methods,too-many-instanc
         """Return the link reach and role options selectable on the item."""
         if not self.has_access_role():
             return {}
-        return LinkReachChoices.get_select_options(
+        options = LinkReachChoices.get_select_options(
             self.item.ancestors_link_reach, self.item.ancestors_link_role
         )
+        if not settings.ALLOW_LINK_SHARING:
+            # Only closing the link remains possible
+            return {
+                reach: roles
+                for reach, roles in options.items()
+                if reach == LinkReachChoices.RESTRICTED
+            }
+        return options
 
     def can_get(self) -> bool:
         """Return whether the user can read the item."""
