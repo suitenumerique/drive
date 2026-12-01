@@ -869,32 +869,42 @@ class ItemViewSet(
         queryset = queryset.filter(path__in=root_paths)
 
         # Hide restricted roots the user already reaches through a live
-        # restriction, so the folder shows up in a single location
+        # restriction, so the folder shows up in a single location.
+        # Only suppress the target when the restriction entry itself sits within
+        # one of the root subtrees currently shown: a location filter may exclude
+        # the container holding the restriction, in which case the target must
+        # remain visible here.
         if user.is_authenticated:
-            reachable_restrictions = models.Item.objects.filter(
-                type=models.ItemTypeChoices.RESTRICTION,
-                target_id=db.OuterRef("pk"),
-                ancestors_deleted_at__isnull=True,
-            ).filter(
-                db.Exists(
-                    models.ItemAccess.objects.filter(
-                        db.Q(user=user) | db.Q(team__in=user.teams),
-                        models.IdInPath(db.F("item_id"), db.OuterRef("path")),
-                    )
+            reachable_restrictions = (
+                models.Item.objects.filter(
+                    type=models.ItemTypeChoices.RESTRICTION,
+                    target_id=db.OuterRef("pk"),
+                    ancestors_deleted_at__isnull=True,
                 )
-                | (
+                .filter(
+                    models.IdInSubtrees(db.F("id"), root_paths),
+                )
+                .filter(
                     db.Exists(
-                        models.Item.objects.filter(
-                            models.IdInPath(db.F("id"), db.OuterRef("path")),
-                            link_reach__in=[
-                                LinkReachChoices.PUBLIC,
-                                LinkReachChoices.AUTHENTICATED,
-                            ],
+                        models.ItemAccess.objects.filter(
+                            db.Q(user=user) | db.Q(team__in=user.teams),
+                            models.IdInPath(db.F("item_id"), db.OuterRef("path")),
                         )
                     )
-                    & db.Exists(
-                        models.LinkTrace.objects.filter(
-                            models.IdInPath(db.F("item_id"), db.OuterRef("path")), user=user
+                    | (
+                        db.Exists(
+                            models.Item.objects.filter(
+                                models.IdInPath(db.F("id"), db.OuterRef("path")),
+                                link_reach__in=[
+                                    LinkReachChoices.PUBLIC,
+                                    LinkReachChoices.AUTHENTICATED,
+                                ],
+                            )
+                        )
+                        & db.Exists(
+                            models.LinkTrace.objects.filter(
+                                models.IdInPath(db.F("item_id"), db.OuterRef("path")), user=user
+                            )
                         )
                     )
                 )
@@ -1155,7 +1165,7 @@ class ItemViewSet(
         )
 
         # Apply filtering similar to children method
-        filterset = ItemFilter(request.GET, queryset=queryset)
+        filterset = ItemFilter(request.GET, queryset=queryset, request=request)
         if not filterset.is_valid():
             raise drf.exceptions.ValidationError(filterset.errors)
         queryset = filterset.qs
@@ -1333,7 +1343,7 @@ class ItemViewSet(
         queryset = self._filter_suspicious_items(queryset, request.user)
         queryset = self._exclude_pending_items(queryset)
         queryset = self.filter_queryset(queryset)
-        filterset = ItemFilter(request.GET, queryset=queryset)
+        filterset = ItemFilter(request.GET, queryset=queryset, request=request)
         if not filterset.is_valid():
             raise drf.exceptions.ValidationError(filterset.errors)
         queryset = filterset.qs

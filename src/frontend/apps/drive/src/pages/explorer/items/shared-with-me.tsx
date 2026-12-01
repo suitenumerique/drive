@@ -5,7 +5,7 @@ import { useDefaultRoute } from "@/hooks/useDefaultRoute";
 
 export default function SharedPage() {
   useDefaultRoute(DefaultRoute.SHARED_WITH_ME);
-  return <WorkspacesExplorer defaultFilters={{ is_creator_me: false }} />;
+  return <WorkspacesExplorer defaultFilters={{ location: "shared_with_me" }} />;
 }
 
 SharedPage.getLayout = getGlobalExplorerLayout;

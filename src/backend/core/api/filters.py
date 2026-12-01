@@ -11,6 +11,30 @@ from rest_framework.filters import OrderingFilter
 from core import enums, models
 
 
+class ScopeChoices(TextChoices):
+    """Choices for the scope filter."""
+
+    ALL = "all", _("All")
+    DELETED = "deleted", _("Deleted")
+    NOT_DELETED = "not_deleted", _("Not deleted")
+
+
+class WorkspacesChoices(TextChoices):
+    """Choices for the workspace filter."""
+
+    PUBLIC = "public", _("Public")
+    SHARED = "shared", _("Shared")
+
+
+class LocationChoices(TextChoices):
+    """Choices for the search location filter."""
+
+    MY_FILES = "my_files", _("My files")
+    SHARED_WITH_ME = "shared_with_me", _("Shared with me")
+    STARRED = "starred", _("Starred")
+    TRASHBIN = "trashbin", _("Trashbin")
+
+
 class ItemFilter(django_filters.FilterSet):
     """
     Custom filter for filtering items.
@@ -31,6 +55,10 @@ class ItemFilter(django_filters.FilterSet):
     # (e.g. updated_at_before=2024-01-01 includes items modified later that day).
     updated_at = django_filters.DateFromToRangeFilter(
         field_name="updated_at__date", label=_("Modified")
+    )
+
+    location = django_filters.ChoiceFilter(
+        method="filter_location", label=_("Location"), choices=LocationChoices.choices
     )
 
     class Meta:
@@ -80,6 +108,30 @@ class ItemFilter(django_filters.FilterSet):
         return queryset.filter(is_folder | (is_file & matched))
 
     # pylint: disable=unused-argument
+    def filter_location(self, queryset, name, value):
+        """Filter items based on their location."""
+        request = getattr(self, "request", None)
+        if not request or not request.user.is_authenticated:
+            return queryset
+        user = request.user
+
+        if value == LocationChoices.MY_FILES:
+            return queryset.owned_by(user)
+
+        if value == LocationChoices.SHARED_WITH_ME:
+            return queryset.not_owned_by(user)
+
+        if value == LocationChoices.STARRED:
+            return queryset.favorited_by(user)
+
+        if value == LocationChoices.TRASHBIN:
+            return queryset.owned_by(user).filter(
+                ancestors_deleted_at__gte=models.get_trashbin_cutoff()
+            )
+
+        return queryset
+
+    # pylint: disable=unused-argument
     def filter_contact(self, queryset, name, value):
         """
         Filter items in which the given contact is involved in sharing, in either
@@ -122,30 +174,6 @@ class ItemOrdering(OrderingFilter):
         return current_ordering
 
 
-class ScopeChoices(TextChoices):
-    """Choices for the scope filter."""
-
-    ALL = "all", _("All")
-    DELETED = "deleted", _("Deleted")
-    NOT_DELETED = "not_deleted", _("Not deleted")
-
-
-class WorkspacesChoices(TextChoices):
-    """Choices for the workspace filter."""
-
-    PUBLIC = "public", _("Public")
-    SHARED = "shared", _("Shared")
-
-
-class LocationChoices(TextChoices):
-    """Choices for the search location filter."""
-
-    MY_FILES = "my_files", _("My files")
-    SHARED_WITH_ME = "shared_with_me", _("Shared with me")
-    STARRED = "starred", _("Starred")
-    TRASHBIN = "trashbin", _("Trashbin")
-
-
 class SearchItemFilter(ItemFilter):
     """Filter class dedicated to the Item viewset search method."""
 
@@ -157,10 +185,6 @@ class SearchItemFilter(ItemFilter):
         choices=ScopeChoices.choices,
         initial="not_deleted",
         method="filter_scope",
-    )
-
-    location = django_filters.ChoiceFilter(
-        method="filter_location", label=_("Location"), choices=LocationChoices.choices
     )
 
     class Meta:
@@ -222,29 +246,6 @@ class SearchItemFilter(ItemFilter):
             to_filter |= Q(deleted_at__isnull=True, ancestors_deleted_at__isnull=True)
 
         return queryset.filter(to_filter)
-
-    # pylint: disable=unused-argument
-    def filter_location(self, queryset, name, value):
-        """Filter items based on their location."""
-        user = self.request.user
-        if not user.is_authenticated:
-            return queryset
-
-        if value == LocationChoices.MY_FILES:
-            return queryset.created_by(user)
-
-        if value == LocationChoices.SHARED_WITH_ME:
-            return queryset.not_created_by(user)
-
-        if value == LocationChoices.STARRED:
-            return queryset.favorited_by(user)
-
-        if value == LocationChoices.TRASHBIN:
-            return queryset.owned_by(user).filter(
-                ancestors_deleted_at__gte=models.get_trashbin_cutoff()
-            )
-
-        return queryset
 
 
 class ListItemFilter(ItemFilter):
