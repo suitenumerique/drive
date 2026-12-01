@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(backend) exempt trusted external API clients from the item creation rates
+
 ### Changed
 
 - ♻️(backend) deprecate EXTERNAL_API_AUD_ITEM_ATTRIBUTES for EXTERNAL_API_AUD_SETTINGS

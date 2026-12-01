@@ -13,12 +13,20 @@ from core.api.permissions import (
 from core.api.viewsets import (
     InvitationViewset,
     ItemAccessViewSet,
+    ItemCreateThrottleBurst,
+    ItemCreateThrottleSustained,
     ItemViewSet,
     UserViewSet,
 )
 from core.external_api.permissions import ResourceServerClientPermission
 
 # pylint: disable=too-many-ancestors
+
+
+def is_throttled_audience(audience):
+    """Tell whether the item creation rates apply to an audience."""
+    config = settings.EXTERNAL_API_AUD_SETTINGS.get(audience) or {}
+    return not (config.get("settings") or {}).get("throttle_excluded")
 
 
 def get_audience_item_attributes(audience):
@@ -57,6 +65,15 @@ class ResourceServerItemViewSet(ResourceServerRestrictionMixin, ItemViewSet):
     def resource_server_actions(self):
         """Build resource_server_actions from settings."""
         return self._get_resource_server_actions("items")
+
+    def get_throttles(self):
+        """Lift the item creation rates for the audiences flagged throttle_excluded."""
+        throttles = super().get_throttles()
+        audience = getattr(self.request, "resource_server_token_audience", None)
+        if not is_throttled_audience(audience):
+            creation = (ItemCreateThrottleBurst, ItemCreateThrottleSustained)
+            throttles = [t for t in throttles if not isinstance(t, creation)]
+        return throttles
 
     def get_create_extra_attributes(self):
         """Apply per-audience item attributes from EXTERNAL_API_AUD_SETTINGS."""

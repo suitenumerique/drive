@@ -68,6 +68,9 @@ EXTERNAL_API_AUD_SETTINGS = {
         "item_attributes": {
             "quota_excluded": True,
         },
+        "settings": {
+            "throttle_excluded": True,
+        },
     },
 }
 ```
@@ -76,6 +79,9 @@ With this configuration, for the requests of the `some_audience` audience:
 
 - `item_attributes` are applied to every item created: here, the item is excluded from its
   creator's storage quota computation.
+- `throttle_excluded` lifts the item creation rates (`API_ITEMS_CREATE_THROTTLE_RATE_BURST`
+  and `API_ITEMS_CREATE_THROTTLE_RATE_SUSTAINED`), e.g. for a migration service creating many
+  items on behalf of a user. The other rates still apply.
 
 Audiences without an entry keep the default behaviour.
 

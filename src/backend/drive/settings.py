@@ -1578,7 +1578,8 @@ class Base(Configuration):
         environ_prefix=None,
     )
     # Behaviour of the external API, keyed by the token audience of the request,
-    # e.g. {"some_audience": {"item_attributes": {"quota_excluded": True}}}
+    # e.g. {"some_audience": {"item_attributes": {"quota_excluded": True},
+    #                         "settings": {"throttle_excluded": True}}}
     EXTERNAL_API_AUD_SETTINGS = values.DictValue(
         default={},
         environ_name="EXTERNAL_API_AUD_SETTINGS",
