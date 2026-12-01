@@ -2050,13 +2050,13 @@ class ItemViewSet(
         item = self.get_object()
         try:
             with transaction.atomic():
-                for access in models.ItemAccess.objects.filter(
+                models.ItemAccess.objects.filter(
                     item__path__in_subtree=item.path, user=request.user
-                ):
-                    access.delete()
+                ).delete()
                 models.LinkTrace.objects.filter(
                     item__path__in_subtree=item.path, user=request.user
                 ).delete()
+                transaction.on_commit(item.invalidate_nb_accesses_cache)
         except DatabaseError:
             logger.error(
                 "Impossible to leave item %s for user %s",

@@ -201,7 +201,9 @@ def test_api_items_leave_does_not_affect_other_items():
     assert models.ItemAccess.objects.filter(item=other_item, user=user).exists()
 
 
-def test_api_items_leave_invalidates_nb_accesses_cache_for_subtree():
+def test_api_items_leave_invalidates_nb_accesses_cache_for_subtree(
+    django_capture_on_commit_callbacks,
+):
     """
     Leaving a parent removes accesses on all descendants; the nb_accesses cache
     must be invalidated for every affected item, not just the root.
@@ -220,7 +222,8 @@ def test_api_items_leave_invalidates_nb_accesses_cache_for_subtree():
     assert cache.get(parent.get_nb_accesses_cache_key()) == 1
     assert cache.get(child.get_nb_accesses_cache_key()) == 2
 
-    response = client.post(f"/api/v1.0/items/{parent.id!s}/leave/")
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client.post(f"/api/v1.0/items/{parent.id!s}/leave/")
 
     assert response.status_code == 204
     assert cache.get(parent.get_nb_accesses_cache_key()) is None
