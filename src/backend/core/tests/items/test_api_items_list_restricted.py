@@ -244,6 +244,91 @@ def test_api_items_list_restricted_differs_per_user():
     assert str(folder.id) in _listed_ids(outsider_client)
 
 
+def test_api_items_list_restricted_visible_when_container_excluded_by_favorite_filter():
+    """
+    Restricted root stays visible when the is_favorite filter hides the container.
+
+    Alice owns "Projects" and was invited directly into "Budget" as a reader.
+    She favorites "Budget" but not "Projects". The restriction entry lives inside
+    "Projects".
+
+    Filtered by is_favorite=true: "Projects" is excluded (not favorited), so the
+    restriction entry is no longer in any visible subtree. "Budget" must appear.
+    """
+    alice = factories.UserFactory()
+    projects = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER,
+        users=[(alice, "owner")],
+    )
+    budget = _create_restricted_folder(projects, factories.UserFactory())
+    factories.UserItemAccessFactory(item=budget, user=alice, role="reader")
+    models.ItemFavorite.objects.create(item=budget, user=alice)
+
+    client = APIClient()
+    client.force_login(alice)
+
+    # Unfiltered: Projects is visible and the restriction suppresses the Budget root.
+    unfiltered = _listed_ids(client)
+    assert str(projects.id) in unfiltered
+    assert str(budget.id) not in unfiltered
+
+    # is_favorite=true: Projects is excluded (not favorited), so the restriction
+    # is no longer in any visible subtree — Budget must appear.
+    response = client.get("/api/v1.0/items/?is_favorite=true")
+    assert response.status_code == 200
+    favorited_ids = {r["id"] for r in response.json()["results"]}
+    assert str(budget.id) in favorited_ids
+    assert str(projects.id) not in favorited_ids
+
+
+def test_api_items_list_is_favorite_false_promotes_child_when_parent_favorited():
+    """
+    When is_favorite=false, a child with its own direct access is promoted to root
+    if its parent is excluded by the favorite filter.
+
+    is_favorite filtering now runs before root_paths deduplication, so when a
+    favorited parent is filtered out, a child that has its own ItemAccess is no
+    longer a descendant of any visible root and surfaces at the top level.
+
+    Note: unlike the restriction case (where a folder surfacing at the root when
+    its container is hidden is an explicit design goal), this promotion is a
+    side-effect. It occurs only when the user holds a direct ItemAccess on both
+    the parent and the child separately — an unusual setup. The behavior is
+    consistent with how other filters (e.g. location) handle the same situation.
+    """
+    user = factories.UserFactory()
+    parent = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER,
+        users=[(user, "owner")],
+    )
+    child = factories.ItemFactory(
+        parent=parent,
+        type=models.ItemTypeChoices.FOLDER,
+        users=[(user, "editor")],
+    )
+    models.ItemFavorite.objects.create(item=parent, user=user)
+
+    # Confirm the child has its own direct access — its absence in the unfiltered
+    # listing below is due to deduplication, not a missing access row.
+    assert models.ItemAccess.objects.filter(item=child, user=user).exists()
+
+    client = APIClient()
+    client.force_login(user)
+
+    # Unfiltered: only the parent appears (child is deduplicated as a descendant).
+    unfiltered = _listed_ids(client)
+    assert str(parent.id) in unfiltered
+    assert str(child.id) not in unfiltered
+
+    # is_favorite=false: parent excluded (it is favorited). Child has its own direct
+    # access so it surfaces as a root in the filtered view.
+    response = client.get("/api/v1.0/items/?is_favorite=false")
+    assert response.status_code == 200
+    non_favorited_ids = {r["id"] for r in response.json()["results"]}
+    assert str(child.id) in non_favorited_ids
+    assert str(parent.id) not in non_favorited_ids
+
+
 def test_api_items_list_restricted_visible_when_container_excluded_by_location_filter():
     """
     Restricted root stays visible when the location filter hides the container.

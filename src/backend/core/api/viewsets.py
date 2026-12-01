@@ -854,10 +854,8 @@ class ItemViewSet(
             raise drf.exceptions.ValidationError(filterset.errors)
         filter_data = filterset.form.cleaned_data
 
-        # Filter early, excluding is_favorite whose annotation does not exist yet
         for field in filterset.filters:
-            if field != "is_favorite":
-                queryset = filterset.filters[field].filter(queryset, filter_data[field])
+            queryset = filterset.filters[field].filter(queryset, filter_data[field])
         user = request.user
         queryset = queryset.annotate_user_roles(user)
 
@@ -918,9 +916,7 @@ class ItemViewSet(
             is_highest_ancestor_for_user=db.Value(True, output_field=db.BooleanField())
         )
 
-        # Annotate favorite status and filter if applicable as late as possible
         queryset = queryset.annotate_is_favorite(user)
-        queryset = filterset.filters["is_favorite"].filter(queryset, filter_data["is_favorite"])
         queryset = queryset.annotate_with_numchild()
         queryset = queryset.annotate_user_has_link_trace(user)
         queryset = queryset.annotate_user_has_direct_access(user)
