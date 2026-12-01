@@ -20,6 +20,7 @@ and this project adheres to
 - 🔒️(backend) list only the readable parents of the search results
 - 🔒️(backend) restrict changes to owner invitations to owners
 - 🔒️(backend) duplicate at the user root when the folder is read-only
+- ⚡️(backend) speed up nb_accesses cache invalidation on large subtrees
 
 ## [v1.2.0] - 2026-12-02
 

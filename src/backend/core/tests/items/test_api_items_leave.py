@@ -1,6 +1,8 @@
 """Test leave item API endpoint for users in drive's core app."""
 
 from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 import pytest
 from rest_framework.test import APIClient
@@ -201,10 +203,13 @@ def test_api_items_leave_does_not_affect_other_items():
     assert models.ItemAccess.objects.filter(item=other_item, user=user).exists()
 
 
-def test_api_items_leave_invalidates_nb_accesses_cache_for_subtree():
+def test_api_items_leave_invalidates_nb_accesses_cache_for_subtree(
+    django_capture_on_commit_callbacks,
+):
     """
     Leaving a parent removes accesses on all descendants; the nb_accesses cache
     must be invalidated for every affected item, not just the root.
+    The query count must stay flat regardless of subtree size (O(1), not O(n)).
     """
     user = factories.UserFactory()
     parent = factories.ItemFactory(users=[(user, "editor")], type=models.ItemTypeChoices.FOLDER)
@@ -220,8 +225,48 @@ def test_api_items_leave_invalidates_nb_accesses_cache_for_subtree():
     assert cache.get(parent.get_nb_accesses_cache_key()) == 1
     assert cache.get(child.get_nb_accesses_cache_key()) == 2
 
-    response = client.post(f"/api/v1.0/items/{parent.id!s}/leave/")
+    with CaptureQueriesContext(connection) as queries_small:
+        with django_capture_on_commit_callbacks(execute=True):
+            response = client.post(f"/api/v1.0/items/{parent.id!s}/leave/")
 
     assert response.status_code == 204
     assert cache.get(parent.get_nb_accesses_cache_key()) is None
     assert cache.get(child.get_nb_accesses_cache_key()) is None
+
+    # Same query count on a much larger subtree proves the bulk delete and
+    # cache invalidation are O(1). A per-access loop would produce more queries
+    # here than on the small tree above.
+    user2 = factories.UserFactory()
+    parent2 = factories.ItemFactory(users=[(user2, "editor")], type=models.ItemTypeChoices.FOLDER)
+    for _ in range(10):
+        factories.ItemFactory(parent=parent2, users=[(user2, "editor")])
+    client2 = APIClient()
+    client2.force_login(user2)
+
+    with CaptureQueriesContext(connection) as queries_large:
+        with django_capture_on_commit_callbacks(execute=True):
+            client2.post(f"/api/v1.0/items/{parent2.id!s}/leave/")
+
+    assert len(queries_large) == len(queries_small)
+
+
+def test_api_items_leave_link_trace_only_does_not_invalidate_cache(
+    django_capture_on_commit_callbacks, monkeypatch
+):
+    """
+    Leaving an item reachable only via a link trace should not call
+    invalidate_nb_accesses_cache: no ItemAccess was deleted, so counts are unchanged.
+    """
+    user = factories.UserFactory()
+    item = factories.ItemFactory(link_reach="authenticated", link_traces=[user])
+    client = APIClient()
+    client.force_login(user)
+
+    calls = []
+    monkeypatch.setattr(models.Item, "invalidate_nb_accesses_cache", calls.append)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client.post(f"/api/v1.0/items/{item.id!s}/leave/")
+
+    assert response.status_code == 204
+    assert not calls

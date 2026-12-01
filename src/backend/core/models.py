@@ -518,13 +518,16 @@ class UserReconciliation(BaseModel):
         # Actually perform the bulk operations
         ItemAccess.objects.bulk_update(updated_accesses, ["user", "role"])
         if removed_accesses:
+            from core.api.utils import filter_root_paths  # noqa: PLC0415  # pylint: disable=import-outside-toplevel
+
             ids_to_delete = [entry.id for entry in removed_accesses]
             ItemAccess.objects.filter(id__in=ids_to_delete).delete()
             # Bulk delete bypasses ItemAccess.delete(), so the nb_accesses cache
             # of the affected items must be invalidated explicitly.
-            items_to_invalidate = {entry.item_id: entry.item for entry in removed_accesses}
-            for item in items_to_invalidate.values():
-                item.invalidate_nb_accesses_cache()
+            # Deduplicate to one invalidation per root path: each call covers its subtree.
+            items_by_path = {str(entry.item.path): entry.item for entry in removed_accesses}
+            for path in filter_root_paths(list(items_by_path.keys())):
+                items_by_path[path].invalidate_nb_accesses_cache()
 
         ItemFavorite.objects.bulk_update(updated_favorites, ["user"])
         if removed_favorites:
@@ -1640,9 +1643,11 @@ class Item(TreeModel, BaseModel):
         """
         Invalidate the cache for number of accesses, including on affected descendants.
         """
-        for item in self._meta.model.objects.filter(path__descendants=self.path).only("id"):
-            cache_key = item.get_nb_accesses_cache_key()
-            cache.delete(cache_key)
+        keys = [
+            item.get_nb_accesses_cache_key()
+            for item in self._meta.model.objects.filter(path__in_subtree=self.path).only("id")
+        ]
+        transaction.on_commit(lambda: cache.delete_many(keys))
 
     def get_role(self, user):
         """Return the role a user has on an item."""
