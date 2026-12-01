@@ -538,7 +538,9 @@ def test_api_items_retrieve_authenticated_related_parent():
     }
 
 
-def test_api_items_retrieve_authenticated_related_nb_accesses():
+def test_api_items_retrieve_authenticated_related_nb_accesses(
+    django_capture_on_commit_callbacks,
+):
     """Validate computation of number of accesses."""
     user = factories.UserFactory()
 
@@ -563,7 +565,8 @@ def test_api_items_retrieve_authenticated_related_nb_accesses():
     assert response.status_code == 200
     assert response.json()["nb_accesses"] == 3
 
-    factories.UserItemAccessFactory(item=grand_parent)
+    with django_capture_on_commit_callbacks(execute=True):
+        factories.UserItemAccessFactory(item=grand_parent)
 
     response = client.get(
         f"/api/v1.0/items/{item.id!s}/",

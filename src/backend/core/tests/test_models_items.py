@@ -1199,6 +1199,7 @@ def test_models_items__email_invitation__skipped_when_email_host_missing(
 
 def test_models_items_nb_accesses_cache_is_set_and_retrieved(
     django_assert_num_queries,
+    django_capture_on_commit_callbacks,
 ):
     """Test that nb_accesses is cached after the first computation."""
     item = factories.ItemFactory()
@@ -1220,7 +1221,8 @@ def test_models_items_nb_accesses_cache_is_set_and_retrieved(
     assert cache.get(key) == nb_accesses
 
     # The cache value should be invalidated when a item access is created
-    models.ItemAccess.objects.create(item=item, user=factories.UserFactory(), role="reader")
+    with django_capture_on_commit_callbacks(execute=True):
+        models.ItemAccess.objects.create(item=item, user=factories.UserFactory(), role="reader")
     assert cache.get(key) is None  # Cache should be invalidated
     with django_assert_num_queries(1):
         new_nb_accesses = item.nb_accesses
@@ -1230,6 +1232,7 @@ def test_models_items_nb_accesses_cache_is_set_and_retrieved(
 
 def test_models_items_nb_accesses_cache_is_invalidated_on_access_removal(
     django_assert_num_queries,
+    django_capture_on_commit_callbacks,
 ):
     """Test that the cache is invalidated when an item access is deleted."""
     item = factories.ItemFactory()
@@ -1241,7 +1244,8 @@ def test_models_items_nb_accesses_cache_is_invalidated_on_access_removal(
     assert cache.get(key) == 1
 
     # Remove the access and check if cache is invalidated
-    access.delete()
+    with django_capture_on_commit_callbacks(execute=True):
+        access.delete()
     assert cache.get(key) is None  # Cache should be invalidated
 
     # Recompute the nb_accesses (this should trigger a cache set)

@@ -183,7 +183,9 @@ def test_models_user_reconciliation_transfers_link_traces_and_dedup():
     assert transferred.user == active
 
 
-def test_models_user_reconciliation_invalidates_nb_accesses_cache():
+def test_models_user_reconciliation_invalidates_nb_accesses_cache(
+    django_capture_on_commit_callbacks,
+):
     """Removing a duplicate access must invalidate the item's nb_accesses cache."""
     active = factories.UserFactory(email="active@example.com")
     inactive = factories.UserFactory(email="inactive@example.com")
@@ -194,7 +196,8 @@ def test_models_user_reconciliation_invalidates_nb_accesses_cache():
     # Prime the cache with the current count
     assert models.Item.objects.get(pk=item.pk).nb_accesses == 2
 
-    create_reconciliation(active, inactive).process_reconciliation_request()
+    with django_capture_on_commit_callbacks(execute=True):
+        create_reconciliation(active, inactive).process_reconciliation_request()
 
     # The inactive duplicate is removed: the cache must reflect a single access
     assert models.Item.objects.get(pk=item.pk).nb_accesses == 1

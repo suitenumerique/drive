@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- ⚡️(backend) speed up nb_accesses cache invalidation on large subtrees
+
 ## [v1.1.1] - 2026-11-23
 
 ### Fixed
