@@ -48,21 +48,21 @@ export const getManualNavigationItemId = () => {
 };
 
 /**
- * Lets the browser handle modified clicks on links (new tab, new window,
- * download) instead of the client-side router.
+ * True when the browser should handle the click itself: a new tab, a new
+ * window, or a download. The client router must leave those clicks alone.
  */
-export const isUnmodifiedPrimaryClick = (event: {
+export const isBrowserHandledClick = (event: {
   button: number;
   metaKey: boolean;
   ctrlKey: boolean;
   shiftKey: boolean;
   altKey: boolean;
 }) =>
-  event.button === 0 &&
-  !event.metaKey &&
-  !event.ctrlKey &&
-  !event.shiftKey &&
-  !event.altKey;
+  event.button !== 0 ||
+  event.metaKey ||
+  event.ctrlKey ||
+  event.shiftKey ||
+  event.altKey;
 
 export const getExplorerItemHref = (
   item: { id: string; originalId?: string },

@@ -25,7 +25,7 @@ import {
   clearFromRoute,
   getFromRoute,
   getManualNavigationItemId,
-  isUnmodifiedPrimaryClick,
+  isBrowserHandledClick,
 } from "../../utils/utils";
 import { useAuth } from "@/features/auth/Auth";
 
@@ -96,7 +96,7 @@ const BaseBreadcrumbs = ({
         aria-current={isCurrent ? "page" : undefined}
         draggable={false}
         onClick={(event) => {
-          if (!isUnmodifiedPrimaryClick(event)) {
+          if (isBrowserHandledClick(event)) {
             return;
           }
           event.preventDefault();
@@ -320,7 +320,7 @@ export const BreadcrumbItemButton = ({
         href={href}
         draggable={false}
         onClick={(event) => {
-          if (!isUnmodifiedPrimaryClick(event)) {
+          if (isBrowserHandledClick(event)) {
             return;
           }
           event.preventDefault();
