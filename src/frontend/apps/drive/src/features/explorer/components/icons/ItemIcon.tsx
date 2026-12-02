@@ -4,13 +4,12 @@ import folderRestrictedIcon from "@/assets/folder/folder-restricted.svg";
 import {
   FileIcon,
   FileIconContent,
-  getExtensionFromName,
   getMimeCategory,
   ICONS,
   IconSize,
   MimeCategory,
 } from "@gouvfr-lasuite/ui-components";
-import { itemToPreviewFile } from "../../utils/utils";
+import { getExtension, itemToPreviewFile } from "../../utils/utils";
 
 type ItemIconProps = {
   item: Item;
@@ -32,10 +31,7 @@ export const ItemIcon = ({
     const preview = itemToPreviewFile(item);
     const mimeCategory = preview.isFolderAccessDenied
       ? MimeCategory.DENIED
-      : getMimeCategory(
-          preview.mimetype,
-          getExtensionFromName(preview.title),
-        );
+      : getMimeCategory(preview.mimetype, getExtension(item));
     const iconSrc = extendedIcon ?? ICONS[type][mimeCategory];
 
     return (

@@ -52,8 +52,8 @@ export const getItemIconAltKey = (
     return "explorer.grid.item_icon_alt.suspicious";
   }
 
-  // The icon is chosen from the title, which is also the text on screen.
-  const extension = getExtension(item, true);
+  // A rename drops the extension from the title and keeps it on the filename.
+  const extension = getExtension(item);
   if (
     extension &&
     visibleLabel.toLowerCase().endsWith(`.${extension.toLowerCase()}`)

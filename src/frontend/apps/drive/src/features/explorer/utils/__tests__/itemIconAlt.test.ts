@@ -62,7 +62,7 @@ describe("getItemIconAltKey", () => {
     ).toBe("explorer.grid.item_icon_alt.suspicious");
   });
 
-  it("follows the title extension when the filename extension differs", () => {
+  it("follows the filename extension when a rename dropped it from the title", () => {
     expect(
       getItemIconAltKey(
         item({
@@ -72,7 +72,20 @@ describe("getItemIconAltKey", () => {
         }),
         "x",
       ),
-    ).toBe("explorer.grid.item_icon_alt.sqlite");
+    ).toBe("explorer.grid.item_icon_alt.grist");
+  });
+
+  it("ignores an extension that only remains in the title", () => {
+    expect(
+      getItemIconAltKey(
+        item({
+          title: "notes.pdf",
+          filename: "notes.txt",
+          mimetype: "text/plain",
+        }),
+        "notes.pdf",
+      ),
+    ).toBe("mime.other");
   });
 
   it("describes a file that has no extension in its name", () => {
