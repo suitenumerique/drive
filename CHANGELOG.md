@@ -8,6 +8,8 @@ and this project adheres to
 
 ## [Unreleased]
 
+## [v1.2.0] - 2026-12-02
+
 ### Added
 
 - ✨(backend) exempt trusted external API clients from the item creation rates
@@ -751,7 +753,8 @@ and this project adheres to
 - 🌐(front) add english translation for rename modal
 - 🐛(global) fix wrong Content-Type on specific s3 implementations
 
-[unreleased]: https://github.com/suitenumerique/drive/compare/v1.1.1...main
+[unreleased]: https://github.com/suitenumerique/drive/compare/v1.2.0...main
+[v1.2.0]: https://github.com/suitenumerique/drive/releases/v1.2.0
 [v1.1.1]: https://github.com/suitenumerique/drive/releases/v1.1.1
 [v1.1.0]: https://github.com/suitenumerique/drive/releases/v1.1.0
 [v1.0.1]: https://github.com/suitenumerique/drive/releases/v1.0.1

@@ -16,6 +16,8 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+## [v1.2.0] - 2026-12-02
+
 - `EXTERNAL_API_AUD_ITEM_ATTRIBUTES` is deprecated: move each audience to the
   `item_attributes` of `EXTERNAL_API_AUD_SETTINGS`, e.g.
   `{"some_audience": {"item_attributes": {"quota_excluded": True}}}`. It is still
