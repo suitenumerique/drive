@@ -22,7 +22,7 @@ import { useBreadcrumbQuery } from "../../hooks/useBreadcrumb";
 import { useCallback, useMemo, useState } from "react";
 import {
   getExplorerItemHref,
-  isUnmodifiedPrimaryClick,
+  isBrowserHandledClick,
 } from "../../utils/utils";
 import {
   DefaultRoute,
@@ -196,9 +196,9 @@ export const ExplorerBreadcrumbsMobile = () => {
     }
 
     const { workspace, parent, current } = items;
-    const parentHref =
-      ORDERED_DEFAULT_ROUTES.find((route) => route.id === parent?.id)?.route ??
-      getExplorerItemHref(parent, router.query.minimal);
+    // Parent comes from the breadcrumb API, so its id is an item id.
+    // The link and the click share this address.
+    const parentHref = getExplorerItemHref(parent, router.query.minimal);
 
     const workspaceTitle = workspace.main_workspace
       ? t("explorer.workspaces.mainWorkspace")
@@ -230,24 +230,14 @@ export const ExplorerBreadcrumbsMobile = () => {
                 href={parentHref}
                 draggable={false}
                 onClick={(event) => {
-                  if (!isUnmodifiedPrimaryClick(event)) {
+                  if (isBrowserHandledClick(event)) {
                     return;
                   }
                   event.preventDefault();
-                  if (parent?.id === DefaultRoute.SHARED_WITH_ME) {
-                    router.push("/explorer/items/shared-with-me");
-                  } else if (parent?.id === DefaultRoute.MY_FILES) {
-                    router.push("/explorer/items/my-files");
-                  } else if (parent?.id === DefaultRoute.FAVORITES) {
-                    router.push("/explorer/items/favorites");
-                  } else if (parent?.id === DefaultRoute.RECENT) {
-                    router.push("/explorer/items/recent");
-                  } else {
-                    onNavigate({
-                      type: NavigationEventType.ITEM,
-                      item: parent,
-                    });
-                  }
+                  onNavigate({
+                    type: NavigationEventType.ITEM,
+                    item: parent,
+                  });
                 }}
               />
             </div>
