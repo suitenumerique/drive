@@ -48,7 +48,7 @@ import {
   getLinkExpirationReset,
 } from "@/features/explorer/utils/linkExpiration";
 import posthog from "posthog-js";
-import { isUnmodifiedPrimaryClick } from "@/features/explorer/utils/utils";
+import { isBrowserHandledClick } from "@/features/explorer/utils/utils";
 
 type WorkspaceShareModalProps = {
   isOpen: boolean;
@@ -637,15 +637,6 @@ const RedirectionToParentItem = ({
   const { t } = useTranslation();
   const router = useRouter();
 
-  const handleRedirectToParentItem = () => {
-    posthog.capture("click_redirect_to_parent_item", {
-      item_id: itemId,
-    });
-    router.push(`/explorer/items/${itemId}`).then(() => {
-      afterRedirect?.();
-    });
-  };
-
   return (
     <div>
       {t("share_modal.options.top_message.inherited_edit")}{" "}
@@ -654,11 +645,17 @@ const RedirectionToParentItem = ({
         className="workspace-share-modal__parent-folder-link"
         draggable={false}
         onClick={(event) => {
-          if (!isUnmodifiedPrimaryClick(event)) {
+          // A modified click still opens the parent, through the browser.
+          posthog.capture("click_redirect_to_parent_item", {
+            item_id: itemId,
+          });
+          if (isBrowserHandledClick(event)) {
             return;
           }
           event.preventDefault();
-          handleRedirectToParentItem();
+          router.push(`/explorer/items/${itemId}`).then(() => {
+            afterRedirect?.();
+          });
         }}
       >
         {t("share_modal.options.top_message.parent_folder")}
