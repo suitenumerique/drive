@@ -29,7 +29,7 @@ from django.utils.translation import gettext_lazy as _
 
 from django_ltree.fields import PathField
 from django_ltree.functions import NLevel
-from django_ltree.managers import TreeManager, TreeQuerySet
+from django_ltree.managers import TreeManager, TreeQuerySet, resolve_path
 from django_ltree.models import TreeModel
 from django_pydantic_field import SchemaField
 from lasuite.drf.models.choices import (
@@ -1007,6 +1007,10 @@ class ItemQuerySet(AnnotateUserRoleQuerySetMixin, TreeQuerySet):
     """Custom queryset for Item model with additional methods."""
 
     path_property = "path"
+
+    def children(self, node):
+        """Return the direct children of a node, looked up on the parent path index."""
+        return self.alias(parent_path=ParentPath("path")).filter(parent_path=resolve_path(node))
 
     def annotate_has_restriction(self):
         """Annotate whether a restriction targets each item."""

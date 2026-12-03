@@ -175,6 +175,18 @@ def test_models_items_children(tree):
     assert "subpath(" in str(tree["root"].children().query)
 
 
+def test_models_items_queryset_children(tree):
+    """The queryset children() should match Item.children(), using the parent path."""
+    for item in tree.values():
+        assert set(models.Item.objects.children(item.path)) == set(item.children())
+        assert set(models.Item.objects.children(item)) == set(item.children())
+
+    assert "subpath(" in str(models.Item.objects.children(tree["root"].path).query)
+
+    with pytest.raises(ValueError):
+        models.Item.objects.children("")
+
+
 def test_models_items_numchild_annotation_ignores_siblings_subtrees(tree):
     """The children of a sibling or of a child should not be counted."""
     item = models.Item.objects.annotate_with_numchild().get(pk=tree["parent"].pk)
