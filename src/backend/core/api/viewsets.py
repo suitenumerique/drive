@@ -874,15 +874,26 @@ class ItemViewSet(
         # the container holding the restriction, in which case the target must
         # remain visible here.
         if user.is_authenticated:
+            # Check the restriction item's path directly against the visible root
+            # subtrees, instead of IdInSubtrees.  IdInSubtrees inside a correlated
+            # subquery becomes a Postgres InitPlan that materialises every item ID
+            # from every visible subtree as a giant ARRAY, then checks each
+            # restriction row with `id = ANY($array)`.  On large accounts this
+            # ARRAY can hold hundreds of thousands of UUIDs and dominate response
+            # time.  path__in_subtree translates to a btree range check
+            # (path >= X AND path < X-) directly on the restriction row's own path
+            # column — O(roots), no array, no InitPlan.
+            restriction_in_roots = db.Q(pk__in=[])
+            for p in root_paths:
+                restriction_in_roots |= db.Q(path__in_subtree=p)
+
             reachable_restrictions = (
                 models.Item.objects.filter(
                     type=models.ItemTypeChoices.RESTRICTION,
                     target_id=db.OuterRef("pk"),
                     ancestors_deleted_at__isnull=True,
                 )
-                .filter(
-                    models.IdInSubtrees(db.F("id"), root_paths),
-                )
+                .filter(restriction_in_roots)
                 .filter(
                     db.Exists(
                         models.ItemAccess.objects.filter(
