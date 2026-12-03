@@ -2,10 +2,13 @@
 Tests for the bulk download endpoint.
 """
 
+import io
+import zipfile
+
 import pytest
 from rest_framework.test import APIClient
 
-from core import factories
+from core import factories, models
 
 pytestmark = pytest.mark.django_db
 
@@ -29,7 +32,11 @@ def test_api_items_bulk_download_anonymous(reach):
 def test_api_items_bulk_download_authenticated():
     """An authenticated user can perform a bulk download"""
 
-    item = factories.ItemFactory(link_reach="authenticated")
+    item = factories.ItemFactory(
+        link_reach="authenticated",
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
     user = factories.UserFactory()
     client = APIClient()
     client.force_login(user)
@@ -63,8 +70,20 @@ def test_api_items_bulk_download_restricted_item():
 def test_api_items_bulk_download_mixed_items():
     """Only the items the user can read are kept"""
 
-    other_user_item = factories.ItemFactory(link_reach="restricted")
-    allowed_item = factories.ItemFactory(link_reach="authenticated")
+    other_user_item = factories.ItemFactory(
+        link_reach="restricted",
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        upload_bytes=b"private",
+        upload_bytes__filename="private.txt",
+    )
+    allowed_item = factories.ItemFactory(
+        link_reach="authenticated",
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        upload_bytes=b"hello",
+        upload_bytes__filename="hello.txt",
+    )
     user = factories.UserFactory()
     client = APIClient()
     client.force_login(user)
@@ -75,11 +94,10 @@ def test_api_items_bulk_download_mixed_items():
         format="json",
     )
 
-    data_json = response.json()
-
     assert response.status_code == 200
+    assert response["Content-Type"] == "application/zip"
+    payload = b"".join(response.streaming_content)
 
-    response_ids = data_json["ids"]
-
-    assert str(other_user_item.id) not in response_ids
-    assert str(allowed_item.id) in response_ids
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        assert archive.namelist() == ["hello.txt"]
+        assert archive.read("hello.txt") == b"hello"

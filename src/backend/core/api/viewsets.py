@@ -2172,16 +2172,36 @@ class ItemViewSet(
         serializer.is_valid(raise_exception=True)
         item_ids = serializer.validated_data["ids"]
         items = models.Item.objects.filter(id__in=item_ids)
-        allowed_ids = []
+        entries = []
 
         for item in items:
-            if item.get_abilities(request.user).get("bulk_download", False):
-                allowed_ids.append(item.id)
+            abilities = item.get_abilities(request.user)
+            download_ability = abilities.get("download", False)
 
-        if not allowed_ids:
+            if download_ability:
+                if (
+                    item.type == models.ItemTypeChoices.FILE
+                    and item.upload_state == models.ItemUploadStateChoices.READY
+                ):
+                    entries.append((item.file_key, item.filename))
+
+                if item.type == models.ItemTypeChoices.FOLDER:
+                    prefix = f"{item.title}/"
+                    entries.append((None, prefix))
+
+                    for file_key, relative_path in export_descendants(item):
+                        entries.append((file_key, f"{prefix}{relative_path}"))
+
+        if not entries:
             raise drf.exceptions.NotFound()
 
-        return drf.response.Response({"ids": allowed_ids})
+        zip_stream = build_zip_stream(entries)
+
+        return StreamingHttpResponse(
+            zip_stream,
+            content_type="application/zip",
+            headers={"Content-Disposition": "attachment; filename*=UTF-8''selection.zip"},
+        )
 
     @drf.decorators.action(detail=True, methods=["get"], url_path="export")
     def export(self, request, *args, **kwargs):
