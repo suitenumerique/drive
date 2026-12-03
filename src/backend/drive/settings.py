@@ -1680,6 +1680,7 @@ class Base(Configuration):
     # Personal data, which the access logs already hold
     DJANGO_STRUCTLOG_IP_LOGGING_ENABLED = False
     DJANGO_STRUCTLOG_CELERY_ENABLED = True
+    DJANGO_STRUCTLOG_TRUST_UPSTREAM_REQUEST_ID = True
 
     API_USERS_LIST_LIMIT = values.PositiveIntegerValue(
         default=5,
