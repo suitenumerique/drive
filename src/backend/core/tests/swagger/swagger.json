@@ -2138,6 +2138,36 @@
                     "title"
                 ]
             },
+            "ColumnPreferences": {
+                "additionalProperties": false,
+                "description": "Pydantic model to validate the custom columns a user can have.",
+                "properties": {
+                    "column1": {
+                        "$ref": "#/components/schemas/ColumnType"
+                    },
+                    "column2": {
+                        "$ref": "#/components/schemas/ColumnType"
+                    }
+                },
+                "required": [
+                    "column1",
+                    "column2"
+                ],
+                "title": "ColumnPreferences",
+                "type": "object"
+            },
+            "ColumnType": {
+                "description": "Type of column allowed.",
+                "enum": [
+                    "last_modified",
+                    "created",
+                    "created_by",
+                    "file_type",
+                    "file_size"
+                ],
+                "title": "ColumnType",
+                "type": "string"
+            },
             "CreateItem": {
                 "type": "object",
                 "description": "Serializer used to create a new item",
@@ -3533,7 +3563,11 @@
                         "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
                     },
                     "column_preferences": {
-                        "type": "string",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ColumnPreferences"
+                            }
+                        ],
                         "nullable": true
                     }
                 }
@@ -3931,7 +3965,11 @@
                         "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
                     },
                     "column_preferences": {
-                        "type": "string",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ColumnPreferences"
+                            }
+                        ],
                         "nullable": true
                     }
                 },
@@ -4018,7 +4056,11 @@
                         "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
                     },
                     "column_preferences": {
-                        "type": "string",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ColumnPreferences"
+                            }
+                        ],
                         "nullable": true
                     }
                 },
@@ -4056,7 +4098,11 @@
                         "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
                     },
                     "column_preferences": {
-                        "type": "string",
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ColumnPreferences"
+                            }
+                        ],
                         "nullable": true
                     }
                 }
