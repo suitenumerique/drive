@@ -4,16 +4,18 @@ import folderRestrictedIcon from "@/assets/folder/folder-restricted.svg";
 import {
   FileIcon,
   FileIconContent,
+  getMimeCategory,
   ICONS,
   IconSize,
   MimeCategory,
 } from "@gouvfr-lasuite/ui-components";
-import { itemToPreviewFile } from "../../utils/utils";
+import { getExtension, itemToPreviewFile } from "../../utils/utils";
 
 type ItemIconProps = {
   item: Item;
   size?: IconSize;
   type?: "mini" | "normal";
+  alt?: string;
 };
 
 // Global icon component for all items, same logic as the one in the ui-kit ( FileIcon )
@@ -22,8 +24,25 @@ export const ItemIcon = ({
   item,
   size = IconSize.MEDIUM,
   type = "normal",
+  alt,
 }: ItemIconProps) => {
   const extendedIcon = getItemExtendedIcon(item, type);
+  if (alt) {
+    const preview = itemToPreviewFile(item);
+    const mimeCategory = preview.isFolderAccessDenied
+      ? MimeCategory.DENIED
+      : getMimeCategory(preview.mimetype, getExtension(item));
+    const iconSrc = extendedIcon ?? ICONS[type][mimeCategory];
+
+    return (
+      <img
+        src={iconSrc}
+        alt={alt}
+        draggable={false}
+        className={`c__file-icon icon--${size}`}
+      />
+    );
+  }
   if (extendedIcon) {
     return <FileIconContent icon={extendedIcon} size={size} />;
   }
