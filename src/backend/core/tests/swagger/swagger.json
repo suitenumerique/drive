@@ -1693,6 +1693,42 @@
                 }
             }
         },
+        "/api/v1.0/items/downloads/": {
+            "post": {
+                "operationId": "items_downloads_create",
+                "description": "Bulk download in order to download n items.",
+                "tags": [
+                    "items"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ItemRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ItemRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Item"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
         "/api/v1.0/items/favorites/": {
             "get": {
                 "operationId": "items_favorites_retrieve",
