@@ -853,10 +853,8 @@ class ItemViewSet(
             raise drf.exceptions.ValidationError(filterset.errors)
         filter_data = filterset.form.cleaned_data
 
-        # Filter early, excluding is_favorite whose annotation does not exist yet
         for field in filterset.filters:
-            if field != "is_favorite":
-                queryset = filterset.filters[field].filter(queryset, filter_data[field])
+            queryset = filterset.filters[field].filter(queryset, filter_data[field])
         user = request.user
         queryset = queryset.annotate_user_roles(user)
 
@@ -869,32 +867,53 @@ class ItemViewSet(
         queryset = queryset.filter(path__in=root_paths)
 
         # Hide restricted roots the user already reaches through a live
-        # restriction, so the folder shows up in a single location
+        # restriction, so the folder shows up in a single location.
+        # Only suppress the target when the restriction entry itself sits within
+        # one of the root subtrees currently shown: a location filter may exclude
+        # the container holding the restriction, in which case the target must
+        # remain visible here.
         if user.is_authenticated:
-            reachable_restrictions = models.Item.objects.filter(
-                type=models.ItemTypeChoices.RESTRICTION,
-                target_id=db.OuterRef("pk"),
-                ancestors_deleted_at__isnull=True,
-            ).filter(
-                db.Exists(
-                    models.ItemAccess.objects.filter(
-                        db.Q(user=user) | db.Q(team__in=user.teams),
-                        models.IdInPath(db.F("item_id"), db.OuterRef("path")),
-                    )
+            # Check the restriction item's path directly against the visible root
+            # subtrees, instead of IdInSubtrees.  IdInSubtrees inside a correlated
+            # subquery becomes a Postgres InitPlan that materialises every item ID
+            # from every visible subtree as a giant ARRAY, then checks each
+            # restriction row with `id = ANY($array)`.  On large accounts this
+            # ARRAY can hold hundreds of thousands of UUIDs and dominate response
+            # time.  path__in_subtree translates to a btree range check
+            # (path >= X AND path < X-) directly on the restriction row's own path
+            # column — O(roots), no array, no InitPlan.
+            restriction_in_roots = db.Q(pk__in=[])
+            for p in root_paths:
+                restriction_in_roots |= db.Q(path__in_subtree=p)
+
+            reachable_restrictions = (
+                models.Item.objects.filter(
+                    type=models.ItemTypeChoices.RESTRICTION,
+                    target_id=db.OuterRef("pk"),
+                    ancestors_deleted_at__isnull=True,
                 )
-                | (
+                .filter(restriction_in_roots)
+                .filter(
                     db.Exists(
-                        models.Item.objects.filter(
-                            models.IdInPath(db.F("id"), db.OuterRef("path")),
-                            link_reach__in=[
-                                LinkReachChoices.PUBLIC,
-                                LinkReachChoices.AUTHENTICATED,
-                            ],
+                        models.ItemAccess.objects.filter(
+                            db.Q(user=user) | db.Q(team__in=user.teams),
+                            models.IdInPath(db.F("item_id"), db.OuterRef("path")),
                         )
                     )
-                    & db.Exists(
-                        models.LinkTrace.objects.filter(
-                            models.IdInPath(db.F("item_id"), db.OuterRef("path")), user=user
+                    | (
+                        db.Exists(
+                            models.Item.objects.filter(
+                                models.IdInPath(db.F("id"), db.OuterRef("path")),
+                                link_reach__in=[
+                                    LinkReachChoices.PUBLIC,
+                                    LinkReachChoices.AUTHENTICATED,
+                                ],
+                            )
+                        )
+                        & db.Exists(
+                            models.LinkTrace.objects.filter(
+                                models.IdInPath(db.F("item_id"), db.OuterRef("path")), user=user
+                            )
                         )
                     )
                 )
@@ -907,9 +926,7 @@ class ItemViewSet(
             is_highest_ancestor_for_user=db.Value(True, output_field=db.BooleanField())
         )
 
-        # Annotate favorite status and filter if applicable as late as possible
         queryset = queryset.annotate_is_favorite(user)
-        queryset = filterset.filters["is_favorite"].filter(queryset, filter_data["is_favorite"])
         queryset = queryset.annotate_with_numchild()
         queryset = queryset.annotate_user_has_link_trace(user)
         queryset = queryset.annotate_user_has_direct_access(user)
@@ -1155,7 +1172,7 @@ class ItemViewSet(
         )
 
         # Apply filtering similar to children method
-        filterset = ItemFilter(request.GET, queryset=queryset)
+        filterset = ItemFilter(request.GET, queryset=queryset, request=request)
         if not filterset.is_valid():
             raise drf.exceptions.ValidationError(filterset.errors)
         queryset = filterset.qs
@@ -1333,7 +1350,7 @@ class ItemViewSet(
         queryset = self._filter_suspicious_items(queryset, request.user)
         queryset = self._exclude_pending_items(queryset)
         queryset = self.filter_queryset(queryset)
-        filterset = ItemFilter(request.GET, queryset=queryset)
+        filterset = ItemFilter(request.GET, queryset=queryset, request=request)
         if not filterset.is_valid():
             raise drf.exceptions.ValidationError(filterset.errors)
         queryset = filterset.qs
