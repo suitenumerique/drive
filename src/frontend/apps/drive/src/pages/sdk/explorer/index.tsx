@@ -32,7 +32,7 @@ function canPickItem(item: Item) {
 }
 
 export default function SdkExplorerPage() {
-  const { token } = useSdkContext();
+  const { token, recipients, skipShareModal } = useSdkContext();
 
   const itemsExplorer = useEmbeddedExplorer({
     isCompact: true,
@@ -57,7 +57,12 @@ export default function SdkExplorerPage() {
       <div className="sdk__explorer">
         <EmbeddedExplorer {...itemsExplorer} />
       </div>
-      <PickerFooter token={token} selectedItems={selectedItems} />
+      <PickerFooter
+        token={token}
+        selectedItems={selectedItems}
+        recipients={recipients}
+        skipShareModal={skipShareModal}
+      />
     </div>
   );
 }
