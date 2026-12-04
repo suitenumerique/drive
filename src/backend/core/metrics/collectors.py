@@ -13,6 +13,10 @@ logger = logging.getLogger(__name__)
 
 HOSTNAME_LABEL = "hostname"
 
+# Seconds the broker gets to accept the connection, then to answer each command,
+# when the metrics ask it the length of the Celery queue
+CELERY_BROKER_TIMEOUT = 2
+
 
 class CeleryQueueCollector:
     """
@@ -44,12 +48,23 @@ class CeleryQueueCollector:
         return celery_app.conf.task_default_queue
 
     def queue_length(self):
-        """Ask the broker, quickly: a scrape must not hang on it."""
+        """
+        Ask the broker, quickly: a scrape must not hang on it.
+
+        The timeout of ensure_connection only bounds the retries: a broker that
+        accepts the connection and never answers would hold the request, then
+        the worker, until gunicorn kills it. Socket timeouts bound every read.
+        """
+        transport_options = {
+            **(celery_app.conf.broker_transport_options or {}),
+            "socket_connect_timeout": CELERY_BROKER_TIMEOUT,
+            "socket_timeout": CELERY_BROKER_TIMEOUT,
+        }
         try:
-            with celery_app.connection_for_read() as connection:
+            with celery_app.connection_for_read(transport_options=transport_options) as connection:
                 if connection.transport.driver_type != "redis":
                     return None
-                connection.ensure_connection(max_retries=1, timeout=2)
+                connection.ensure_connection(max_retries=1, timeout=CELERY_BROKER_TIMEOUT)
                 channel = connection.default_channel
                 queue = self.queue_name()
                 # kombu keeps one redis list per priority step

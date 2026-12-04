@@ -10,6 +10,8 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(backend) keep counting the request metrics after a worker dies
+- 🐛(backend) bound the broker calls of the celery queue metric
 - 🐛(frontend) remove leading dot from file extension in File type column
 
 ## [v1.2.0] - 2026-12-02
