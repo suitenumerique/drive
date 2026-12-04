@@ -2855,6 +2855,7 @@ class ConfigView(drf.views.APIView):
             "POSTHOG_HOST",
             "LANGUAGES",
             "LANGUAGE_CODE",
+            "SDK_CORS_ALLOWED_ORIGINS",
             "SDK_ENABLED",
             "SENTRY_DSN",
         ]
