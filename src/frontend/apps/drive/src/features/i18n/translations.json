@@ -695,6 +695,40 @@
           "save_label": "Choose a destination for the file",
           "save": "Save",
           "cannot_pick": "You don't have permission to share this file because you're only a viewer."
+        },
+        "share_modal": {
+          "title_one": "Add file",
+          "title_other": "Add files",
+          "items_label": "Files to add",
+          "mode_label": "How to share",
+          "add": "Add",
+          "share_and_add": "Share and add",
+          "recipients": {
+            "label": "Share with recipients",
+            "text": "Give access to recipients who don't already have it.",
+            "unavailable": "You can't share these files with the recipients because you don't manage their access.",
+            "role_label": "Role of the recipients"
+          },
+          "link": {
+            "label": "Share via link",
+            "text": "Let people view or edit the file using the link.",
+            "unavailable": "You can't change the link of these files because you don't manage their access.",
+            "reach_label": "Who can open the link",
+            "role_label": "What they can do",
+            "help": {
+              "authenticated_reader": "Logged-in users with the link can view",
+              "authenticated_editor": "Logged-in users with the link can edit",
+              "public_reader": "Anyone with the link can view",
+              "public_editor": "Anyone with the link can edit"
+            }
+          },
+          "errors": {
+            "share": "The files could not be shared. Try again, or add them without sharing them.",
+            "add": "The files could not be added. Try again.",
+            "add_shared": "The files are shared, but they could not be added. Try again."
+          },
+          "unchanged_one": "You can't change the sharing of one file. It will be added as it is, and people without access may not be able to open it.",
+          "unchanged_other": "You can't change the sharing of {{count}} files. They will be added as they are, and people without access may not be able to open them."
         }
       },
       "release_notes": {
@@ -1444,6 +1478,40 @@
           "save_label": "Choisissez une destination pour le fichier",
           "save": "Enregistrer",
           "cannot_pick": "Vous n'avez pas les droits pour partager ce fichier car vous n'êtes qu'un lecteur."
+        },
+        "share_modal": {
+          "title_one": "Ajouter le fichier",
+          "title_other": "Ajouter les fichiers",
+          "items_label": "Fichiers à ajouter",
+          "mode_label": "Mode de partage",
+          "add": "Ajouter",
+          "share_and_add": "Partager et ajouter",
+          "recipients": {
+            "label": "Partager avec les destinataires",
+            "text": "Donner accès aux destinataires qui ne l'ont pas encore.",
+            "unavailable": "Vous ne pouvez pas partager ces fichiers avec les destinataires car vous ne gérez pas leurs accès.",
+            "role_label": "Rôle des destinataires"
+          },
+          "link": {
+            "label": "Partager par lien",
+            "text": "Permettre de consulter ou de modifier le fichier avec le lien.",
+            "unavailable": "Vous ne pouvez pas modifier le lien de ces fichiers car vous ne gérez pas leurs accès.",
+            "reach_label": "Qui peut ouvrir le lien",
+            "role_label": "Ce qu'ils peuvent faire",
+            "help": {
+              "authenticated_reader": "Les utilisateurs connectés ayant le lien peuvent consulter",
+              "authenticated_editor": "Les utilisateurs connectés ayant le lien peuvent modifier",
+              "public_reader": "Toute personne ayant le lien peut consulter",
+              "public_editor": "Toute personne ayant le lien peut modifier"
+            }
+          },
+          "errors": {
+            "share": "Les fichiers n'ont pas pu être partagés. Réessayez, ou ajoutez-les sans les partager.",
+            "add": "Les fichiers n'ont pas pu être ajoutés. Réessayez.",
+            "add_shared": "Les fichiers sont partagés, mais n'ont pas pu être ajoutés. Réessayez."
+          },
+          "unchanged_one": "Vous ne pouvez pas modifier le partage d'un fichier. Il sera ajouté tel quel, et les personnes sans accès risquent de ne pas pouvoir l'ouvrir.",
+          "unchanged_other": "Vous ne pouvez pas modifier le partage de {{count}} fichiers. Ils seront ajoutés tels quels, et les personnes sans accès risquent de ne pas pouvoir les ouvrir."
         }
       },
       "release_notes": {
@@ -2193,6 +2261,40 @@
           "save_label": "Kies een bestemming voor het bestand",
           "save": "bewaren",
           "cannot_pick": "Je hebt geen toestemming om dit bestand te delen omdat je alleen lees-rechten hebt."
+        },
+        "share_modal": {
+          "title_one": "Bestand toevoegen",
+          "title_other": "Bestanden toevoegen",
+          "items_label": "Toe te voegen bestanden",
+          "mode_label": "Manier van delen",
+          "add": "Toevoegen",
+          "share_and_add": "Delen en toevoegen",
+          "recipients": {
+            "label": "Delen met de ontvangers",
+            "text": "Geef toegang aan ontvangers die nog geen toegang hebben.",
+            "unavailable": "Je kunt deze bestanden niet met de ontvangers delen omdat je hun toegang niet beheert.",
+            "role_label": "Rol van de ontvangers"
+          },
+          "link": {
+            "label": "Delen via link",
+            "text": "Laat mensen het bestand bekijken of bewerken met de link.",
+            "unavailable": "Je kunt de link van deze bestanden niet wijzigen omdat je hun toegang niet beheert.",
+            "reach_label": "Wie de link kan openen",
+            "role_label": "Wat ze kunnen doen",
+            "help": {
+              "authenticated_reader": "Ingelogde gebruikers met de link kunnen bekijken",
+              "authenticated_editor": "Ingelogde gebruikers met de link kunnen bewerken",
+              "public_reader": "Iedereen met de link kan bekijken",
+              "public_editor": "Iedereen met de link kan bewerken"
+            }
+          },
+          "errors": {
+            "share": "De bestanden konden niet worden gedeeld. Probeer het opnieuw, of voeg ze toe zonder ze te delen.",
+            "add": "De bestanden konden niet worden toegevoegd. Probeer het opnieuw.",
+            "add_shared": "De bestanden zijn gedeeld, maar konden niet worden toegevoegd. Probeer het opnieuw."
+          },
+          "unchanged_one": "Je kunt het delen van één bestand niet wijzigen. Het wordt toegevoegd zoals het is, en mensen zonder toegang kunnen het mogelijk niet openen.",
+          "unchanged_other": "Je kunt het delen van {{count}} bestanden niet wijzigen. Ze worden toegevoegd zoals ze zijn, en mensen zonder toegang kunnen ze mogelijk niet openen."
         }
       },
       "release_notes": {
