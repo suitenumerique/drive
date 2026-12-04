@@ -75,7 +75,7 @@ The E2E tests need the backend on its own database (`drive_e2e`, selected by `EN
 ```bash
 make bootstrap-e2e      # Once: build the backend, migrate the e2e database, install the frontend
 make run-backend-e2e    # Restart the backend on the e2e database
-cd src/frontend/apps/e2e && yarn test <file> --project=chromium   # Run Playwright
+(cd src/frontend/apps/e2e && yarn test <file> --project=chromium) # Run Playwright
 make run-backend        # Back to the development database
 ```
 
