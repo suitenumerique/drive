@@ -40,12 +40,33 @@ export default function FilePage() {
     );
   }
 
+  const handleClose = () => {
+    if (
+      typeof window !== "undefined" &&
+      window.history.length > 1 &&
+      (!document.referrer ||
+        document.referrer.startsWith(window.location.origin))
+    ) {
+      router.back();
+      return;
+    }
+
+    const parent = item.parents?.[item.parents.length - 1];
+    if (parent) {
+      router.push(`/explorer/items/${parent.id}`);
+      return;
+    }
+
+    router.push("/");
+  };
+
   return (
     <div>
       <DocumentTitle pageName={getItemTitle(item)} />
       <CustomFilesPreview
         currentItem={item}
         items={[item]}
+        onClose={handleClose}
         mode={CustomFilesPreviewMode.CONTEXTUAL}
       />
     </div>
