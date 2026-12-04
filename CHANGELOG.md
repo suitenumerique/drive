@@ -8,6 +8,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(backend) accept the resource server access token on the
+  media-auth endpoint
+
 ### Changed
 
 - 🔧(backend) require ALLOW_SHARE_IMPORT_FILE when SDK_ENABLED is set
