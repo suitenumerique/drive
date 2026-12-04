@@ -4,9 +4,12 @@ import { login, useAuth } from "@/features/auth/Auth";
 import { GlobalLayout } from "@/features/layouts/components/global/GlobalLayout";
 import { useSearchParams } from "next/navigation";
 import { SdkEnabledGuard } from "@/features/sdk/SdkEnabledGuard";
+import { storeSdkPickerSession } from "@/features/sdk/sdkPickerOptions";
+import { useConfig } from "@/features/config/ConfigProvider";
 
 export default function SDKPage() {
   const { user } = useAuth();
+  const { config } = useConfig();
   const searchParams = useSearchParams();
   const mode = searchParams.get("mode");
   const token = searchParams.get("token");
@@ -24,7 +27,12 @@ export default function SDKPage() {
       throw new Error("Token is required");
     }
 
-    sessionStorage.setItem("sdk_token", token);
+    // The picker options are in the URL fragment, read them before the login
+    // redirection may drop it, with the opener of the picker.
+    storeSdkPickerSession(token, window.location.hash, {
+      referrer: document.referrer,
+      allowedOrigins: config.SDK_CORS_ALLOWED_ORIGINS ?? [],
+    });
 
     if (user) {
       redirect();
