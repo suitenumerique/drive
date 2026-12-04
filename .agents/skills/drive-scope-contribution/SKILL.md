@@ -51,7 +51,8 @@ No issue at all: the contribution starts with one. Use the `drive-create-issue` 
 feature, and to ping them before taking on a significant one: that is the rule.
 The list below is not a rule of its own, it only helps recognise a significant
 change. Recommend asking the maintainers on the issue before any code when the
-change:
+change matches it, mentioning the product manager (@lterm, see the maintainers
+table of `CONTRIBUTING.md`) for a feature:
 
 * is a new feature or changes how users work;
 * changes the UI without an existing design;
@@ -108,13 +109,14 @@ I'd like to work on this.
 **Areas and risks**: <backend/frontend/…; permissions, storage, WOPI, … if any>
 **Tests**: <what will prove it works>
 **Questions for maintainers**: <only the ones that block>
-I will use AI assistance for this contribution.
+<if the contributor uses AI for it> I am using AI assistance for this contribution.
 ```
 
 Keep it under ~12 lines. No headings beyond these, no filler.
 
 For a bug fix that can start without waiting (section 3), two lines are
-enough: "I'd like to work on this: <the fix, one line>." and the AI line.
+enough: "I'd like to work on this: <the fix, one line>." and, if it applies,
+the AI line.
 
 ## 8. Confirm, then stop
 
