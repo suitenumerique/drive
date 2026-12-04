@@ -21,6 +21,8 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(frontend) show a loader instead of the empty state while the
+  embedded explorer loads its root items
 - 🐛(frontend) remove leading dot from file extension in File type column
 
 ## [v1.2.0] - 2026-12-02
