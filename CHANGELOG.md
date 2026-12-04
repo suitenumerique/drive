@@ -12,6 +12,10 @@ and this project adheres to
 
 - 🤖(agents) add AGENTS.md and AI skills
 
+### Changed
+
+- 🔧(backend) require ALLOW_SHARE_IMPORT_FILE when SDK_ENABLED is set
+
 ### Fixed
 
 - 🐛(frontend) remove leading dot from file extension in File type column
