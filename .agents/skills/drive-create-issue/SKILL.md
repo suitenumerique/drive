@@ -101,7 +101,9 @@ gh api repos/suitenumerique/drive/issues \
   -f 'labels[]=Frontend' \
   -f 'labels[]=triage' \
   -f 'assignees[]=lterm' \
-  --jq .html_url
+  --jq '{url: .html_url, labels: [.labels[].name], assignees: [.assignees[].login]}'
 ```
 
-Give the user the returned URL.
+Give the user the returned URL. GitHub silently drops labels and assignees
+when the author has no write access: if `triage` or `lterm` is missing, tell the
+user to ask a maintainer to add them.
