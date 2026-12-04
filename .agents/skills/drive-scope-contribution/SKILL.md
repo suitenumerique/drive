@@ -50,24 +50,30 @@ No issue at all: the contribution starts with one. Use the `drive-create-issue` 
 `CONTRIBUTING.md` asks to reach out to the product manager before working on a
 feature, and to ping them before taking on a significant one: that is the rule.
 The list below is not a rule of its own, it only helps recognise a significant
-change. Recommend asking the maintainers on the issue before any code when the
-change matches it, mentioning the product manager (@lterm, see the maintainers
-table of `CONTRIBUTING.md`) for a feature:
+change. Recommend asking on the issue before any code when the change matches
+it:
 
-* is a new feature or changes how users work;
-* changes the UI without an existing design;
-* touches permissions, sharing, link reach, roles inherited along the tree,
-  or restricted folders;
-* touches uploads, downloads, storage (S3, `media-auth`), malware detection,
-  or the trash and deletion;
-* touches WOPI (Collabora, OnlyOffice), entitlements and quotas, search, or
-  the resource server for other applications;
-* changes the API contract (the OpenAPI schema pinned by `core/tests/swagger/`)
-  or the public API of the file picker SDK (`src/frontend/packages/sdk/`);
-* needs a migration, a new setting, or a change to deployment (Helm);
-* is a refactoring, or touches shared components used across the app.
+* **Product changes**: mention the product manager (@lterm, see the
+  maintainers table of `CONTRIBUTING.md`):
+  * is a new feature or changes how users work;
+  * changes the UI without an existing design;
+  * changes the behaviour of sharing or link reach;
+  * changes the behaviour of entitlements and quotas.
+* **Technical changes**: ask the maintainers:
+  * changes the behaviour of permissions, roles inherited along the tree or
+    restricted folders: always, even for a local bug fix;
+  * changes the behaviour of uploads, downloads, storage (S3, `media-auth`),
+    malware detection, or the trash and deletion;
+  * changes the behaviour of WOPI (Collabora, OnlyOffice), search, or the
+    resource server for other applications;
+  * changes the API contract (the OpenAPI schema pinned by
+    `core/tests/swagger/`) or the public API of the file picker SDK
+    (`src/frontend/packages/sdk/`);
+  * needs a migration, a new setting, or a change to deployment (Helm);
+  * is a refactoring, or changes shared components used across the app.
 
-A bug with a clear issue and a local fix can usually start without waiting.
+A local bug fix that changes none of these behaviours needs no such agreement,
+but still waits for a maintainer to assign the issue, as `CONTRIBUTING.md` asks.
 When in doubt, recommend asking: a question costs a day, an unwanted PR costs much more on both sides. `CONTRIBUTING.md` also warns that back-end contributions are harder to get merged and asks to discuss them with the maintainers first: say so when the change lands there.
 
 ## 4. Map the change to the code
@@ -90,7 +96,7 @@ One PR should do one thing and be reviewable in one sitting, as one commit holds
 * contains a migration and the code that uses it in a way that is not safe for a rolling deployment;
 * fixes several unrelated things.
 
-For a change split in several PRs, list them in the scope note: the maintainers decide whether each one gets its own sub-issue. Each PR must leave `main` working on its own. Propose the smallest first PR that is useful by itself.
+For a change split in several PRs, list them in the scope note. They share the parent issue, with no sub-issue per PR by default: each PR links to it with `Part of #<n>`. Each PR must leave `main` working on its own. Propose the smallest first PR that is useful by itself.
 
 ## 6. Check the contributor can own it
 
@@ -114,7 +120,7 @@ I'd like to work on this.
 
 Keep it under ~12 lines. No headings beyond these, no filler.
 
-For a bug fix that can start without waiting (section 3), two lines are
+For a local bug fix that needs no agreement (section 3), two lines are
 enough: "I'd like to work on this: <the fix, one line>." and, if it applies,
 the AI line.
 
@@ -122,4 +128,4 @@ the AI line.
 
 Commenting on an issue is public. Show the note to the contributor and post it only once they agree, with `gh issue comment <n> -R suitenumerique/drive --body-file <file>` (the file in a scratch directory, not the repository).
 
-Then stop. End with what should happen next (wait for the maintainers' answer, or start PR 1) and which skill to use for it. Do not start coding in the same step.
+Then stop. End with what should happen next (wait for the maintainers' answer and for the assignment, then start PR 1) and which skill to use for it. Do not start coding in the same step.
