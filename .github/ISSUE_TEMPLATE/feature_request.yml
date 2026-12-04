@@ -23,7 +23,7 @@ body:
     attributes:
       label: What problem do you want to fix?
       description: A concise description of what the problem is.
-      value: "My problem is"
+      placeholder: "My problem is"
     validations:
       required: true
   - type: textarea
@@ -31,7 +31,7 @@ body:
     attributes:
       label: Possible solution?
       description: A concise description of what you need to fix your problem.
-      value: "I need this feature"
+      placeholder: "I need this feature"
     validations:
       required: true
   - type: textarea
@@ -39,7 +39,7 @@ body:
     attributes:
       label: Do you have an alternative?
       description: If you found a workaround or have thought of another way to solve your problem.
-      value: "My workaround is ..."
+      placeholder: "My workaround is ..."
     validations:
       required: false
   - type: upload

@@ -80,7 +80,7 @@ We use Kubernetes for our [production instance](https://fichiers.numerique.gouv
 
 For now we only have a documentation to install it on Kubernetes. We will be more than happy to improve this documentation with other methods. Feel free to make a PR !
 
-**Questions?** Open an issue on [GitHub](https://github.com/suitenumerique/drive/issues/new/choose) or join our [Matrix community](https://matrix.to/#/#drive-official:matrix.org).
+**Questions?** Ask them on our [Matrix community](https://matrix.to/#/#drive-official:matrix.org).
 
 #### Known instances
 
