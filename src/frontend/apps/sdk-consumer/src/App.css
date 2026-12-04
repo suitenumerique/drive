@@ -1,0 +1,65 @@
+.consumer {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 40px 16px;
+}
+
+.consumer__header h1 {
+  margin: 0 0 8px;
+  font-size: 28px;
+}
+
+.consumer__header p,
+.consumer__hint {
+  margin: 0;
+  color: var(--c--contextuals--content--semantic--neutral--secondary);
+}
+
+.consumer__card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  border-radius: 8px;
+  background-color: var(--c--contextuals--background--surface--primary);
+  border: 1px solid var(--c--contextuals--border--surface--primary, #e5e7eb);
+}
+
+.consumer__card h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.consumer__scenarios {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.consumer__recipients {
+  margin-left: 28px;
+}
+
+.consumer__config {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 4px;
+  font-size: 13px;
+  overflow-x: auto;
+  background-color: var(
+    --c--contextuals--background--surface--tertiary,
+    #f3f4f6
+  );
+}
+
+.consumer__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.consumer__url {
+  word-break: break-all;
+}

@@ -1,12 +1,12 @@
 import { Item, LinkReach, LinkRole } from "@/features/drivers/types";
 
-const LINK_REACH_PRIORITY: Record<LinkReach, number> = {
+export const LINK_REACH_PRIORITY: Record<LinkReach, number> = {
   [LinkReach.RESTRICTED]: 0,
   [LinkReach.AUTHENTICATED]: 1,
   [LinkReach.PUBLIC]: 2,
 };
 
-const LINK_ROLE_PRIORITY: Record<LinkRole, number> = {
+export const LINK_ROLE_PRIORITY: Record<LinkRole, number> = {
   [LinkRole.READER]: 0,
   [LinkRole.EDITOR]: 1,
 };

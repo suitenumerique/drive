@@ -1,57 +1,40 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
-import { Item, LinkReach } from "../drivers/types";
+import { Item } from "../drivers/types";
 import { Button, Spinner } from "@gouvfr-lasuite/ui-components";
 import { ClientMessageType, SDKRelayManager } from "./SdkRelayManager";
-import { useMutationUpdateLinkConfiguration } from "../explorer/hooks/useMutations";
-import {
-  getLinkExpirationReset,
-  isLinkExpired,
-} from "../explorer/utils/linkExpiration";
+import { SdkQuickShareModal } from "./SdkQuickShareModal";
+import { needsShareChoice } from "./quickShare";
 
 export const PickerFooter = ({
   token,
   selectedItems,
+  recipients,
+  skipShareModal,
 }: {
   token: string;
   selectedItems: Item[];
+  recipients: string[];
+  skipShareModal: boolean;
 }) => {
   const { t } = useTranslation();
 
   const [waitForClosing, setWaitForClosing] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const hasSentItemsSelected = useRef(false);
 
-  const updateLinkConfiguration = useMutationUpdateLinkConfiguration();
-
   const onChoose = async () => {
-    const promises = selectedItems.map((item) => {
-      // An expired public link is closed although its reach is still public.
-      if (item.link_reach === LinkReach.PUBLIC && !isLinkExpired(item)) {
-        return Promise.resolve();
-      }
+    // Never change the sharing of the items behind the user's back: ask how to
+    // share them, unless anyone can already open them or the consumer app
+    // downloads them on behalf of the user.
+    if (!skipShareModal && needsShareChoice(selectedItems)) {
+      setIsShareModalOpen(true);
+      return;
+    }
+    await sendItems();
+  };
 
-      return new Promise<void>((resolve, reject) => {
-        updateLinkConfiguration.mutate(
-          {
-            itemId: item.id,
-            link_reach: LinkReach.PUBLIC,
-            link_role: item.link_role,
-            ...getLinkExpirationReset(item),
-          },
-          {
-            onSuccess: () => {
-              resolve();
-            },
-            onError: (error) => {
-              reject(error);
-            },
-          },
-        );
-      });
-    });
-
-    await Promise.all(promises);
-
+  const sendItems = async () => {
     await SDKRelayManager.registerEvent(token, {
       type: ClientMessageType.ITEMS_SELECTED,
       data: {
@@ -109,6 +92,15 @@ export const PickerFooter = ({
           {t("sdk.explorer.choose")}
         </Button>
       </div>
+      {isShareModalOpen && (
+        <SdkQuickShareModal
+          isOpen
+          onClose={() => setIsShareModalOpen(false)}
+          items={selectedItems}
+          recipients={recipients}
+          onAdd={sendItems}
+        />
+      )}
     </div>
   );
 };

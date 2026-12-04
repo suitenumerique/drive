@@ -8,8 +8,21 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(backend) accept the resource server access token on the
+  media-auth endpoint
+
+### Changed
+
+- 🔒️(frontend) ask how to share the files picked through the SDK
+  instead of making them public
+- 🔧(backend) require ALLOW_SHARE_IMPORT_FILE when SDK_ENABLED is set
+
 ### Fixed
 
+- 🐛(frontend) show a loader instead of the empty state while the
+  embedded explorer loads its root items
 - 🐛(frontend) remove leading dot from file extension in File type column
 
 ## [v1.2.0] - 2026-12-02

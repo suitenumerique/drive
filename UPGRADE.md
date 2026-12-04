@@ -16,6 +16,12 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+- ⚠️ `SDK_ENABLED` now requires `ALLOW_SHARE_IMPORT_FILE`, otherwise the backend
+  refuses to start: the SDK picker shares the picked files with the recipients
+  of the consumer app through the batch share endpoint, gated by this setting.
+  If you set `SDK_ENABLED=True`, also set `ALLOW_SHARE_IMPORT_FILE=True`. It also
+  shows the contacts file import in the share modal.
+
 ## [v1.2.0] - 2026-12-02
 
 - `EXTERNAL_API_AUD_ITEM_ATTRIBUTES` is deprecated: move each audience to the

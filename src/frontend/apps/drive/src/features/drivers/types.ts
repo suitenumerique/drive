@@ -270,6 +270,7 @@ export type ApiConfig = {
   FRONTEND_STORAGE_GAUGE_INFORMATION_LINK?: string;
   FRONTEND_CSS_URL?: string;
   SDK_ENABLED?: boolean;
+  SDK_CORS_ALLOWED_ORIGINS?: string[];
   FRONTEND_JS_URL?: string;
   theme_customization?: ThemeCustomization;
 };
