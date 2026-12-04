@@ -156,6 +156,7 @@ This document lists all configurable environment variables for the Drive applica
 | `SEARCH_INDEXER_CONTENT_MAX_SIZE` | Maximum size for an indexable file | `2097152` |
 | `SEARCH_INDEXER_URL` | Find application endpoint for indexation | `None` |
 | `SEARCH_INDEXER_QUERY_LIMIT` | Maximum number of results expected from search endpoint | 50 |
+| `SDK_CORS_ALLOWED_ORIGINS` | Origins of the SDK consumer apps: they can read the picker result from the SDK relay, and only they can give recipients to the picker | `[]` |
 | `SDK_ENABLED` | Enable the SDK picker pages (`/sdk`) and the SDK relay API. Requires `ALLOW_SHARE_IMPORT_FILE` | `False` |
 | `SENTRY_DSN` | Sentry DSN for error tracking | `None` |
 | `SENTRY_TRACES_SAMPLE_RATE` | Ratio of requests traced for Sentry performance monitoring (0 to 1) | `0.0` |
