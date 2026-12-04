@@ -2,6 +2,8 @@
 
 import re
 import socket
+import threading
+import time
 from unittest import mock
 
 from django.core.cache import cache
@@ -11,8 +13,10 @@ import pytest
 from prometheus_client import REGISTRY, Counter, values
 from rest_framework.test import APIClient
 
+from core.metrics.collectors import CELERY_BROKER_TIMEOUT, CeleryQueueCollector
 from core.tests.utils.urls import reload_urls
 
+from drive.celery_app import app as celery_app
 from drive.settings import Production
 
 pytestmark = pytest.mark.django_db
@@ -229,6 +233,63 @@ def test_api_metrics_celery_queue_unreachable_broker():
 
     assert response.status_code == 200
     assert "drive_celery_queue_length" not in response.content.decode()
+
+
+@pytest.fixture(name="silent_broker")
+def silent_broker_fixture():
+    """A broker that accepts connections and never answers, like a stuck Redis."""
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+    accepted = []
+    stop = threading.Event()
+
+    def accept():
+        server.settimeout(0.2)
+        while not stop.is_set():
+            try:
+                accepted.append(server.accept()[0])
+            except OSError:
+                continue
+
+    thread = threading.Thread(target=accept, daemon=True)
+    thread.start()
+    yield f"redis://127.0.0.1:{server.getsockname()[1]}/0"
+    stop.set()
+    thread.join()
+    for connection in accepted:
+        connection.close()
+    server.close()
+
+
+def test_api_metrics_celery_queue_silent_broker(silent_broker):
+    """
+    A broker that accepts the connection and never answers should not hold the
+    scrape: the queue length gives up after the socket timeout.
+    """
+    collector = CeleryQueueCollector()
+    result = {}
+
+    def ask():
+        result["length"] = collector.queue_length()
+
+    connection_for_read = celery_app.connection_for_read
+    with mock.patch.object(
+        celery_app,
+        "connection_for_read",
+        # the options the collector passes, towards the silent broker
+        lambda **kwargs: connection_for_read(silent_broker, **kwargs),
+    ):
+        thread = threading.Thread(target=ask, daemon=True)
+        started = time.monotonic()
+        thread.start()
+        # a regression would hang forever: do not let it hang the test suite
+        thread.join(timeout=30)
+        elapsed = time.monotonic() - started
+
+    assert not thread.is_alive(), "the queue length hung on a silent broker"
+    assert result["length"] is None
+    assert elapsed < 4 * CELERY_BROKER_TIMEOUT
 
 
 @pytest.mark.usefixtures("metrics_enabled")
