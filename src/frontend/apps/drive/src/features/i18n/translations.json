@@ -698,8 +698,7 @@
           "picker_label_one": "{{count}} file selected",
           "picker_label_other": "{{count}} files selected",
           "save_label": "Choose a destination for the file",
-          "save": "Save",
-          "cannot_pick": "You don't have permission to share this file because you're only a viewer."
+          "save": "Save"
         },
         "share_modal": {
           "title_one": "Add file",
@@ -1486,8 +1485,7 @@
           "picker_label_one": "{{count}} fichier sélectionné",
           "picker_label_other": "{{count}} fichiers sélectionnés",
           "save_label": "Choisissez une destination pour le fichier",
-          "save": "Enregistrer",
-          "cannot_pick": "Vous n'avez pas les droits pour partager ce fichier car vous n'êtes qu'un lecteur."
+          "save": "Enregistrer"
         },
         "share_modal": {
           "title_one": "Ajouter le fichier",
@@ -2274,8 +2272,7 @@
           "picker_label_one": "{{count}} bestand geselecteerd",
           "picker_label_other": "{{count}} bestanden geselecteerd",
           "save_label": "Kies een bestemming voor het bestand",
-          "save": "bewaren",
-          "cannot_pick": "Je hebt geen toestemming om dit bestand te delen omdat je alleen lees-rechten hebt."
+          "save": "bewaren"
         },
         "share_modal": {
           "title_one": "Bestand toevoegen",
