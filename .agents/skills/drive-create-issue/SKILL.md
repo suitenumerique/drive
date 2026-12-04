@@ -80,7 +80,8 @@ private instance.
 
 **Labels**: only existing ones (`gh label list -R suitenumerique/drive --limit 100`),
 one to three, e.g. `Backend`, `Frontend`, `accessibility`, `interop`,
-`restricted folder`, `dependencies`. Say in the body that an agent found it
+`restricted folder`, `dependencies`, plus `triage`. As with the issue forms, new
+issues are assigned to the product manager (`lterm`). Say in the body that an agent found it
 when the issue comes from something an agent noticed on its own while working
 on an unrelated task (see "Incidental findings" in `AGENTS.md`).
 
@@ -98,6 +99,8 @@ gh api repos/suitenumerique/drive/issues \
   -F body=@<scratchpad>/issue-body.md \
   -f type=Bug \
   -f 'labels[]=Frontend' \
+  -f 'labels[]=triage' \
+  -f 'assignees[]=lterm' \
   --jq .html_url
 ```
 
