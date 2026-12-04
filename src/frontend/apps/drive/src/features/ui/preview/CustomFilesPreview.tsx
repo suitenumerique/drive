@@ -29,6 +29,7 @@ type CustomFilesPreviewProps = {
   currentItem?: Item;
   items: Item[];
   setPreviewItem?: (item?: Item) => void;
+  onClose?: () => void;
   mode?: CustomFilesPreviewMode;
 };
 
@@ -36,6 +37,7 @@ export const CustomFilesPreview = ({
   currentItem,
   items,
   setPreviewItem,
+  onClose,
   mode = CustomFilesPreviewMode.DEFAULT,
 }: CustomFilesPreviewProps) => {
   const { handleDownloadItem } = useDownloadItem();
@@ -49,6 +51,7 @@ export const CustomFilesPreview = ({
   }, [items]);
 
   const handleClosePreview = () => {
+    onClose?.();
     setPreviewItem?.(undefined);
   };
 
