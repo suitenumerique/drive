@@ -136,8 +136,13 @@ export const EmbeddedExplorer = (props: EmbeddedExplorerProps) => {
   ]);
 
   const rootItems = useMemo(() => {
-    return rootItemsQuery?.data?.pages.flatMap((page) => page.children) ?? [];
-  }, [rootItemsQuery.data]);
+    // Return undefined while the first page loads, to display the loading state
+    // rather than the empty one.
+    if (!rootItemsQuery.data) {
+      return rootItemsQuery.isLoading ? undefined : [];
+    }
+    return rootItemsQuery.data.pages.flatMap((page) => page.children);
+  }, [rootItemsQuery.data, rootItemsQuery.isLoading]);
 
   useEffect(() => {
     return () => {
@@ -148,8 +153,15 @@ export const EmbeddedExplorer = (props: EmbeddedExplorerProps) => {
   }, []);
 
   const items = useMemo(() => {
-    // If itemChildren are not loaded yet, we want to return undefined in order to display loading state.
+    // If the items are not loaded yet, we want to return undefined in order to display loading state.
     if (itemChildren === undefined && props.currentItemId) {
+      return undefined;
+    }
+    if (
+      rootItems === undefined &&
+      props.currentItemId === null &&
+      searchQuery === ""
+    ) {
       return undefined;
     }
     if (isSearchItemsLoading) {
@@ -213,7 +225,7 @@ export const EmbeddedExplorer = (props: EmbeddedExplorerProps) => {
 
   const getContent = () => {
     if (isLoading) {
-      return <Spinner />;
+      return null;
     }
     if (isEmpty) {
       return (
@@ -318,6 +330,11 @@ export const EmbeddedExplorer = (props: EmbeddedExplorerProps) => {
             })}
           >
             {getContent()}
+            {isLoading && (
+              <div className="explorer__grid__loading-overlay">
+                <Spinner size="xl" />
+              </div>
+            )}
           </div>
         </div>
       </div>
