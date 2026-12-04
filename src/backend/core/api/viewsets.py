@@ -52,7 +52,10 @@ from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
 from rest_framework_api_key.permissions import HasAPIKey
 
 from core import enums, models
+from core.authentication.backends import SessionAuthentication
 from core.entitlements import get_entitlements_backend
+from core.external_api.authentication import OptionalResourceServerAuthentication
+from core.external_api.permissions import ItemResourceServerOptInPermission
 from core.services.accesses import (
     batch_share_process_rows,
     synchronize_descendants_accesses,
@@ -2199,11 +2202,22 @@ class ItemViewSet(
             headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}"},
         )
 
-    @drf.decorators.action(detail=False, methods=["get"], url_path="media-auth")
+    @drf.decorators.action(
+        detail=False,
+        methods=["get"],
+        url_path="media-auth",
+        authentication_classes=[SessionAuthentication, OptionalResourceServerAuthentication],
+        permission_classes=[permissions.ItemPermission, ItemResourceServerOptInPermission],
+    )
     def media_auth(self, request, *args, **kwargs):
         """
         This view is used by an Nginx subrequest to control access to an item's
         attachment file.
+
+        Besides the session, it accepts the access token of a Service Provider
+        when the resource server is enabled and "media_auth" is listed in the
+        EXTERNAL_API items actions, so a service can download the files picked
+        by a user through the SDK.
 
         When we let the request go through, we compute authorization headers that will be added to
         the request going through thanks to the nginx.ingress.kubernetes.io/auth-response-headers

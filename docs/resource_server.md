@@ -251,6 +251,22 @@ else:
 response.raise_for_status()
 ```
 
+#### Download a file
+
+The `url` of a file item (returned by the external API or by the SDK picker) is served by the
+media proxy, which checks the access with the `/api/v1.0/items/media-auth/` endpoint. Add
+`media_auth` to the `items` actions of `EXTERNAL_API` so this endpoint also accepts the access
+token: the file is then downloaded on behalf of the user, without changing the item's sharing.
+The proxy forwards the `Authorization` header of the request to the endpoint.
+
+```python
+response = requests.get(
+    item["url"],
+    headers={"Authorization": f"Bearer {access_token}"},
+)
+response.raise_for_status()
+```
+
 #### Get user information
 
 The same way, you can use the /me endpoint to get user information.
