@@ -152,8 +152,8 @@ $ make help
 #### AI agents
 
 `AGENTS.md` holds the guidelines for AI coding agents, and `.agents/skills/`
-the skills they can load (start the stack, backend, frontend, E2E tests,
-reviews, issues). Codex, Cursor and other agents read that folder directly.
+the skills they can load (start the stack, scope a contribution, backend,
+frontend, E2E tests, reviews, issues). Codex, Cursor and other agents read that folder directly.
 For Claude Code, run `make skills` once (and after each change to them) to
 generate `.claude/skills/`; it needs Node.js with `npx`. Other agents that
 need their own copy can be targeted with `make skills SKILLS_AGENT=<agent>`.

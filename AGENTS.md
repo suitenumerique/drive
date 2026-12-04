@@ -197,6 +197,7 @@ Config files in `env.d/development/`: `common`, `postgresql`, `kc_postgresql`, `
 ## Working efficiently
 
 - Load the Skill that matches the task before exploring: it already holds the commands, helpers and pitfalls.
+- Before coding a contribution that no issue accepted by the maintainers covers yet (a new feature, a large change, a change without an issue), scope it with the `drive-scope-contribution` Skill.
 - Big files: grep for the symbol, then read only that range. `core/api/viewsets.py`, `core/models.py`, `core/api/serializers.py` and `drive/settings.py` are never worth reading whole. Backend tests are split per endpoint and action (`core/tests/items/test_api_items_<action>.py`), so glob for the test file.
 - Never read generated or vendored files: `yarn.lock`, `uv.lock`, `core/tests/swagger/*.json`, `CHANGELOG.md` beyond its `[Unreleased]` section, `node_modules/`, `.next/`, `out/`: when a task needs to check a change to one, grep it or read the diff, never the whole file. Grep `translations.json` for a key rather than reading it.
 - Verify narrowly first and widen only once that passes: `bin/pytest -n auto <file>::<test> -x -q --tb=short` or `yarn jest <file>`, and lint only the files you touched (`yarn eslint <files>`, `docker compose run --rm --no-deps app-dev ruff check <files>`, with paths relative to `src/backend/`). Run the full `make lint` / suites once, at the end.
