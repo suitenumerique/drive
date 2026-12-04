@@ -1,7 +1,9 @@
 name: Bug Report
 description: File a bug report.
-title: "🐛(Bug)  "
-labels: ["bug"]
+title: "🐛(bug) "
+labels: ["bug", "triage"]
+assignees:
+  - lterm
 type: bug
 body:
   - type: markdown

@@ -80,7 +80,8 @@ private instance.
 
 **Labels**: only existing ones (`gh label list -R suitenumerique/drive --limit 100`),
 one to three, e.g. `Backend`, `Frontend`, `accessibility`, `interop`,
-`restricted folder`, `dependencies`. Say in the body that an agent found it
+`restricted folder`, `dependencies`, plus `triage`. As with the issue forms, new
+issues are assigned to the product manager (`lterm`). Say in the body that an agent found it
 when the issue comes from something an agent noticed on its own while working
 on an unrelated task (see "Incidental findings" in `AGENTS.md`).
 
@@ -98,7 +99,11 @@ gh api repos/suitenumerique/drive/issues \
   -F body=@<scratchpad>/issue-body.md \
   -f type=Bug \
   -f 'labels[]=Frontend' \
-  --jq .html_url
+  -f 'labels[]=triage' \
+  -f 'assignees[]=lterm' \
+  --jq '{url: .html_url, labels: [.labels[].name], assignees: [.assignees[].login]}'
 ```
 
-Give the user the returned URL.
+Give the user the returned URL. GitHub silently drops labels and assignees
+when the author has no write access: if `triage` or `lterm` is missing, tell the
+user to ask a maintainer to add them.
