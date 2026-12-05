@@ -1277,6 +1277,11 @@ class Base(Configuration):
     ALLOW_SHARE_IMPORT_FILE = values.BooleanValue(
         default=False, environ_name="ALLOW_SHARE_IMPORT_FILE", environ_prefix=None
     )
+    # When False, items can only be shared with explicit accesses: the link
+    # reach of an item can no longer be set to "authenticated" or "public".
+    ALLOW_LINK_SHARING = values.BooleanValue(
+        default=True, environ_name="ALLOW_LINK_SHARING", environ_prefix=None
+    )
 
     # Frontend
     FRONTEND_THEME = values.Value(None, environ_name="FRONTEND_THEME", environ_prefix=None)

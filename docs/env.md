@@ -6,6 +6,7 @@ This document lists all configurable environment variables for the Drive applica
 | Environment Variable | Description | Default Value |
 |---------------------|-------------|---------------|
 | `ALLOWED_HOSTS` | List of allowed hosts for the application (used in Production) | `[]` |
+| `ALLOW_LINK_SHARING` | Allow sharing items by link. When `False`, the link reach of an item can no longer be set to `authenticated` or `public`, and the share modal hides the link settings. Links opened before the setting was turned off keep working until they are set back to `restricted`: for these items the share modal still shows the link settings, so that the link can be closed | `True` |
 | `ALLOW_LOGOUT_GET_METHOD` | Allow logout via GET method | `True` |
 | `ALLOW_SHARE_IMPORT_FILE` | Enable batch sharing of an item from an imported contacts file | `False` |
 | `API_ITEMS_CREATE_THROTTLE_RATE_BURST` | Burst throttle rate for the item creation endpoints (create, children and duplicate) | `300/minute` |

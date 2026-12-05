@@ -17,6 +17,8 @@ and this project adheres to
 ### Added
 
 - ✨(backend) exempt trusted external API clients from the item creation rates
+- ✨(backend) add ALLOW_LINK_SHARING setting to disable link sharing
+- ✨(frontend) hide link settings when link sharing is disabled
 
 ### Changed
 
