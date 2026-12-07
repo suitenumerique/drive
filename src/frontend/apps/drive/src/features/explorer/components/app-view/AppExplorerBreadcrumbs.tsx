@@ -90,7 +90,12 @@ export const AppExplorerBreadcrumbs = () => {
               }
             />
             <Button
-              icon={<img src={createFolderSvg.src} alt="" />}
+              icon={
+                <img
+                  src={createFolderSvg.src}
+                  alt={t("explorer.tree.create.folder")}
+                />
+              }
               aria-label={t("explorer.tree.create.folder")}
               variant="tertiary"
               data-testid="create-folder-button"
