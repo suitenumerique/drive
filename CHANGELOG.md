@@ -17,6 +17,7 @@ and this project adheres to
 - 🐛(frontend) remove leading dot from file extension in File type column
 - 🔒️(wopi) keep WOPI access tokens in their own cache namespace
 - ♿️(frontend) give the search filters a heading and named reset rows
+- 🔒️(onlyoffice) block external requests of the dev document server
 
 ## [v1.2.0] - 2026-12-02
 
