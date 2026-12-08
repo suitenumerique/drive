@@ -122,14 +122,20 @@ export const ExplorerPanelsLayout = ({
   } = useGlobalExplorer();
 
   const { user } = useAuth();
+  const router = useRouter();
+  const isTrash = router.pathname === "/explorer/trash";
 
   return (
     <>
       <ExplorerDocumentTitle />
       <MainLayout
         enableResize
-        rightPanelContent={<ExplorerRightPanelContent item={rightPanelItem} />}
-        rightPanelIsOpen={rightPanelOpen}
+        rightPanelContent={
+          isTrash ? undefined : (
+            <ExplorerRightPanelContent item={rightPanelItem} />
+          )
+        }
+        rightPanelIsOpen={isTrash ? false : rightPanelOpen}
         onToggleRightPanel={() => setRightPanelOpen(!rightPanelOpen)}
         leftPanelContent={user ? <ExplorerTree /> : undefined}
         leftPanelFooter={<LeftPanelFooter />}
