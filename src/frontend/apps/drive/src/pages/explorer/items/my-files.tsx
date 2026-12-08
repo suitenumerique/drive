@@ -5,7 +5,7 @@ import { useDefaultRoute } from "@/hooks/useDefaultRoute";
 
 export default function MyFilesPage() {
   useDefaultRoute(DefaultRoute.MY_FILES);
-  return <WorkspacesExplorer defaultFilters={{ is_creator_me: true }} />;
+  return <WorkspacesExplorer defaultFilters={{ location: "my_files" }} />;
 }
 
 MyFilesPage.getLayout = getGlobalExplorerLayout;

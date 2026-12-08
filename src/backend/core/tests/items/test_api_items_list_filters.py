@@ -210,6 +210,75 @@ def test_api_items_list_filter_is_creator_me_invalid():
     assert len(results) == 5
 
 
+# Filters: location
+
+
+def test_api_items_list_filter_location_my_files():
+    """location=my_files returns only workspaces the user currently owns."""
+    user = factories.UserFactory()
+    other = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    # Workspace owned by user.
+    factories.ItemFactory(
+        users=[(user, models.RoleChoices.OWNER)],
+        creator=user,
+        type=models.ItemTypeChoices.FOLDER,
+    )
+    # Workspace shared with user as reader: not owned, must not appear.
+    factories.ItemFactory(
+        users=[(other, models.RoleChoices.OWNER), (user, models.RoleChoices.READER)],
+        creator=other,
+        type=models.ItemTypeChoices.FOLDER,
+    )
+    # Workspace created by user but ownership transferred to other.
+    factories.ItemFactory(
+        users=[(other, models.RoleChoices.OWNER), (user, models.RoleChoices.ADMIN)],
+        creator=user,
+        type=models.ItemTypeChoices.FOLDER,
+    )
+
+    response = client.get("/api/v1.0/items/?location=my_files")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert len(results) == 1
+
+
+def test_api_items_list_filter_location_shared_with_me():
+    """location=shared_with_me returns only workspaces the user does not own."""
+    user = factories.UserFactory()
+    other = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    # Workspace owned by user: must not appear.
+    factories.ItemFactory(
+        users=[(user, models.RoleChoices.OWNER)],
+        creator=user,
+        type=models.ItemTypeChoices.FOLDER,
+    )
+    # Workspace owned by other, shared with user as reader.
+    factories.ItemFactory(
+        users=[(other, models.RoleChoices.OWNER), (user, models.RoleChoices.READER)],
+        creator=other,
+        type=models.ItemTypeChoices.FOLDER,
+    )
+    # Workspace created by user but ownership transferred to other.
+    factories.ItemFactory(
+        users=[(other, models.RoleChoices.OWNER), (user, models.RoleChoices.ADMIN)],
+        creator=user,
+        type=models.ItemTypeChoices.FOLDER,
+    )
+
+    response = client.get("/api/v1.0/items/?location=shared_with_me")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert len(results) == 2
+
+
 # Filters: is_favorite
 
 
