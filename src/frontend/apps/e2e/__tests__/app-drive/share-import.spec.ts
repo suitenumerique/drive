@@ -11,11 +11,16 @@ import {
 
 const CONTACTS_CSV = path.join(__dirname, "assets/share-contacts.csv");
 
-const mockConfig = async (page: Page, allowShareImportFile: boolean) => {
+const mockConfig = async (
+  page: Page,
+  allowShareImportFile: boolean,
+  overrides: Record<string, unknown> = {},
+) => {
   await page.route("**/api/v1.0/config/", async (route) => {
     const response = await route.fetch();
     const json = await response.json();
     json.ALLOW_SHARE_IMPORT_FILE = allowShareImportFile;
+    Object.assign(json, overrides);
     await route.fulfill({ response, json });
   });
 };
@@ -171,5 +176,35 @@ test.describe("Share modal contacts import", () => {
     await expect(
       importModal.getByText("This import is not valid."),
     ).toBeHidden();
+  });
+
+  test("a file over the configured max rows is rejected before any request", async ({
+    page,
+  }) => {
+    // 1. Lower the max rows to 1 through the config: the 2-row contacts file
+    // is then over the limit. Any batch share request is recorded, to prove
+    // the limit is enforced by the frontend, before the backend is reached.
+    await clearDb();
+    await mockConfig(page, true, { SHARE_IMPORT_FILE_MAX_ROWS: 1 });
+    const batchShareRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/batch-share/")) {
+        batchShareRequests.push(request.url());
+      }
+    });
+    await login(page, "drive@example.com");
+    await goToNewFolder(page, "Import max rows folder");
+
+    // 2. Select the file: the modal shows the configured limit, not the
+    // ui-kit default of 100 rows, and the import cannot be started.
+    const importModal = await openImportModal(page);
+    await importModal.locator('input[type="file"]').setInputFiles(CONTACTS_CSV);
+    await expect(
+      importModal.getByText("The file exceeds the maximum of 1 rows."),
+    ).toBeVisible();
+    await expect(
+      importModal.getByRole("button", { name: "Import", exact: true }),
+    ).toBeDisabled();
+    expect(batchShareRequests).toHaveLength(0);
   });
 });
