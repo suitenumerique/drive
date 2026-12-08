@@ -28,3 +28,5 @@ declare module "*.webp" {
   export default content;
 }
 
+declare module "*.scss";
+

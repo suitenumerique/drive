@@ -104,7 +104,7 @@ const startPollingForEvent = (
   token: string,
   onEvent: (event: SDKRelayEvent) => void
 ) => {
-  let interval: NodeJS.Timeout;
+  let interval: ReturnType<typeof setInterval>;
 
   const poll = async () => {
     const response = await fetch(`${config.apiUrl}/sdk-relay/events/${token}/`);

@@ -27,6 +27,10 @@ const config: Config = {
           // subpaths such as "@gouvfr-lasuite/ui-components/icons"; classic
           // "node" does not.
           moduleResolution: "bundler",
+          // TypeScript 6 no longer infers them: rootDir is required as ts-jest
+          // emits, and @types packages are not loaded unless listed.
+          rootDir: ".",
+          types: ["jest", "node"],
         },
       },
     ],
