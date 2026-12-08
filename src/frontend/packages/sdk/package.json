@@ -27,24 +27,24 @@
     "check": "prettier --check ./src"
   },
   "dependencies": {
-    "react": "19.2.0",
-    "react-dom": "19.2.0"
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
-    "@tanstack/eslint-plugin-query": "5.91.2",
+    "@tanstack/eslint-plugin-query": "5.108.4",
     "@types/node": "24.10.1",
-    "@types/react": "19.2.5",
-    "@types/react-dom": "19.2.3",
-    "@typescript-eslint/eslint-plugin": "8.46.4",
-    "@typescript-eslint/parser": "8.46.4",
-    "@vitejs/plugin-react-swc": "4.2.2",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@typescript-eslint/eslint-plugin": "8.74.0",
+    "@typescript-eslint/parser": "8.74.0",
+    "@vitejs/plugin-react-swc": "4.3.3",
     "eslint": "9.39.1",
-    "eslint-config-prettier": "10.1.8",
-    "eslint-plugin-react-hooks": "7.0.1",
+    "eslint-config-prettier": "10.1.9",
+    "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-refresh": "0.4.24",
     "eslint-plugin-jsx-a11y": "6.10.2",
-    "sass": "1.94.0",
-    "prettier": "3.6.2",
+    "sass": "1.108.2",
+    "prettier": "3.10.1",
     "typescript": "5.9.3",
     "vite": "6.4.4",
     "vite-plugin-dts": "4.5.4"
