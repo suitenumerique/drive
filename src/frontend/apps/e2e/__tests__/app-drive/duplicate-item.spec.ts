@@ -87,6 +87,13 @@ test.describe("Duplicate item", () => {
     await clickToMyFiles(page);
   });
 
+  // The app keeps polling the duplicating item until the test ends, so a
+  // mocked route can still be waiting on its real response when the context
+  // closes. Drop those handlers instead of failing on the disposed response.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   // --- Real e2e - Happy path ---
 
   test("Duplicates a file via context menu and the copy appears as ready", async ({

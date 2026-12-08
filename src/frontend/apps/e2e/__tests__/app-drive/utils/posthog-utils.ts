@@ -1,4 +1,5 @@
 import { expect, Page } from "@playwright/test";
+import { gunzipSync } from "zlib";
 
 const FAKE_POSTHOG_HOST = "http://fake-ph.test";
 
@@ -33,15 +34,26 @@ export const setupPosthogEventCapture = async (page: Page) => {
 
   await page.route(`${FAKE_POSTHOG_HOST}/**`, async (route) => {
     try {
-      const postData = JSON.parse(route.request().postData() ?? "{}");
-      if (postData.event) {
-        events.push({
-          event: postData.event,
-          properties: postData.properties ?? {},
-        });
+      // posthog-js gzips the event payloads and sends them as a batch:
+      // { api_key, batch: [{ event, properties }, ...] }.
+      let body = route.request().postDataBuffer() ?? Buffer.from("{}");
+      if (body[0] === 0x1f && body[1] === 0x8b) {
+        body = gunzipSync(body);
+      }
+      const postData = JSON.parse(body.toString("utf8"));
+      const payloads = Array.isArray(postData)
+        ? postData
+        : (postData.batch ?? [postData]);
+      for (const payload of payloads) {
+        if (payload.event) {
+          events.push({
+            event: payload.event,
+            properties: payload.properties ?? {},
+          });
+        }
       }
     } catch {
-      // ignore non-JSON requests (e.g. /decide)
+      // ignore non-JSON requests (e.g. /flags)
     }
     await route.fulfill({
       status: 200,
