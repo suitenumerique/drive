@@ -420,6 +420,35 @@ def test_api_item_batch_share_max_rows(row_count, expected_status):
     assert models.Invitation.objects.count() == expected_invitations
 
 
+@override_settings(ALLOW_SHARE_IMPORT_FILE=True, SHARE_IMPORT_FILE_MAX_ROWS=2)
+def test_api_item_batch_share_max_rows_counts_duplicated_rows():
+    """
+    The max rows should apply to the rows sent, before duplicated emails are
+    merged, like the frontend parser does.
+    """
+    user = factories.UserFactory()
+    item = factories.ItemFactory(users=[(user, "owner")])
+
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.post(
+        batch_share_url(item),
+        {
+            "rows": [
+                {"email": "bob@example.com", "role": "reader"},
+                {"email": "Bob@example.com", "role": "editor"},
+                {"email": "carol@example.com", "role": "reader"},
+            ]
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.json()["errors"][0]["code"] == "batch_share_too_many_rows"
+    assert models.Invitation.objects.count() == 0
+
+
 @override_settings(ALLOW_SHARE_IMPORT_FILE=True)
 def test_api_item_batch_share_default_max_rows():
     """Batches should be limited to 500 rows by default."""
