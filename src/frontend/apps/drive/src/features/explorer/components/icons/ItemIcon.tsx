@@ -52,7 +52,8 @@ export const getItemExtendedIcon = (
 
   const uploadState = item.upload_state;
   if (uploadState === ItemUploadState.SUSPICIOUS) {
-    return ICONS[type][MimeCategory.SUSPICIOUS];
+    // 2.0.1 types the icon map as partial: a category may have no icon.
+    return ICONS[type][MimeCategory.SUSPICIOUS] ?? null;
   }
 
   return null;
