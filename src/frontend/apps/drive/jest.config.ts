@@ -1,6 +1,4 @@
 import type { Config } from "jest";
-import { pathsToModuleNameMapper } from "ts-jest";
-import tsconfig from "./tsconfig.json";
 
 const config: Config = {
   preset: "ts-jest",
@@ -12,10 +10,10 @@ const config: Config = {
     "\\.(css|less|scss|sass|svg|png|jpg|jpeg|gif)$":
       "<rootDir>/__mocks__/fileMock.js",
     "^saxen$": "<rootDir>/__mocks__/saxen.js",
-    // Then handle path aliases
-    ...pathsToModuleNameMapper(tsconfig.compilerOptions.paths || {}, {
-      prefix: "<rootDir>/",
-    }),
+    // Then the "@/*" path alias of tsconfig.json. It is written out because
+    // importing tsconfig.json needs an import attribute under Node's native
+    // TypeScript loader, which the ts-node fallback of older Node 22 rejects.
+    "^@/(.*)$": "<rootDir>/src/$1",
   },
   transform: {
     "^.+\\.(ts|tsx)$": [
