@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(docker) add an optional Euro-Office document server for local development
+
 ### Fixed
 
 - 🐛(frontend) remove leading dot from file extension in File type column

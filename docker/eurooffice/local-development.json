@@ -1,0 +1,29 @@
+{
+  "wopi": {
+    "enable": true,
+    "host": "http://localhost:9982",
+    "pdfView": [],
+    "pdfEdit": [],
+    "forms": [],
+    "wordView": [],
+    "wordEdit": ["docx", "dotx", "docm", "odt"],
+    "cellView": [],
+    "cellEdit": ["xlsx", "xlsb", "xltx", "xlsm", "csv", "ods"],
+    "slideView": [],
+    "slideEdit": ["pptx", "potx", "pptm"],
+    "diagramView": [],
+    "diagramEdit": []
+  },
+  "FileConverter": {
+    "converter": {
+      "maxDownloadBytes": 209715200
+    }
+  },
+  "services": {
+    "CoAuthoring": {
+      "request-filtering-agent": {
+        "allowPrivateIPAddress": true
+      }
+    }
+  }
+}
