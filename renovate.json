@@ -23,6 +23,12 @@
             "allowedVersions": "<5.0.0"
         },
         {
+            "groupName": "allowed typescript versions",
+            "matchManagers": ["npm"],
+            "matchPackageNames": ["typescript"],
+            "allowedVersions": "<7.0.0"
+        },
+        {
             "description": "Disable requires-python updates - managed manually",
             "matchManagers": ["pep621"],
             "matchPackageNames": ["python"],
