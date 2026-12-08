@@ -28,7 +28,16 @@
     &__text {
       display: flex;
       flex-direction: column;
+      flex: 1;
       min-width: 0;
+    }
+
+    // The info button of a file whose sharing the user can't change. Like in
+    // the Figma, its icon is flush with the end of the dividers.
+    &__info {
+      flex-shrink: 0;
+      margin-right: -4px;
+      color: var(--c--contextuals--content--semantic--neutral--primary);
     }
 
     &__title,
@@ -97,4 +106,17 @@
       white-space: nowrap;
     }
   }
+}
+
+// The read-only subtitle, when shown, keeps its distance from the file list.
+.c__modal:has(.sdk__quick-share) .c__modal__subtitle {
+  margin-bottom: var(--c--globals--spacings--base);
+}
+
+// Wide enough to fit the read-only explanation on two lines, like in the Figma.
+// Positioned in the modal, the tooltip would otherwise shrink to the room left
+// before the modal's edge.
+.sdk__quick-share__tooltip {
+  --c--components--tooltip--max-width: 320px;
+  width: max-content;
 }

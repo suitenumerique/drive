@@ -8,9 +8,10 @@ import {
   ModalSize,
   Radio,
   RadioGroup,
+  Tooltip,
   VariantType,
 } from "@gouvfr-lasuite/ui-components";
-import { Globe, GlobeLock } from "@gouvfr-lasuite/ui-components/icons";
+import { Globe, GlobeLock, Info } from "@gouvfr-lasuite/ui-components/icons";
 import { Item, LinkReach, LinkRole, Role } from "@/features/drivers/types";
 import { useAuth } from "@/features/auth/Auth";
 import { ItemIcon } from "@/features/explorer/components/icons/ItemIcon";
@@ -135,7 +136,8 @@ export const SdkQuickShareModal = ({
       : mode === QuickShareMode.LINK
         ? linkItems
         : [];
-  const unchangedCount = getUnchangedItems(items, sharedItems).length;
+  // The items whose sharing stays as it is: the user can't change it.
+  const unchangedItems = getUnchangedItems(items, sharedItems);
 
   const canShare =
     (mode === QuickShareMode.RECIPIENTS && !!recipientRole) ||
@@ -195,6 +197,11 @@ export const SdkQuickShareModal = ({
       size={ModalSize.SMALL}
       preventClose={isSubmitting}
       title={t("sdk.share_modal.title", { count: items.length })}
+      subtitle={
+        unchangedItems.length > 0
+          ? t("sdk.share_modal.read_only.subtitle")
+          : undefined
+      }
       rightActions={
         <>
           <Button
@@ -219,7 +226,11 @@ export const SdkQuickShareModal = ({
           aria-label={t("sdk.share_modal.items_label")}
         >
           {items.map((item) => (
-            <QuickShareItem key={item.id} item={item} />
+            <QuickShareItem
+              key={item.id}
+              item={item}
+              isReadOnly={unchangedItems.includes(item)}
+            />
           ))}
         </ul>
 
@@ -310,12 +321,6 @@ export const SdkQuickShareModal = ({
           </div>
         </RadioGroup>
 
-        {unchangedCount > 0 && (
-          <Alert type={VariantType.INFO}>
-            {t("sdk.share_modal.unchanged", { count: unchangedCount })}
-          </Alert>
-        )}
-
         {error && (
           <Alert type={VariantType.ERROR}>
             {t(`sdk.share_modal.errors.${error}`)}
@@ -326,7 +331,13 @@ export const SdkQuickShareModal = ({
   );
 };
 
-const QuickShareItem = ({ item }: { item: Item }) => {
+const QuickShareItem = ({
+  item,
+  isReadOnly,
+}: {
+  item: Item;
+  isReadOnly: boolean;
+}) => {
   const { t } = useTranslation();
   const { user } = useAuth();
   const { data: breadcrumb, isError } = useBreadcrumbQuery(item.id);
@@ -360,6 +371,22 @@ const QuickShareItem = ({ item }: { item: Item }) => {
           {getLocation() ?? "\u00a0"}
         </span>
       </div>
+      {isReadOnly && (
+        <Tooltip
+          placement="top"
+          className="sdk__quick-share__tooltip"
+          content={t("sdk.share_modal.read_only.item")}
+        >
+          <Button
+            className="sdk__quick-share__item__info"
+            size="nano"
+            variant="tertiary"
+            color="neutral"
+            icon={<Info size={IconSize.SMALL} />}
+            aria-label={t("sdk.share_modal.read_only.item")}
+          />
+        </Tooltip>
+      )}
     </li>
   );
 };

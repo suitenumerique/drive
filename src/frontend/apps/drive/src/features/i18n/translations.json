@@ -731,8 +731,10 @@
             "add": "The files could not be added. Try again.",
             "add_shared": "The files are shared, but they could not be added. Try again."
           },
-          "unchanged_one": "You can't change the sharing of one file. It will be added as it is, and people without access may not be able to open it.",
-          "unchanged_other": "You can't change the sharing of {{count}} files. They will be added as they are, and people without access may not be able to open them."
+          "read_only": {
+            "subtitle": "Only admins and owners can change who has access to a file or folder.",
+            "item": "The sharing settings won't apply to this file. Only admins and owners can change who has access."
+          }
         }
       },
       "release_notes": {
@@ -1518,8 +1520,10 @@
             "add": "Les fichiers n'ont pas pu être ajoutés. Réessayez.",
             "add_shared": "Les fichiers sont partagés, mais n'ont pas pu être ajoutés. Réessayez."
           },
-          "unchanged_one": "Vous ne pouvez pas modifier le partage d'un fichier. Il sera ajouté tel quel, et les personnes sans accès risquent de ne pas pouvoir l'ouvrir.",
-          "unchanged_other": "Vous ne pouvez pas modifier le partage de {{count}} fichiers. Ils seront ajoutés tels quels, et les personnes sans accès risquent de ne pas pouvoir les ouvrir."
+          "read_only": {
+            "subtitle": "Seuls les administrateurs et les propriétaires peuvent modifier qui a accès à un fichier ou à un dossier.",
+            "item": "Les paramètres de partage ne s'appliqueront pas à ce fichier. Seuls les administrateurs et les propriétaires peuvent modifier qui y a accès."
+          }
         }
       },
       "release_notes": {
@@ -2305,8 +2309,10 @@
             "add": "De bestanden konden niet worden toegevoegd. Probeer het opnieuw.",
             "add_shared": "De bestanden zijn gedeeld, maar konden niet worden toegevoegd. Probeer het opnieuw."
           },
-          "unchanged_one": "Je kunt het delen van één bestand niet wijzigen. Het wordt toegevoegd zoals het is, en mensen zonder toegang kunnen het mogelijk niet openen.",
-          "unchanged_other": "Je kunt het delen van {{count}} bestanden niet wijzigen. Ze worden toegevoegd zoals ze zijn, en mensen zonder toegang kunnen ze mogelijk niet openen."
+          "read_only": {
+            "subtitle": "Alleen beheerders en eigenaren kunnen wijzigen wie toegang heeft tot een bestand of map.",
+            "item": "De deelinstellingen worden niet op dit bestand toegepast. Alleen beheerders en eigenaren kunnen wijzigen wie toegang heeft."
+          }
         }
       },
       "release_notes": {
