@@ -27,7 +27,7 @@ export const ItemIcon = ({
   if (extendedIcon) {
     return <FileIconContent icon={extendedIcon} size={size} />;
   }
-  return <FileIcon file={itemToPreviewFile(item)} size={size} />;
+  return <FileIcon file={itemToPreviewFile(item)} size={size} type={type} />;
 };
 
 /**

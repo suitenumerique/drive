@@ -14,6 +14,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(frontend) show the compact file icons where the mini variant is used
 - 🐛(frontend) remove leading dot from file extension in File type column
 - 🔒️(wopi) keep WOPI access tokens in their own cache namespace
 - ♿️(frontend) give the search filters a heading and named reset rows
