@@ -25,6 +25,12 @@ const mockConfig = async (
   });
 };
 
+const csvFile = (content: string) => ({
+  name: "contacts.csv",
+  mimeType: "text/csv",
+  buffer: Buffer.from(content),
+});
+
 const getImportModal = (page: Page) => {
   return page
     .locator(".c__modal")
@@ -206,5 +212,51 @@ test.describe("Share modal contacts import", () => {
       importModal.getByRole("button", { name: "Import", exact: true }),
     ).toBeDisabled();
     expect(batchShareRequests).toHaveLength(0);
+  });
+
+  test("translated role names are imported with their role value", async ({
+    page,
+    request,
+  }) => {
+    // 1. Make sure the webkit user exists so its row creates an access while
+    // the unknown email creates an invitation.
+    await clearDb();
+    await request.post("http://localhost:8071/api/v1.0/e2e/user-auth/", {
+      data: { email: "user@webkit.test" },
+    });
+    await mockConfig(page, true);
+    await login(page, "drive@example.com");
+    await goToNewFolder(page, "Import translated roles folder");
+
+    // 2. Import a file using the French role names users see in the UI, with
+    // a different case and surrounding spaces. The backend only accepts role
+    // values, so the request is listened to check that they were converted.
+    const importModal = await openImportModal(page);
+    await importModal
+      .locator('input[type="file"]')
+      .setInputFiles(
+        csvFile("user@webkit.test; Éditeur \nimported@example.com;LECTEUR\n"),
+      );
+    await expect(
+      importModal.getByText("2 rows ready to be imported."),
+    ).toBeVisible();
+    const batchShareRequest = page.waitForRequest("**/batch-share/");
+    await importModal
+      .getByRole("button", { name: "Import", exact: true })
+      .click();
+    expect((await batchShareRequest).postDataJSON()).toEqual({
+      rows: [
+        { email: "user@webkit.test", role: "editor" },
+        { email: "imported@example.com", role: "reader" },
+      ],
+    });
+
+    // 3. The import succeeds with the converted roles.
+    await expect(importModal).toBeHidden();
+    await expectUserInMembersList(page, "user@webkit.test", "Editor");
+    const shareModal = await getShareModal(page);
+    await expect(shareModal.getByTestId("invitations-list")).toContainText(
+      "imported@example.com",
+    );
   });
 });
