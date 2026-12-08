@@ -536,13 +536,26 @@ test.describe("SDK file picker", () => {
     await clickChoose(picker);
 
     // 3. The reader can't change its sharing: both options are disabled, the
-    // modal warns that the file is added as it is, and only "Add" is left.
+    // modal explains who can, flags the file with an info button whose
+    // tooltip tells it is added as it is, and only "Add" is left.
     const modal = picker.getByRole("dialog");
     await expect(
       modal.getByRole("radio", { name: "Share via link" }),
     ).toBeDisabled();
     await expect(
-      modal.getByText("You can't change the sharing of one file."),
+      modal.getByText(
+        "Only admins and owners can change who has access to a file or folder.",
+      ),
+    ).toBeVisible();
+    const info = modal.getByRole("button", {
+      name: "The sharing settings won't apply to this file.",
+      exact: false,
+    });
+    await info.hover();
+    await expect(
+      picker.getByRole("tooltip", {
+        name: "The sharing settings won't apply to this file. Only admins and owners can change who has access.",
+      }),
     ).toBeVisible();
     await expect(
       modal.getByRole("button", { name: "Share and add" }),
@@ -577,15 +590,25 @@ test.describe("SDK file picker", () => {
     const shareRequests = recordShareRequests(picker);
     await clickChoose(picker);
 
-    // 3. The link option is available for the image, and the modal warns that
-    // the PDF is added as it is.
+    // 3. The link option is available for the image, and only the PDF, added
+    // as it is, gets the info button.
     const modal = picker.getByRole("dialog");
     await expect(
       modal.getByRole("radio", { name: "Share via link" }),
     ).toBeChecked();
+    const items = modal.getByRole("list", { name: "Files to add" });
     await expect(
-      modal.getByText("You can't change the sharing of one file."),
+      items
+        .getByRole("listitem")
+        .filter({ hasText: "pv_cm.pdf" })
+        .getByRole("button", { name: /won't apply to this file/ }),
     ).toBeVisible();
+    await expect(
+      items
+        .getByRole("listitem")
+        .filter({ hasText: "test-image.png" })
+        .getByRole("button"),
+    ).toHaveCount(0);
     await modal.getByRole("button", { name: "Share and add" }).click();
     await picker.waitForEvent("close");
     await expect(
