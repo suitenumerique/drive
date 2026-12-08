@@ -191,6 +191,31 @@ test.describe("SDK file picker", () => {
     expect((await getUploadedPdf(page)).link_reach).not.toBe("public");
   });
 
+  test("closing the picker window cancels the pick", async ({ page }) => {
+    // 1. Log in and upload a private file in the drive app.
+    await uploadPdf(page);
+
+    // 2. Pick it from the consumer app, and get to the share modal.
+    const picker = await pickPdf(page);
+    await clickChoose(picker);
+    await expect(picker.getByRole("dialog")).toBeVisible();
+
+    // 3. The user closes the picker window itself, not with "Cancel". The
+    // cancel event is sent while the page unloads: it must still reach the
+    // relay, otherwise the consumer app waits for the picker forever.
+    await picker.close({ runBeforeUnload: true });
+    await picker.waitForEvent("close");
+
+    // 4. The consumer app gets the cancellation, and the file stays private.
+    await expect(
+      page.getByRole("heading", { name: "Cancelled :(" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Open picker" }),
+    ).toBeEnabled();
+    expect((await getUploadedPdf(page)).link_reach).not.toBe("public");
+  });
+
   test("share a private file via a public link, its URL is publicly reachable", async ({
     page,
     browser,

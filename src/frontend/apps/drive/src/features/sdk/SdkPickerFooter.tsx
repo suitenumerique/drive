@@ -56,15 +56,18 @@ export const PickerFooter = ({
   };
 
   useEffect(() => {
-    window.addEventListener("beforeunload", async function () {
+    window.addEventListener("beforeunload", function () {
       // We don't want to send a cancel event if the user has already selected items.
       if (hasSentItemsSelected.current) {
         return;
       }
-      await SDKRelayManager.registerEvent(token, {
-        type: ClientMessageType.CANCEL,
-        data: {},
-      });
+      // The window is closing: a regular request would be dropped with the
+      // page, and the consumer app would wait for the picker forever.
+      SDKRelayManager.registerEvent(
+        token,
+        { type: ClientMessageType.CANCEL, data: {} },
+        { keepalive: true },
+      );
     });
   }, []);
 

@@ -17,9 +17,19 @@ export interface SDKRelayEvent {
 }
 
 export class SDKRelayManager {
-  static async registerEvent(token: string, event: SDKRelayEvent) {
+  /**
+   * Send an event to the consumer app through the relay. With keepalive, the
+   * request survives the page closing, e.g. to tell the consumer app that the
+   * user closed the picker window.
+   */
+  static async registerEvent(
+    token: string,
+    event: SDKRelayEvent,
+    { keepalive = false }: { keepalive?: boolean } = {},
+  ) {
     return await fetchAPI(`sdk-relay/events/`, {
       method: "POST",
+      keepalive,
       body: JSON.stringify({
         token,
         event,

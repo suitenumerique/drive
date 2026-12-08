@@ -24,6 +24,7 @@ and this project adheres to
 
 - 🐛(frontend) show a loader instead of the empty state while the
   embedded explorer loads its root items
+- 🐛(frontend) tell the SDK consumer app when the picker window is closed
 - 🐛(frontend) remove leading dot from file extension in File type column
 - 🔒️(wopi) keep WOPI access tokens in their own cache namespace
 - ♿️(frontend) give the search filters a heading and named reset rows
