@@ -63,6 +63,13 @@ and this project adheres to
 
 - 🔧(docker) add a CACHEBUST build arg to force the system packages upgrade
 - ✨(backend) monitor the malware detection queue in the business metrics
+- ✨(frontend) accept the translated role names in the share import file
+
+### Changed
+
+- ✨(backend) raise the share import file limit to 500 rows,
+  make it configurable
+- ⚡️(backend) speed up the share import on large folders
 
 ### Removed
 
@@ -72,6 +79,7 @@ and this project adheres to
 ### Fixed
 
 - 🔒️(backend) force the download of active content previews
+- 🐛(backend) fix concurrent share imports failing on the same item
 
 ## [v1.0.0] - 2026-11-17
 

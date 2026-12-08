@@ -2,7 +2,13 @@
 Test the item batch share API endpoint in drive's core app.
 """
 
+import time
+from concurrent.futures import ThreadPoolExecutor
+from unittest import mock
+
 from django.core import mail
+from django.core.cache import cache
+from django.db import transaction
 from django.test import override_settings
 
 import pytest
@@ -377,7 +383,6 @@ def test_api_item_batch_share_owner_can_grant_owner():
         [{"email": "not-an-email", "role": "reader"}],
         [{"email": "bob@example.com", "role": "unknown-role"}],
         [{"email": "bob@example.com"}],
-        [{"email": f"contact{index}@example.com", "role": "reader"} for index in range(101)],
     ],
 )
 def test_api_item_batch_share_invalid_payload(rows):
@@ -393,6 +398,81 @@ def test_api_item_batch_share_invalid_payload(rows):
     assert response.status_code == 400
     assert models.Invitation.objects.count() == 0
     assert models.ItemAccess.objects.filter(item=item).count() == 1
+
+
+@override_settings(ALLOW_SHARE_IMPORT_FILE=True, SHARE_IMPORT_FILE_MAX_ROWS=2)
+@pytest.mark.parametrize("row_count, expected_status", [(2, 200), (3, 400)])
+def test_api_item_batch_share_max_rows(row_count, expected_status):
+    """Batches larger than the configured max rows should be rejected."""
+    user = factories.UserFactory()
+    item = factories.ItemFactory(users=[(user, "owner")])
+
+    client = APIClient()
+    client.force_login(user)
+
+    rows = [
+        {"email": f"contact{index}@example.com", "role": "reader"} for index in range(row_count)
+    ]
+    response = client.post(batch_share_url(item), {"rows": rows}, format="json")
+
+    assert response.status_code == expected_status
+    expected_invitations = row_count if expected_status == 200 else 0
+    assert models.Invitation.objects.count() == expected_invitations
+
+
+@override_settings(ALLOW_SHARE_IMPORT_FILE=True, SHARE_IMPORT_FILE_MAX_ROWS=2)
+def test_api_item_batch_share_max_rows_counts_duplicated_rows():
+    """
+    The max rows should apply to the rows sent, before duplicated emails are
+    merged, like the frontend parser does.
+    """
+    user = factories.UserFactory()
+    item = factories.ItemFactory(users=[(user, "owner")])
+
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.post(
+        batch_share_url(item),
+        {
+            "rows": [
+                {"email": "bob@example.com", "role": "reader"},
+                {"email": "Bob@example.com", "role": "editor"},
+                {"email": "carol@example.com", "role": "reader"},
+            ]
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.json()["errors"][0]["code"] == "batch_share_too_many_rows"
+    assert models.Invitation.objects.count() == 0
+
+
+@override_settings(ALLOW_SHARE_IMPORT_FILE=True)
+def test_api_item_batch_share_default_max_rows():
+    """Batches should be limited to 500 rows by default."""
+    user = factories.UserFactory()
+    item = factories.ItemFactory(users=[(user, "owner")])
+
+    client = APIClient()
+    client.force_login(user)
+
+    rows = [{"email": f"contact{index}@example.com", "role": "reader"} for index in range(501)]
+    response = client.post(batch_share_url(item), {"rows": rows}, format="json")
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "type": "validation_error",
+        "errors": [
+            {
+                "attr": "rows",
+                "code": "batch_share_too_many_rows",
+                "detail": "Ensure this field has no more than 500 rows.",
+            }
+        ],
+    }
+    assert models.Invitation.objects.count() == 0
 
 
 @override_settings(ALLOW_SHARE_IMPORT_FILE=True)
@@ -419,3 +499,108 @@ def test_api_item_batch_share_synchronizes_descendants():
     assert response.status_code == 200
     assert models.ItemAccess.objects.filter(item=item, user=shared_user, role="editor").exists()
     assert not models.ItemAccess.objects.filter(item=child, user=shared_user).exists()
+
+
+# Without EMAIL_URL_APP, the emails read their base url from the site: one more query
+@override_settings(ALLOW_SHARE_IMPORT_FILE=True, EMAIL_URL_APP="https://drive.example.com")
+@pytest.mark.parametrize(
+    "users_count, expected_queries, expected_cache_calls",
+    [(1, 11, 1), (20, 11, 1), (500, 11, 1)],
+)
+def test_api_item_batch_share_cost(
+    users_count, expected_queries, expected_cache_calls, django_assert_num_queries
+):
+    """
+    Sharing a folder of 3 items with 1, 20 or 500 users should run the pinned
+    number of queries and cache invalidation calls.
+    """
+    user = factories.UserFactory()
+    item = factories.ItemFactory(users=[(user, "owner")], type=models.ItemTypeChoices.FOLDER)
+    child = factories.ItemFactory(parent=item, type=models.ItemTypeChoices.FOLDER)
+    factories.ItemFactory(parent=child)
+    rows = [
+        {"email": f"contact{index}@example.com", "role": "reader"} for index in range(users_count)
+    ]
+    for row in rows:
+        factories.UserFactory(email=row["email"])
+
+    client = APIClient()
+    client.force_login(user)
+
+    with (
+        mock.patch.object(cache, "delete") as cache_delete,
+        mock.patch.object(cache, "delete_many") as cache_delete_many,
+        django_assert_num_queries(expected_queries),
+    ):
+        response = client.post(batch_share_url(item), {"rows": rows}, format="json")
+
+    assert response.status_code == 200
+    assert response.json()["accesses_created"] == users_count
+    assert cache_delete.call_count + cache_delete_many.call_count == expected_cache_calls
+
+
+@override_settings(ALLOW_SHARE_IMPORT_FILE=True)
+def test_api_item_batch_share_invalidates_nb_accesses_cache():
+    """The nb_accesses cache of the item and its descendants should be invalidated."""
+    user = factories.UserFactory()
+    item = factories.ItemFactory(users=[(user, "owner")], type=models.ItemTypeChoices.FOLDER)
+    child = factories.ItemFactory(parent=item)
+    factories.UserFactory(email="alice@example.com")
+
+    client = APIClient()
+    client.force_login(user)
+
+    # Warm the cache for both items
+    assert item.nb_accesses == 1
+    assert child.nb_accesses == 1
+
+    response = client.post(
+        batch_share_url(item),
+        {"rows": [{"email": "alice@example.com", "role": "editor"}]},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert cache.get(item.get_nb_accesses_cache_key()) is None
+    assert cache.get(child.get_nb_accesses_cache_key()) is None
+
+
+@pytest.mark.django_db(transaction=True)
+@override_settings(ALLOW_SHARE_IMPORT_FILE=True)
+def test_api_item_batch_share_concurrent():
+    """A batch share should wait for a running one and skip the shares it created."""
+    user = factories.UserFactory()
+    item = factories.ItemFactory(users=[(user, "owner")])
+    shared_user = factories.UserFactory(email="alice@example.com")
+
+    def batch_share():
+        client = APIClient()
+        client.force_login(user)
+        return client.post(
+            batch_share_url(item),
+            {"rows": [{"email": "alice@example.com", "role": "reader"}]},
+            format="json",
+        )
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        # The main thread plays a first batch share still running: it holds the
+        # lock on the item and has created an access that is not committed yet.
+        with transaction.atomic():
+            models.Item.objects.select_for_update(no_key=True).get(pk=item.pk)
+            models.ItemAccess.objects.create(item=item, user=shared_user, role="reader")
+            # The second batch share runs in another thread, on its own connection:
+            # it cannot see the uncommitted access and has to wait for the lock.
+            future = executor.submit(batch_share)
+            # Leave it the time to reach the lock before committing
+            time.sleep(0.5)
+        # The first batch share is committed: the second one resumes, sees the
+        # access and skips it. Without the lock, it would have tried to create
+        # the same access and failed on the unique constraint.
+        response = future.result()
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "accesses_created": 0,
+        "invitations_created": 0,
+        "skipped": [{"email": "alice@example.com", "reason": "already_shared"}],
+    }
