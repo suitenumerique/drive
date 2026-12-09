@@ -1724,3 +1724,22 @@ def test_api_items_retrieve_has_link_password():
     assert response.status_code == 200
     assert response.json()["has_link_password"] is True
     assert "link_password" not in response.json()
+
+
+def test_api_items_retrieve_file_with_blob():
+    """The URLs of a file attached to a blob should hold the key of the blob."""
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        link_reach="public",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        filename="logo.png",
+        mimetype="image/png",
+        blob=factories.BlobFactory(hash="a" * 64),
+    )
+
+    response = APIClient().get(f"/api/v1.0/items/{item.id!s}/")
+
+    assert response.status_code == 200
+    key = f"blobs/{'a' * 64}/item/{item.id!s}/logo.png"
+    assert response.json()["url"] == f"http://localhost:8083/media/{key}"
+    assert response.json()["url_preview"] == f"http://localhost:8083/media/preview/{key}"

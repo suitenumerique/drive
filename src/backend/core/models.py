@@ -1610,6 +1610,15 @@ class Item(TreeModel, BaseModel):
         return f"{self.key_base}/{self.filename}"
 
     @property
+    def public_file_key(self):
+        """Return the path of the file in the media URLs."""
+        if self.blob_id is None:
+            return self.file_key
+
+        # The media proxy reads the key of the object at the start of the path.
+        return f"{self.file_key}/{self.key_base}/{self.filename}"
+
+    @property
     def depth(self):
         """Return the depth of the item in the tree."""
         return len(self.path)

@@ -142,6 +142,33 @@ def test_check_file_info_connected_user_reader_access():
     }
 
 
+def test_check_file_info_item_with_blob():
+    """The download URL of an item attached to a blob should hold the key of the blob."""
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        filename="wopi_test.txt",
+        blob=factories.BlobFactory(),
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    user = factories.UserFactory()
+    factories.UserItemAccessFactory(item=item, user=user, role=models.RoleChoices.EDITOR)
+
+    default_storage.save(item.file_key, BytesIO(b"my prose"))
+
+    service = AccessUserItemService()
+    access_token, _ = service.insert_new_access(item, user)
+
+    response = APIClient().get(
+        f"/api/v1.0/wopi/files/{item.id}/", HTTP_AUTHORIZATION=f"Bearer {access_token}"
+    )
+
+    assert response.status_code == 200
+    assert (
+        response.json()["DownloadUrl"]
+        == f"/media/{item.blob.file_key}/item/{item.id!s}/wopi_test.txt"
+    )
+
+
 def test_check_file_info_connected_user_reader_access_deleted_item():
     """Item is deleted, user with reader access to the item can't get the file info."""
     user = factories.UserFactory()

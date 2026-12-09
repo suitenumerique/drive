@@ -481,3 +481,147 @@ def test_api_items_media_auth_security_headers_on_active_content_preview():
 
     assert response.status_code == 200
     assert response["Content-Disposition"] == "attachment"
+
+
+@pytest.mark.parametrize("preview", ["", "preview/"])
+def test_api_items_media_auth_blob(preview):
+    """The object of the blob should be served for an item attached to a blob."""
+    item = factories.ItemFactory(
+        link_reach="public",
+        type=models.ItemTypeChoices.FILE,
+        filename="image.png",
+        mimetype="image/png",
+        blob=factories.BlobFactory(),
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+
+    default_storage.save(item.file_key, BytesIO(b"my prose"))
+    original_url = f"http://localhost/media/{preview:s}{item.public_file_key:s}"
+    response = APIClient().get("/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=original_url)
+
+    assert response.status_code == 200
+
+    s3_url = urlparse(settings.AWS_S3_ENDPOINT_URL)
+    file_url = f"{settings.AWS_S3_ENDPOINT_URL:s}/drive-media-storage/{item.blob.file_key:s}"
+    response = requests.get(
+        file_url,
+        headers={
+            "authorization": response["Authorization"],
+            "x-amz-date": response["x-amz-date"],
+            "x-amz-content-sha256": response["x-amz-content-sha256"],
+            "Host": f"{s3_url.hostname:s}:{s3_url.port:d}",
+        },
+        timeout=1,
+    )
+    assert response.content.decode("utf-8") == "my prose"
+
+
+def test_api_items_media_auth_blob_of_another_item():
+    """An item should not give access to a blob it is not attached to."""
+    item = factories.ItemFactory(
+        link_reach="public",
+        type=models.ItemTypeChoices.FILE,
+        blob=factories.BlobFactory(),
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    other_blob = factories.BlobFactory()
+
+    original_url = (
+        f"http://localhost/media/{other_blob.file_key:s}/item/{item.id!s}/{item.filename:s}"
+    )
+    response = APIClient().get("/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=original_url)
+
+    assert response.status_code == 403
+
+
+def test_api_items_media_auth_blob_item_without_blob():
+    """An item without a blob should not give access to a blob."""
+    item = factories.ItemFactory(
+        link_reach="public",
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    blob = factories.BlobFactory()
+
+    original_url = f"http://localhost/media/{blob.file_key:s}/{item.file_key:s}"
+    response = APIClient().get("/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=original_url)
+
+    assert response.status_code == 403
+
+
+def test_api_items_media_auth_blob_missing_in_url():
+    """The URL of an item attached to a blob should hold the key of the blob."""
+    item = factories.ItemFactory(
+        link_reach="public",
+        type=models.ItemTypeChoices.FILE,
+        blob=factories.BlobFactory(),
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+
+    original_url = f"http://localhost/media/item/{item.id!s}/{item.filename:s}"
+    response = APIClient().get("/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=original_url)
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "preview,mimetype,content_type",
+    [
+        ("", "image/png", "image/png"),
+        ("preview/", "image/png", "image/png"),
+        ("", None, "application/octet-stream"),
+    ],
+)
+def test_api_items_media_auth_content_type(preview, mimetype, content_type):
+    """The response should carry the mimetype of the item for the proxy."""
+    item = factories.ItemFactory(
+        link_reach="public",
+        type=models.ItemTypeChoices.FILE,
+        filename="image.png",
+        mimetype=mimetype,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+
+    original_url = f"http://localhost/media/{preview:s}{item.file_key:s}"
+    response = APIClient().get("/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=original_url)
+
+    assert response.status_code == 200
+    assert response["X-Content-Type"] == content_type
+
+
+def test_api_items_media_auth_content_type_of_shared_blob():
+    """Two items attached to the same blob should each carry their own mimetype."""
+    blob = factories.BlobFactory()
+    for filename, mimetype in [("notes.txt", "text/plain"), ("notes.md", "text/markdown")]:
+        item = factories.ItemFactory(
+            link_reach="public",
+            type=models.ItemTypeChoices.FILE,
+            filename=filename,
+            mimetype=mimetype,
+            blob=blob,
+            update_upload_state=models.ItemUploadStateChoices.READY,
+        )
+
+        original_url = f"http://localhost/media/{item.public_file_key:s}"
+        response = APIClient().get("/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=original_url)
+
+        assert response.status_code == 200
+        assert response["X-Content-Type"] == mimetype
+
+
+def test_api_items_media_auth_blob_active_content_preview():
+    """Force the SVG preview of an item attached to a blob to download."""
+    item = factories.ItemFactory(
+        link_reach="public",
+        type=models.ItemTypeChoices.FILE,
+        filename="payload.svg",
+        mimetype="image/svg+xml",
+        blob=factories.BlobFactory(),
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+
+    original_url = f"http://localhost/media/preview/{item.public_file_key:s}"
+    response = APIClient().get("/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=original_url)
+
+    assert response.status_code == 200
+    assert response["Content-Disposition"] == "attachment"

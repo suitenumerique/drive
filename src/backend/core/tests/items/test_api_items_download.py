@@ -2,6 +2,8 @@
 Test the item download permalink endpoint in drive's core app.
 """
 
+from urllib.parse import quote
+
 import pytest
 from rest_framework.test import APIClient
 
@@ -220,3 +222,20 @@ def test_api_items_download_suspicious_item_creator():
 
     assert response.status_code == 302
     assert item.filename in response["Location"]
+
+
+def test_api_items_download_with_blob():
+    """The redirect URL of an item attached to a blob should hold the key of the blob."""
+    item = factories.ItemFactory(
+        link_reach="public",
+        type=models.ItemTypeChoices.FILE,
+        blob=factories.BlobFactory(),
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+
+    response = APIClient().get(f"/api/v1.0/items/{item.pk}/download/")
+
+    assert response.status_code == 302
+    assert response["Location"].endswith(
+        f"/media/{item.blob.file_key}/item/{item.pk!s}/{quote(item.filename)}"
+    )
