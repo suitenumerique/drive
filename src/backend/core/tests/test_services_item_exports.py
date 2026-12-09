@@ -90,6 +90,26 @@ def test_services_item_exports_export_descendants_yields_file_key_and_relative_a
     assert descendants == [(file_item.file_key, "hello.txt")]
 
 
+def test_services_item_exports_blob_keys(django_assert_num_queries):
+    """The export should read the storage keys of all files in one query."""
+    folder = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER)
+    files = [
+        factories.ItemFactory(
+            parent=folder,
+            type=models.ItemTypeChoices.FILE,
+            filename=f"{index}.txt",
+            blob=factories.BlobFactory(),
+            update_upload_state=models.ItemUploadStateChoices.READY,
+        )
+        for index in range(5)
+    ]
+
+    with django_assert_num_queries(1):
+        entries = list(export_descendants(folder))
+
+    assert sorted(entries) == sorted((item.blob.file_key, item.filename) for item in files)
+
+
 def test_services_item_exports_export_descendants_builds_hierarchical_archive_path():
     """Files nested in subfolders carry their folder path in archive_path."""
     root = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER)

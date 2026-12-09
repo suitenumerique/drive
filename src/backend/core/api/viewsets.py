@@ -506,7 +506,10 @@ class ItemViewSet(
     def get_queryset(self):
         """Get queryset performing all annotation and filtering on the item tree structure."""
         user = self.request.user
-        queryset = super().get_queryset().select_related("creator").annotate_has_restriction()
+        # The URL of a file attached to a blob needs the blob.
+        queryset = (
+            super().get_queryset().select_related("creator", "blob").annotate_has_restriction()
+        )
         # Remove items with upload_state SUSPICIOUS for non-creators
         queryset = self._filter_suspicious_items(queryset, user)
 
@@ -575,7 +578,7 @@ class ItemViewSet(
             skip_sorting=True,
         )
 
-        queryset = self.queryset.select_related("creator").annotate_has_restriction()
+        queryset = self.queryset.select_related("creator", "blob").annotate_has_restriction()
         # Remove items with upload_state SUSPICIOUS for non-creators
         queryset = self._filter_suspicious_items(queryset, user)
         queryset = self._exclude_pending_items(queryset)
@@ -1174,7 +1177,7 @@ class ItemViewSet(
         # ancestor access), read from the subtrees the user owns rather than checking
         # the owner of every deleted item.
         queryset = (
-            self.queryset.select_related("creator")
+            self.queryset.select_related("creator", "blob")
             .annotate_has_restriction()
             .filter(deleted_at__gte=models.get_trashbin_cutoff())
             .exclude(type=models.ItemTypeChoices.RESTRICTION)
@@ -1366,7 +1369,7 @@ class ItemViewSet(
         # GET: List children
         queryset = (
             item.children()
-            .select_related("creator")
+            .select_related("creator", "blob")
             .with_restriction_target(request.user)
             .annotate_has_restriction()
             .filter(deleted_at__isnull=True)
@@ -1768,7 +1771,7 @@ class ItemViewSet(
         queryset = self.queryset
         indexer = get_file_indexer()
 
-        queryset = queryset.select_related("creator")
+        queryset = queryset.select_related("creator", "blob")
         filterset = SearchItemFilter(request.GET, queryset=queryset, request=self.request)
 
         if not filterset.is_valid():
