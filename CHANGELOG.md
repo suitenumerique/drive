@@ -11,6 +11,7 @@ and this project adheres to
 ### Added
 
 - ✨(backend) allow the resource server to create unknown users
+- ✨(backend) add the blob model and its garbage collector
 
 ### Changed
 
