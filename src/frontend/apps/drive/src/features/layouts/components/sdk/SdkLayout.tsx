@@ -7,7 +7,8 @@ import {
   getSdkPickerToken,
   SdkPickerOptions,
 } from "@/features/sdk/sdkPickerOptions";
-import { HorizontalSeparator, Spinner } from "@gouvfr-lasuite/ui-components";
+import { HorizontalSeparator } from "@gouvfr-lasuite/ui-components";
+import { SpinnerPage } from "@/features/ui/components/spinner/SpinnerPage";
 import { createContext, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -84,7 +85,8 @@ export const SdkPickerLayout = ({
   }, [token]);
 
   if (!token) {
-    return <Spinner size="xl" />;
+    // The same loader as the authentication, which follows.
+    return <SpinnerPage />;
   }
 
   return (
