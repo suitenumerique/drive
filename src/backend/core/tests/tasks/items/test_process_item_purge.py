@@ -290,3 +290,18 @@ def test_process_item_purge_stops_on_subfolder_delete_failure(monkeypatch):
     # The files should have processed first and should be deleted
     assert not default_storage.exists(file1.file_key)
     assert not default_storage.exists(file2.file_key)
+
+
+def test_process_item_purge_file_with_blob():
+    """Test the process item purge task when the file is attached to a blob."""
+    blob = factories.BlobFactory()
+    default_storage.save(blob.file_key, BytesIO(b"my prose"))
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, filename="foo.txt", blob=blob)
+    item.soft_delete()
+    item.hard_delete()
+
+    process_item_purge(item.id)
+
+    assert not models.Item.objects.filter(id=item.id).exists()
+    # Other items can use the object: only the garbage collector deletes it.
+    assert default_storage.exists(blob.file_key)

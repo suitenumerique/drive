@@ -61,7 +61,8 @@ def process_item_purge(item_id):
 
     # Get descendants, leaf first. Don't burst memory
     for item in Item.objects.filter(path__descendants=root.path).order_by("-path").iterator():
-        if item.type == ItemTypeChoices.FILE and item.file_key:
+        # Other items can use the object of a blob: only the garbage collector deletes it.
+        if item.type == ItemTypeChoices.FILE and item.blob_id is None and item.file_key:
             try:
                 default_storage.delete(item.file_key)
             except FileNotFoundError:
