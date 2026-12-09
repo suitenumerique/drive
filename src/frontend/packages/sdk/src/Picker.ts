@@ -22,12 +22,17 @@ const log = (...args: any[]) => {
  */
 const getPickerUrl = (config: PickerConfig, token: string) => {
   const options = new URLSearchParams();
-  const emails = (config.recipients ?? []).map((recipient) => recipient.email);
-  if (emails.length > 0) {
-    options.set("recipients", JSON.stringify(emails));
-  }
   if (config.skipShareModal) {
+    // The items are handed over untouched: there is nothing to share with
+    // recipients.
     options.set("skipShareModal", "1");
+  } else {
+    const emails = (config.recipients ?? []).map(
+      (recipient) => recipient.email,
+    );
+    if (emails.length > 0) {
+      options.set("recipients", JSON.stringify(emails));
+    }
   }
 
   const fragment = options.toString();

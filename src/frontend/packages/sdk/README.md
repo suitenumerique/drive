@@ -50,5 +50,8 @@ it, and the files are then handed over without any change to their sharing:
 await openPicker({ ...config, skipShareModal: true });
 ```
 
+`skipShareModal` can't be combined with `recipients`: nothing is shared in this mode, so the
+types refuse both options together, and Drive ignores the recipients if it gets both.
+
 These options travel in the URL fragment of the popup, so they never reach Drive's server
 logs.

@@ -6,19 +6,28 @@ export interface Recipient {
   email: string;
 }
 
-export interface PickerConfig extends ConfigType {
+interface ShareModalOptions {
   /**
    * People the consumer app is about to send the picked items to. When given,
    * the picker offers to share the items with them before handing them over.
    */
   recipients?: Recipient[];
+  skipShareModal?: false;
+}
+
+interface SkipShareModalOptions {
   /**
    * Hand the picked items over without asking the user how to share them and
    * without changing their permissions. Meant for services that download the
-   * items on behalf of the user with their access token.
+   * items on behalf of the user with their access token. Nothing is shared,
+   * so it can't be combined with recipients.
    */
-  skipShareModal?: boolean;
+  skipShareModal?: true;
+  recipients?: never;
 }
+
+export type PickerConfig = ConfigType &
+  (ShareModalOptions | SkipShareModalOptions);
 
 export enum ClientMessageType {
   // Picker.
