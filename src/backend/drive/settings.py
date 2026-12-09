@@ -1223,6 +1223,11 @@ class Base(Configuration):
     PURGE_DELETED_ITEMS_SCHEDULE = values.Value(
         None, environ_name="PURGE_DELETED_ITEMS_SCHEDULE", environ_prefix=None
     )
+    BLOB_GC_SCHEDULE = values.Value(None, environ_name="BLOB_GC_SCHEDULE", environ_prefix=None)
+    # Hours between the mark of a blob without a reference and its deletion.
+    BLOB_GC_GRACE_HOURS = values.PositiveIntegerValue(
+        168, environ_name="BLOB_GC_GRACE_HOURS", environ_prefix=None
+    )
 
     # Mail
     EMAIL_BACKEND = values.Value("django.core.mail.backends.smtp.EmailBackend")
