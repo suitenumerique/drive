@@ -40,8 +40,10 @@ services:
       RUSTFS_SECRET_KEY: change-me-s3
       # The browser uploads files straight to the S3 server, from the Drive origin
       RUSTFS_CORS_ALLOWED_ORIGINS: https://localhost:8083
+    # The browser uploads to this port, so it must be reachable from the browser's machine.
+    # It is bound to the loopback address because the demo S3 password is public.
     ports:
-      - "9000:9000"
+      - "127.0.0.1:9000:9000"
     healthcheck:
       test: ["CMD", "curl", "-sf", "http://localhost:9000/health"]
       interval: 2s
@@ -94,7 +96,7 @@ services:
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: change-me-keycloak
     ports:
-      - "8082:8080"
+      - "127.0.0.1:8082:8080"
     volumes:
       - ./realm.json:/opt/keycloak/data/import/realm.json:ro
     depends_on:
@@ -139,7 +141,7 @@ services:
   nginx:
     image: nginx:1.27
     ports:
-      - "8083:8083"
+      - "127.0.0.1:8083:8083"
     volumes:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./certs:/etc/nginx/certs:ro
