@@ -94,7 +94,9 @@ UUID_REGEX = r"[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA
 FILE_EXT_REGEX = '[^.\\/:*?&"<>|\r\n]+'
 MEDIA_STORAGE_URL_PATTERN = re.compile(
     f"{settings.MEDIA_URL:s}(?P<preview>preview/)?"
-    f"(?P<key>{ITEM_FOLDER:s}/(?P<pk>{UUID_REGEX:s})/.*{FILE_EXT_REGEX:s})$"
+    f"(?P<key>{ITEM_FOLDER:s}/(?P<pk>{UUID_REGEX:s})/"
+    "(?:blob/(?P<blob_hash>[a-f0-9]{64})/)?"
+    f"[^/]*{FILE_EXT_REGEX:s})$"
 )
 # pylint: disable=too-many-ancestors
 
@@ -2176,6 +2178,8 @@ class ItemViewSet(
 
         try:
             url_params = match.groupdict()
+            if blob_hash := url_params.get("blob_hash"):
+                url_params["blob_key"] = f"blobs/{blob_hash}"
         except (ValueError, AttributeError) as exc:
             logger.debug("Failed to extract parameters from subrequest URL: %s", exc)
             raise drf.exceptions.PermissionDenied() from exc
@@ -2186,7 +2190,7 @@ class ItemViewSet(
             raise drf.exceptions.PermissionDenied()
 
         # Fetch the item and check if the user has access
-        queryset = models.Item.objects.all()
+        queryset = models.Item.objects.select_related("blob")
         queryset = self._filter_suspicious_items(queryset, request.user)
         try:
             item = queryset.get(pk=pk)
@@ -2220,7 +2224,7 @@ class ItemViewSet(
         if item.upload_state == models.ItemUploadStateChoices.PENDING:
             raise drf.exceptions.PermissionDenied()
 
-        redirect_url = f"{settings.MEDIA_BASE_URL}{settings.MEDIA_URL}{quote(item.file_key)}"
+        redirect_url = f"{settings.MEDIA_BASE_URL}{settings.MEDIA_URL}{quote(item.public_file_key)}"
         return drf.response.Response(
             status=status.HTTP_302_FOUND,
             headers={"Location": redirect_url},
@@ -2257,7 +2261,9 @@ class ItemViewSet(
         respond with the file after checking the signature included in headers.
 
         The response also carries a Content-Disposition for downloads and active
-        content previews, which the proxy relays to the client response.
+        content previews, which the proxy relays to the client response. It carries
+        the mimetype of the item in X-Content-Type, which the proxy sends as the
+        Content-Type of the client response.
         """
         url_params, _, _, item = self._authorize_subrequest(request, MEDIA_STORAGE_URL_PATTERN)
         if item.type != models.ItemTypeChoices.FILE:
@@ -2272,10 +2278,20 @@ class ItemViewSet(
             logger.debug("Item '%s' is not previewable", item.id)
             raise drf.exceptions.PermissionDenied()
 
+        # An item gives access to its own blob only.
+        blob_key = item.blob.file_key if item.blob_id is not None else None
+        if url_params.get("blob_key") != blob_key:
+            logger.debug("Item '%s' is not attached to the requested blob", item.id)
+            raise drf.exceptions.PermissionDenied()
+
         # Generate S3 authorization headers using the extracted URL parameters
-        authorization = utils.generate_s3_authorization_headers(f"{url_params.get('key'):s}")
+        authorization = utils.generate_s3_authorization_headers(
+            blob_key or f"{url_params.get('key'):s}"
+        )
 
         headers = dict(authorization.headers)
+        # Other items can use the object of a blob: its stored type is not the type of the item.
+        headers["X-Content-Type"] = item.mimetype or "application/octet-stream"
         # Downloads are always attachments. A preview of active content (e.g. SVG)
         # is forced to download too, so opening the preview URL directly in a
         # browser cannot run scripts on the application origin. The in-app preview,

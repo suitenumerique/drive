@@ -1638,6 +1638,18 @@ class Item(TreeModel, BaseModel):
 
         return f"{self.key_base}/{self.filename}"
 
+    def public_blob_key(self, blob, filename=None):
+        """Return the media path for the current content or a version of this item."""
+        return f"{self.key_base}/blob/{blob.hash}/{filename or self.filename}"
+
+    @property
+    def public_file_key(self):
+        """Return the path of the file in the media URLs."""
+        if self.blob_id is None:
+            return self.file_key
+
+        return self.public_blob_key(self.blob)
+
     @property
     def depth(self):
         """Return the depth of the item in the tree."""
