@@ -1310,6 +1310,44 @@ class ItemManager(TreeManager.from_queryset(ItemQuerySet)):
         return item
 
 
+class Blob(BaseModel):
+    """Store a file content once, under the SHA-256 hash of this content."""
+
+    hash = models.CharField(_("hash"), max_length=64, unique=True)
+    size = models.BigIntegerField(_("size"))
+    upload_state = models.CharField(
+        max_length=25,
+        choices=ItemUploadStateChoices.choices,
+        null=True,
+        blank=True,
+    )
+    malware_detection_info = models.JSONField(
+        null=True,
+        blank=True,
+        default=dict,
+        help_text=_("Malware detection info when the analysis status is unsafe."),
+    )
+    unreferenced_at = models.DateTimeField(
+        _("unreferenced at"),
+        null=True,
+        blank=True,
+        help_text=_("Date and time when the garbage collector found no reference to the blob."),
+    )
+
+    class Meta:
+        db_table = "drive_blob"
+        verbose_name = _("Blob")
+        verbose_name_plural = _("Blobs")
+
+    def __str__(self):
+        return self.hash
+
+    @property
+    def file_key(self):
+        """Return the key of the blob in object storage."""
+        return f"blobs/{self.hash}"
+
+
 # pylint: disable=too-many-public-methods,too-many-instance-attributes
 class Item(TreeModel, BaseModel):
     """Item in the tree."""
@@ -1350,6 +1388,15 @@ class Item(TreeModel, BaseModel):
         blank=True,
     )
     mimetype = models.CharField(max_length=255, null=True, blank=True)
+    blob = models.ForeignKey(
+        Blob,
+        on_delete=models.PROTECT,
+        related_name="items",
+        null=True,
+        blank=True,
+        # See item_blob_idx.
+        db_index=False,
+    )
     target = models.OneToOneField(
         "self",
         on_delete=models.CASCADE,
@@ -1425,6 +1472,12 @@ class Item(TreeModel, BaseModel):
             ),
             # Orders the admin item list without reading the whole table.
             models.Index(fields=["created_at"], name="item_created_at_idx"),
+            # Finds the items of a blob. The items stored under their own key have none.
+            models.Index(
+                fields=["blob"],
+                condition=models.Q(blob__isnull=False),
+                name="item_blob_idx",
+            ),
         ]
 
     def __str__(self):
@@ -1550,6 +1603,9 @@ class Item(TreeModel, BaseModel):
         """Key used to store the file in object storage."""
         if self.filename is None:
             raise RuntimeError("The item must have a filename to generate a file key.")
+
+        if self.blob_id is not None:
+            return self.blob.file_key
 
         return f"{self.key_base}/{self.filename}"
 
