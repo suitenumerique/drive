@@ -16,14 +16,6 @@
     color: var(--c--contextuals--content--semantic--neutral--secondary);
     font-weight: 400;
   }
-
-  &__explorer {
-    .embedded-explorer__container {
-      padding-left: var(--c--globals--spacings--md);
-      padding-right: var(--c--globals--spacings--md);
-      overflow-y: auto;
-    }
-  }
 }
 
 .add-folder-icon {

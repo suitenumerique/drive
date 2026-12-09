@@ -36,9 +36,7 @@ export default function SdkExplorerPage() {
 
   return (
     <div className="sdk__explorer__page">
-      <div className="sdk__explorer">
-        <EmbeddedExplorer {...itemsExplorer} />
-      </div>
+      <EmbeddedExplorer {...itemsExplorer} />
       <PickerFooter
         token={token}
         selectedItems={selectedItems}

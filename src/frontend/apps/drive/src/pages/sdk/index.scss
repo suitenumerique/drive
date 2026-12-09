@@ -1,17 +1,22 @@
-.sdk__explorer {
-  padding: 0 var(--c--globals--spacings--md);
-  flex-grow: 1;
+.sdk__layout {
+  height: 100vh;
   display: flex;
-  overflow-y: auto;
+  flex-direction: column;
+}
 
-  &__page {
-    height: calc(100vh - 50px);
-    display: flex;
-    flex-direction: column;
-  }
+.sdk__explorer__page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 
   .embedded-explorer {
-    flex-grow: 1;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .embedded-explorer__container {
+    padding: var(--c--globals--spacings--xs) var(--c--globals--spacings--md) 0;
   }
 
   .explorer__grid__item__name__text {
@@ -25,8 +30,7 @@
   height: 50px;
   display: flex;
   align-items: center;
-  padding: var(--c--globals--spacings--base) var(--c--globals--spacings--base) 0
-    var(--c--globals--spacings--base);
+  padding: 0 var(--c--globals--spacings--base);
   font-size: 14px;
   color: var(--c--contextuals--content--semantic--neutral--secondary);
 }
@@ -35,13 +39,10 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  position: sticky;
-  bottom: 0;
   padding: 0 24px;
   background-color: white;
   border-top: 1px solid #e5e7eb;
   height: 72px;
-  z-index: 10;
   flex-shrink: 0;
 
   &__caption {

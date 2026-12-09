@@ -47,11 +47,13 @@ export const SdkLayout = ({ children }: { children: React.ReactNode }) => {
   return (
     <Auth>
       <GlobalExplorerProvider displayMode="sdk" itemId="" onNavigate={() => {}}>
-        <div className="sdk__explorer__header">
-          {t("sdk.explorer.picker_caption")}
+        <div className="sdk__layout">
+          <div className="sdk__explorer__header">
+            {t("sdk.explorer.picker_caption")}
+          </div>
+          <HorizontalSeparator withPadding={false} />
+          {children}
         </div>
-        <HorizontalSeparator />
-        {children}
       </GlobalExplorerProvider>
     </Auth>
   );
