@@ -289,7 +289,8 @@ or podMonitor values)
 Build the nginx configuration-snippet adding the security headers of the media
 ingresses: static Content-Security-Policy and X-Content-Type-Options, plus the
 Content-Disposition relayed from the media-auth subrequest so the backend can
-force the download of active content (SVG, XML). Empty values are skipped.
+force the download of active content (SVG, XML), and the Content-Type relayed
+from the same subrequest. Empty values are skipped.
 A user-provided configuration-snippet annotation takes precedence over this default.
 */}}
 {{- define "drive.mediaSecurityHeadersSnippet" -}}
@@ -300,6 +301,12 @@ A user-provided configuration-snippet annotation takes precedence over this defa
 {{-   $lines = append $lines "auth_request_set $mediaContentDisposition $upstream_http_content_disposition;" -}}
 {{-   $lines = append $lines "proxy_hide_header Content-Disposition;" -}}
 {{-   $lines = append $lines "add_header Content-Disposition $mediaContentDisposition;" -}}
+{{- end -}}
+{{- if $securityHeaders.relayContentType -}}
+{{/* Other items can use the object of a blob: serve the type of the item. */}}
+{{-   $lines = append $lines "auth_request_set $mediaContentType $upstream_http_x_content_type;" -}}
+{{-   $lines = append $lines "proxy_hide_header Content-Type;" -}}
+{{-   $lines = append $lines "add_header Content-Type $mediaContentType;" -}}
 {{- end -}}
 {{- if $securityHeaders.contentSecurityPolicy -}}
 {{-   $lines = append $lines (printf "add_header Content-Security-Policy %s always;" ($securityHeaders.contentSecurityPolicy | quote)) -}}

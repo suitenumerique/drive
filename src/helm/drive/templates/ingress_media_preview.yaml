@@ -44,7 +44,8 @@ spec:
     - host: {{ .Values.ingressMediaPreview.host | quote }}
       http:
         paths:
-          - path: {{ .Values.ingressMediaPreview.path | quote }}
+          {{- range compact (list $.Values.ingressMediaPreview.path $.Values.ingressMediaPreview.blobPath) }}
+          - path: {{ . | quote }}
             {{- if semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion }}
             pathType: ImplementationSpecific
             {{- end }}
@@ -53,17 +54,19 @@ spec:
               service:
                 name: {{ $fullName }}-media
                 port:
-                  number: {{ .Values.serviceMedia.port }}
+                  number: {{ $.Values.serviceMedia.port }}
               {{- else }}
               serviceName: {{ $fullName }}-media
-              servicePort: {{ .Values.serviceMedia.port }}
+              servicePort: {{ $.Values.serviceMedia.port }}
             {{- end }}
+          {{- end }}
     {{- end }}
     {{- range .Values.ingressMediaPreview.hosts }}
     - host: {{ . | quote }}
       http:
         paths:
-          - path: {{ $.Values.ingressMediaPreview.path | quote }}
+          {{- range compact (list $.Values.ingressMediaPreview.path $.Values.ingressMediaPreview.blobPath) }}
+          - path: {{ . | quote }}
             {{- if semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion }}
             pathType: ImplementationSpecific
             {{- end }}
@@ -72,10 +75,11 @@ spec:
               service:
                 name: {{ $fullName }}-media
                 port:
-                  number: {{ .Values.serviceMedia.port }}
+                  number: {{ $.Values.serviceMedia.port }}
               {{- else }}
               serviceName: {{ $fullName }}-media
-              servicePort: {{ .Values.serviceMedia.port }}
+              servicePort: {{ $.Values.serviceMedia.port }}
             {{- end }}
+          {{- end }}
     {{- end }}
 {{- end }}

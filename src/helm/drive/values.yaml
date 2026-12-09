@@ -76,11 +76,13 @@ ingressAdmin:
 ## @param ingressMedia.className IngressClass to use for the Ingress
 ## @param ingressMedia.host Host for the Ingress
 ## @param ingressMedia.path Path to use for the Ingress
+## @param ingressMedia.blobPath Path of the items attached to a blob, its capture group is the key of the blob, empty to disable
 ingressMedia:
   enabled: false
   className: null
   host: drive.example.com
   path: /media/(.*)
+  blobPath: /media/(blobs/[0-9a-f]+)/.*
   ## @param ingressMedia.hosts Additional host to configure for the Ingress
   hosts: []
   #  - chart-example.local
@@ -108,20 +110,24 @@ ingressMedia:
   ## @param ingressMedia.securityHeaders.contentSecurityPolicy Content-Security-Policy added to every media response, empty to disable
   ## @param ingressMedia.securityHeaders.xContentTypeOptions X-Content-Type-Options added to every media response, empty to disable
   ## @param ingressMedia.securityHeaders.relayContentDisposition Relay the Content-Disposition computed by the media-auth endpoint, not supported with auth-keepalive
+  ## @param ingressMedia.securityHeaders.relayContentType Serve the Content-Type computed by the media-auth endpoint, not supported with auth-keepalive
   securityHeaders:
     contentSecurityPolicy: "default-src 'none'; sandbox"
     xContentTypeOptions: "nosniff"
     relayContentDisposition: true
+    relayContentType: true
 
 ## @param ingressMediaPreview.enabled whether to enable the Ingress or not
 ## @param ingressMediaPreview.className IngressClass to use for the Ingress
 ## @param ingressMediaPreview.host Host for the Ingress
 ## @param ingressMediaPreview.path Path to use for the Ingress
+## @param ingressMediaPreview.blobPath Path of the items attached to a blob, its capture group is the key of the blob, empty to disable
 ingressMediaPreview:
   enabled: false
   className: null
   host: drive.example.com
   path: /media/preview/(.*)
+  blobPath: /media/preview/(blobs/[0-9a-f]+)/.*
   ## @param ingressMediaPreview.hosts Additional host to configure for the Ingress
   hosts: []
   #  - chart-example.local
@@ -149,10 +155,12 @@ ingressMediaPreview:
   ## @param ingressMediaPreview.securityHeaders.contentSecurityPolicy Content-Security-Policy added to every media preview response, empty to disable
   ## @param ingressMediaPreview.securityHeaders.xContentTypeOptions X-Content-Type-Options added to every media preview response, empty to disable
   ## @param ingressMediaPreview.securityHeaders.relayContentDisposition Relay the Content-Disposition computed by the media-auth endpoint, forcing the download of active content (SVG, XML), not supported with auth-keepalive
+  ## @param ingressMediaPreview.securityHeaders.relayContentType Serve the Content-Type computed by the media-auth endpoint, not supported with auth-keepalive
   securityHeaders:
     contentSecurityPolicy: "default-src 'none'; sandbox"
     xContentTypeOptions: "nosniff"
     relayContentDisposition: true
+    relayContentType: true
 
 ## @param ingressMetrics.enabled whether to enable the Ingress publishing the metrics of the backend
 ## @param ingressMetrics.className IngressClass to use for the Ingress

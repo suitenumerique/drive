@@ -16,6 +16,21 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+- ⚠️ The media proxy has two new tasks. The Helm chart,
+  `src/nginx/servers.conf.erb` and the configurations of `docker/files` do them
+  by default. If you set your own
+  `nginx.ingress.kubernetes.io/configuration-snippet` on the media ingresses, or
+  run your own proxy, do them yourself:
+  - The URL of an item attached to a blob is
+    `/media/blobs/<hash>/item/<id>/<filename>`, with or without `preview/` after
+    `/media/`. Request the object `blobs/<hash>` from the object storage.
+  - Send the `X-Content-Type` of the media-auth response as the `Content-Type` of
+    the response. Do not send the `Content-Type` of the object.
+
+  No item uses a blob at this time. During the upgrade, the Helm chart
+  sends no `Content-Type` when a backend of the previous version answers
+  media-auth.
+
 ## [v1.2.0] - 2026-12-02
 
 - `EXTERNAL_API_AUD_ITEM_ATTRIBUTES` is deprecated: move each audience to the
