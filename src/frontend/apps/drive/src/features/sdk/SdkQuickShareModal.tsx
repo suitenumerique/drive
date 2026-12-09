@@ -52,6 +52,18 @@ enum SubmitError {
   ADD_SHARED = "add_shared",
 }
 
+/**
+ * Wait for every request, even when one fails early: the controls come back
+ * only then, so the user can't hand the files over while some are still being
+ * shared. Fails when any request failed.
+ */
+const waitForAll = async (requests: (Promise<unknown> | undefined)[]) => {
+  const results = await Promise.allSettled(requests);
+  if (results.some((result) => result.status === "rejected")) {
+    throw new Error("Some files could not be shared.");
+  }
+};
+
 type SdkQuickShareModalProps = {
   isOpen: boolean;
   onClose: () => void;
@@ -146,13 +158,13 @@ export const SdkQuickShareModal = ({
   const share = async () => {
     if (mode === QuickShareMode.RECIPIENTS && recipientRole) {
       const rows = recipients.map((email) => ({ email, role: recipientRole }));
-      await Promise.all(
+      await waitForAll(
         recipientItems.map((item) =>
           batchShare.mutateAsync({ itemId: item.id, rows }),
         ),
       );
     } else if (mode === QuickShareMode.LINK && linkReach && linkRole) {
-      await Promise.all(
+      await waitForAll(
         linkItems.map((item) => {
           const update = getLinkUpdate(item, linkReach, linkRole);
           return update
