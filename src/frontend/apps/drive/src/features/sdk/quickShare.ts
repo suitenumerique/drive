@@ -11,13 +11,10 @@ export enum QuickShareMode {
   LINK = "link",
 }
 
-// Ordered from the lowest to the highest role.
-export const RECIPIENT_ROLES = [
-  Role.READER,
-  Role.EDITOR,
-  Role.ADMIN,
-  Role.OWNER,
-];
+// The roles offered by the share modal too, so both can't drift apart. The
+// Role enum lists them from the lowest to the highest role, which the role
+// ceiling below relies on.
+export const RECIPIENT_ROLES = Object.values(Role);
 
 // The picker hands files over to someone else: a private link makes no sense.
 export const LINK_REACHES = [LinkReach.AUTHENTICATED, LinkReach.PUBLIC];
