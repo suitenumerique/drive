@@ -37,14 +37,26 @@ describe("parseSdkPickerOptions", () => {
     });
   });
 
-  it("reads the recipients and the skipShareModal flag", () => {
+  it("reads the recipients", () => {
     const hash = hashOf({
       recipients: JSON.stringify(["a@example.com", "b@example.com"]),
-      skipShareModal: "1",
     });
 
     expect(parseSdkPickerOptions(hash, TRUSTED)).toEqual({
       recipients: ["a@example.com", "b@example.com"],
+      skipShareModal: false,
+    });
+  });
+
+  it("drops the recipients when skipShareModal is set", () => {
+    // Nothing is shared without the share modal: there is nobody to share with.
+    const hash = hashOf({
+      recipients: JSON.stringify(["a@example.com"]),
+      skipShareModal: "1",
+    });
+
+    expect(parseSdkPickerOptions(hash, TRUSTED)).toEqual({
+      recipients: [],
       skipShareModal: true,
     });
   });
@@ -92,16 +104,24 @@ describe("parseSdkPickerOptions", () => {
     ).toHaveLength(MAX_RECIPIENTS);
   });
 
-  it("drops the recipients of an untrusted opener but keeps skipShareModal", () => {
+  it("drops the recipients of an untrusted opener", () => {
     const hash = hashOf({
       recipients: JSON.stringify(["attacker@example.com"]),
-      skipShareModal: "1",
     });
 
     expect(parseSdkPickerOptions(hash, { trustRecipients: false })).toEqual({
       recipients: [],
-      skipShareModal: true,
+      skipShareModal: false,
     });
+  });
+
+  it("keeps skipShareModal whatever the opener", () => {
+    // It can only keep the sharing of the files as it is.
+    expect(
+      parseSdkPickerOptions(hashOf({ skipShareModal: "1" }), {
+        trustRecipients: false,
+      }).skipShareModal,
+    ).toBe(true);
   });
 
   it("only enables skipShareModal with 1", () => {
@@ -126,10 +146,7 @@ describe("getOpenerOrigin", () => {
 });
 
 describe("storeSdkPickerSession", () => {
-  const hash = hashOf({
-    recipients: JSON.stringify(["a@example.com"]),
-    skipShareModal: "1",
-  });
+  const hash = hashOf({ recipients: JSON.stringify(["a@example.com"]) });
   const trustedOpener = {
     referrer: "https://consumer.example.com/",
     allowedOrigins: ["https://consumer.example.com"],
@@ -145,7 +162,7 @@ describe("storeSdkPickerSession", () => {
     expect(getSdkPickerToken()).toBe("token1");
     expect(getSdkPickerOptions()).toEqual({
       recipients: ["a@example.com"],
-      skipShareModal: true,
+      skipShareModal: false,
     });
   });
 
@@ -157,7 +174,7 @@ describe("storeSdkPickerSession", () => {
 
     expect(getSdkPickerOptions()).toEqual({
       recipients: [],
-      skipShareModal: true,
+      skipShareModal: false,
     });
   });
 
@@ -180,7 +197,7 @@ describe("storeSdkPickerSession", () => {
 
     expect(getSdkPickerOptions()).toEqual({
       recipients: ["a@example.com"],
-      skipShareModal: true,
+      skipShareModal: false,
     });
   });
 

@@ -42,9 +42,13 @@ const parseRecipients = (value: string | null): string[] => {
 };
 
 /**
- * Read the picker options from a URL fragment, like
- * `#recipients=["a@example.com"]&skipShareModal=1` (URL encoded).
+ * Read the picker options from a URL fragment (URL encoded), either
+ * `#recipients=["a@example.com"]` to offer to share with these people, or
+ * `#skipShareModal=1` to hand the files over without changing their sharing.
  * Invalid values are dropped rather than failing the picker.
+ *
+ * Both options can't be combined: with skipShareModal nothing is shared, so
+ * the recipients are dropped.
  *
  * Any website can open the picker: the recipients are only kept when the
  * opener is a trusted consumer app, otherwise a malicious page could get the
@@ -56,11 +60,13 @@ export const parseSdkPickerOptions = (
   { trustRecipients }: { trustRecipients: boolean },
 ): SdkPickerOptions => {
   const params = new URLSearchParams(hash.replace(/^#/, ""));
+  const skipShareModal = params.get("skipShareModal") === "1";
   return {
-    recipients: trustRecipients
-      ? parseRecipients(params.get("recipients"))
-      : [],
-    skipShareModal: params.get("skipShareModal") === "1",
+    recipients:
+      trustRecipients && !skipShareModal
+        ? parseRecipients(params.get("recipients"))
+        : [],
+    skipShareModal,
   };
 };
 
