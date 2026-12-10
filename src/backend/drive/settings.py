@@ -2038,11 +2038,6 @@ class Base(Configuration):
                 f"got {cls.RESTRICT_UPLOAD_FILE_TYPE!r}."
             )
 
-        # The SDK picker shares the picked items with the consumer's recipients
-        # through the batch share endpoint, gated by ALLOW_SHARE_IMPORT_FILE.
-        if cls.SDK_ENABLED and not cls.ALLOW_SHARE_IMPORT_FILE:
-            raise ValueError("SDK_ENABLED requires ALLOW_SHARE_IMPORT_FILE to be set to True.")
-
         # The e2e auth endpoints allow logging in as anyone without credentials.
         # They may only be exposed by configurations explicitly allowlisted
         # here; adding one must be a deliberate, reviewed act.

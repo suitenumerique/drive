@@ -16,7 +16,6 @@ PYTHONPATH=/app
 # Drive settings
 SDK_ENABLED=True
 SDK_CORS_ALLOWED_ORIGINS=http://localhost:5173
-ALLOW_SHARE_IMPORT_FILE=True
 
 # Mail
 DJANGO_EMAIL_APP_NAME="Fichiers"

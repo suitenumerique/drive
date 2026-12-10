@@ -7,7 +7,7 @@ This document lists all configurable environment variables for the Drive applica
 |---------------------|-------------|---------------|
 | `ALLOWED_HOSTS` | List of allowed hosts for the application (used in Production) | `[]` |
 | `ALLOW_LOGOUT_GET_METHOD` | Allow logout via GET method | `True` |
-| `ALLOW_SHARE_IMPORT_FILE` | Enable batch sharing of an item from an imported contacts file. Required by `SDK_ENABLED` | `False` |
+| `ALLOW_SHARE_IMPORT_FILE` | Enable batch sharing of an item from an imported contacts file | `False` |
 | `API_ITEMS_CREATE_THROTTLE_RATE_BURST` | Burst throttle rate for the item creation endpoints (create, children and duplicate) | `300/minute` |
 | `API_ITEMS_CREATE_THROTTLE_RATE_SUSTAINED` | Sustained throttle rate for the item creation endpoints (create, children and duplicate) | `5000/hour` |
 | `API_ITEMS_UNLOCK_THROTTLE_RATE` | Throttle rate for the item link unlock API | `10/minute` |
@@ -157,7 +157,7 @@ This document lists all configurable environment variables for the Drive applica
 | `SEARCH_INDEXER_URL` | Find application endpoint for indexation | `None` |
 | `SEARCH_INDEXER_QUERY_LIMIT` | Maximum number of results expected from search endpoint | 50 |
 | `SDK_CORS_ALLOWED_ORIGINS` | Origins of the SDK consumer apps: they can read the picker result from the SDK relay, and only they can give recipients to the picker | `[]` |
-| `SDK_ENABLED` | Enable the SDK picker pages (`/sdk`) and the SDK relay API. Requires `ALLOW_SHARE_IMPORT_FILE` | `False` |
+| `SDK_ENABLED` | Enable the SDK picker pages (`/sdk`), the SDK relay API and the batch share endpoint, used by the picker to share with recipients | `False` |
 | `SENTRY_DSN` | Sentry DSN for error tracking | `None` |
 | `SENTRY_TRACES_SAMPLE_RATE` | Ratio of requests traced for Sentry performance monitoring (0 to 1) | `0.0` |
 | `SPECTACULAR_SETTINGS_ENABLE_DJANGO_DEPLOY_CHECK` | Enable Django deploy check in Spectacular | `False` |

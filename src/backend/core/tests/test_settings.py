@@ -48,40 +48,6 @@ def test_invalid_settings_restrict_upload_file_type(value):
     )
 
 
-def test_invalid_settings_sdk_enabled_without_share_import():
-    """
-    The SDK picker shares the picked items through the batch share endpoint, so
-    SDK_ENABLED cannot be set without ALLOW_SHARE_IMPORT_FILE.
-    """
-
-    class TestSettings(Base):
-        """Fake test settings."""
-
-        SDK_ENABLED = True
-        ALLOW_SHARE_IMPORT_FILE = False
-
-    with pytest.raises(ValueError) as excinfo:
-        TestSettings().post_setup()
-
-    assert str(excinfo.value) == "SDK_ENABLED requires ALLOW_SHARE_IMPORT_FILE to be set to True."
-
-
-@pytest.mark.parametrize(
-    "sdk_enabled,allow_share_import_file",
-    [(True, True), (False, False), (False, True)],
-)
-def test_valid_settings_sdk_enabled_share_import(sdk_enabled, allow_share_import_file):
-    """SDK_ENABLED is accepted whenever ALLOW_SHARE_IMPORT_FILE is set, or when it is off."""
-
-    class TestSettings(Base):
-        """Fake test settings."""
-
-        SDK_ENABLED = sdk_enabled
-        ALLOW_SHARE_IMPORT_FILE = allow_share_import_file
-
-    TestSettings().post_setup()
-
-
 def test_load_e2e_urls_is_not_environment_configurable():
     """
     LOAD_E2E_URLS exposes credential-less login endpoints: it must be a plain

@@ -18,7 +18,7 @@ and this project adheres to
 
 - 🔒️(frontend) ask how to share the files picked through the SDK
   instead of making them public
-- 🔧(backend) require ALLOW_SHARE_IMPORT_FILE when SDK_ENABLED is set
+- 🔧(backend) open the batch share endpoint when SDK_ENABLED is set
 
 ### Fixed
 

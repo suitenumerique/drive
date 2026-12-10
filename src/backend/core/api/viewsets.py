@@ -1912,7 +1912,9 @@ class ItemViewSet(
         invitation. All rows are validated before any database write so a
         rejected batch never creates a partial share state.
         """
-        if not settings.ALLOW_SHARE_IMPORT_FILE:
+        # The SDK picker shares the picked items with the recipients of the
+        # consumer app through this endpoint, without the contacts file import.
+        if not (settings.ALLOW_SHARE_IMPORT_FILE or settings.SDK_ENABLED):
             raise drf.exceptions.PermissionDenied(
                 "Batch sharing from an imported file is not enabled."
             )
