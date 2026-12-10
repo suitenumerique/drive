@@ -1,0 +1,122 @@
+.sdk__quick-share {
+  display: flex;
+  flex-direction: column;
+  gap: var(--c--globals--spacings--base);
+
+  &__items {
+    list-style: none;
+    margin: 0;
+    // Aligned with the Figma: the dividers stop 12px from the border.
+    padding: 0 12px;
+    max-height: 212px;
+    overflow-y: auto;
+    border: 1px solid var(--c--contextuals--border--surface--primary, #e5e7eb);
+    border-radius: 4px;
+  }
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+
+    & + & {
+      border-top: 1px solid
+        var(--c--contextuals--border--surface--primary, #e5e7eb);
+    }
+
+    &__text {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+    }
+
+    // The info button of a file whose sharing the user can't change. Like in
+    // the Figma, its icon is flush with the end of the dividers.
+    &__info {
+      flex-shrink: 0;
+      margin-right: -4px;
+      color: var(--c--contextuals--content--semantic--neutral--primary);
+    }
+
+    &__title,
+    &__location {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &__title {
+      font-size: 14px;
+      line-height: 20px;
+      color: var(--c--contextuals--content--semantic--neutral--primary);
+    }
+
+    &__location {
+      font-size: 12px;
+      line-height: 16px;
+      color: var(--c--contextuals--content--semantic--neutral--secondary);
+    }
+  }
+
+  &__modes {
+    display: flex;
+    flex-direction: column;
+    gap: var(--c--globals--spacings--sm);
+  }
+
+  &__mode {
+    &__options {
+      display: flex;
+      flex-direction: column;
+      gap: var(--c--globals--spacings--2xs);
+      // Align the options with the label of the radio, like in the Figma:
+      // after the 24px radio, its 8px gap and its 1px offset.
+      margin: var(--c--globals--spacings--2xs) 0 0 33px;
+    }
+
+    &__help {
+      margin: 0;
+      font-size: 12px;
+      color: var(--c--contextuals--content--semantic--neutral--secondary);
+    }
+  }
+
+  // Equal columns, like in the Figma: the rows of a mode line up. The number
+  // of columns drops when a label doesn't fit (see ChoiceButtons).
+  &__choices {
+    display: grid;
+    grid-template-columns: repeat(var(--choices-count), minmax(0, 1fr));
+    gap: var(--c--globals--spacings--2xs);
+
+    .c__button {
+      min-width: 0;
+      width: 100%;
+      justify-content: center;
+      padding-inline: 4px;
+    }
+
+    // A label too long even for a full row is cut, its full text shows in the
+    // tooltip. Shorter overflows wrap the buttons instead (ChoiceButtons).
+    &__label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+// The read-only subtitle, when shown, keeps its distance from the file list.
+.c__modal:has(.sdk__quick-share) .c__modal__subtitle {
+  margin-bottom: var(--c--globals--spacings--base);
+}
+
+// Wide enough to fit the read-only explanation on two lines, like in the Figma.
+// Positioned in the modal, the tooltip would otherwise shrink to the room left
+// before the modal's edge.
+.sdk__quick-share__tooltip {
+  --c--components--tooltip--max-width: 320px;
+  width: max-content;
+}

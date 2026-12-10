@@ -11,7 +11,9 @@
     "lint": "next lint",
     "build-theme": "cunningham -g css,scss,ts -o src/styles && mv src/styles/cunningham-tokens.scss src/styles/cunningham-tokens-sass.scss",
     "test": "jest",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
   },
   "engines": {
     "node": ">=22.0.0 <25.0.0",
@@ -39,6 +41,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "3.3.7",
+    "@storybook/nextjs-vite": "11.0.3",
     "@tanstack/eslint-plugin-query": "5.108.4",
     "@tanstack/react-query-devtools": "5.108.4",
     "@types/jest": "30.0.0",
@@ -51,8 +54,12 @@
     "eslint-config-next": "15.1.7",
     "eslint-plugin-react-hooks": "5.2.0",
     "jest": "30.5.2",
+    "msw": "3.0.10",
+    "msw-storybook-addon": "3.0.3",
+    "storybook": "11.0.3",
     "ts-jest": "29.4.15",
     "ts-node": "10.9.2",
-    "typescript": "6.0.3"
+    "typescript": "6.0.3",
+    "vite": "6.4.5"
   }
 }

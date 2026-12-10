@@ -44,3 +44,6 @@ next-env.d.ts
 /public/cmaps
 /public/standard_fonts
 /public/wasm
+
+# storybook
+/storybook-static

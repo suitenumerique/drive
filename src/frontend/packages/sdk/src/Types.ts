@@ -2,6 +2,33 @@ import { DEFAULT_CONFIG } from "@/Config";
 
 export type ConfigType = typeof DEFAULT_CONFIG;
 
+export interface Recipient {
+  email: string;
+}
+
+interface ShareModalOptions {
+  /**
+   * People the consumer app is about to send the picked items to. When given,
+   * the picker offers to share the items with them before handing them over.
+   */
+  recipients?: Recipient[];
+  skipShareModal?: false;
+}
+
+interface SkipShareModalOptions {
+  /**
+   * Hand the picked items over without asking the user how to share them and
+   * without changing their permissions. Meant for services that download the
+   * items on behalf of the user with their access token. Nothing is shared,
+   * so it can't be combined with recipients.
+   */
+  skipShareModal?: true;
+  recipients?: never;
+}
+
+export type PickerConfig = ConfigType &
+  (ShareModalOptions | SkipShareModalOptions);
+
 export enum ClientMessageType {
   // Picker.
   ITEMS_SELECTED = "ITEMS_SELECTED",

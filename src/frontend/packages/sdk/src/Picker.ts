@@ -1,5 +1,5 @@
 import { DEFAULT_CONFIG } from "./Config";
-import { ClientMessageType, Item, SDKRelayEvent } from "./Types";
+import { ClientMessageType, Item, PickerConfig, SDKRelayEvent } from "./Types";
 import { randomToken } from "./utils";
 
 export interface PickerResult {
@@ -15,17 +15,41 @@ const log = (...args: any[]) => {
   }
 };
 
+/**
+ * Build the URL of the picker popup. The picker options travel in the URL
+ * fragment, which is never sent to the server, so the recipients' emails do
+ * not end up in its logs.
+ */
+const getPickerUrl = (config: PickerConfig, token: string) => {
+  const options = new URLSearchParams();
+  if (config.skipShareModal) {
+    // The items are handed over untouched: there is nothing to share with
+    // recipients.
+    options.set("skipShareModal", "1");
+  } else {
+    const emails = (config.recipients ?? []).map(
+      (recipient) => recipient.email,
+    );
+    if (emails.length > 0) {
+      options.set("recipients", JSON.stringify(emails));
+    }
+  }
+
+  const fragment = options.toString();
+  return `${config.url}?token=${token}${fragment ? `#${fragment}` : ""}`;
+};
+
 export const openPicker = async (
-  customConfig?: Partial<typeof DEFAULT_CONFIG>
+  customConfig?: Partial<PickerConfig>,
 ): Promise<PickerResult> => {
-  const config = { ...DEFAULT_CONFIG, ...customConfig };
+  const config: PickerConfig = { ...DEFAULT_CONFIG, ...customConfig };
 
   const token = randomToken();
 
   const popupWindow = window.open(
-    `${config.url}?token=${token}`,
+    getPickerUrl(config, token),
     "CreatePopupWindow",
-    `popup=yes,status=no,location=no,toolbar=no,menubar=no,width=1000,height=600,left=100,top=100, resizable=yes,scrollbars=yes`
+    `popup=yes,status=no,location=no,toolbar=no,menubar=no,width=1000,height=600,left=100,top=100, resizable=yes,scrollbars=yes`,
   );
 
   if (popupWindow) {
@@ -100,9 +124,9 @@ export const openPicker = async (
  * @returns The event.
  */
 const startPollingForEvent = (
-  config: typeof DEFAULT_CONFIG,
+  config: PickerConfig,
   token: string,
-  onEvent: (event: SDKRelayEvent) => void
+  onEvent: (event: SDKRelayEvent) => void,
 ) => {
   let interval: ReturnType<typeof setInterval>;
 

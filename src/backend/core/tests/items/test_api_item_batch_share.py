@@ -18,9 +18,9 @@ def batch_share_url(item):
     return f"/api/v1.0/items/{item.id!s}/batch-share/"
 
 
-@override_settings(ALLOW_SHARE_IMPORT_FILE=False)
+@override_settings(ALLOW_SHARE_IMPORT_FILE=False, SDK_ENABLED=False)
 def test_api_item_batch_share_setting_disabled():
-    """The endpoint should be rejected when the feature setting is disabled."""
+    """The endpoint should be rejected when the feature settings are disabled."""
     user = factories.UserFactory()
     item = factories.ItemFactory(users=[(user, "owner")])
 
@@ -36,6 +36,25 @@ def test_api_item_batch_share_setting_disabled():
     assert response.status_code == 403
     assert models.ItemAccess.objects.filter(item=item).count() == 1
     assert models.Invitation.objects.count() == 0
+
+
+@override_settings(ALLOW_SHARE_IMPORT_FILE=False, SDK_ENABLED=True)
+def test_api_item_batch_share_sdk_enabled():
+    """The SDK picker should be able to share without the contacts file import."""
+    user = factories.UserFactory()
+    item = factories.ItemFactory(users=[(user, "owner")])
+
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.post(
+        batch_share_url(item),
+        {"rows": [{"email": "contact@example.com", "role": "reader"}]},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    assert models.Invitation.objects.filter(item=item, email="contact@example.com").exists()
 
 
 @override_settings(ALLOW_SHARE_IMPORT_FILE=True)

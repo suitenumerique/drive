@@ -1,5 +1,11 @@
 # @gouvfr-lasuite/drive-sdk
 
+## Unreleased
+
+### Added
+
+- ✨(sdk) add the recipients and skipShareModal options to openPicker
+
 ## 0.0.2
 
 ### Changed

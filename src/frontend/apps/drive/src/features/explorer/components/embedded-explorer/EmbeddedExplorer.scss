@@ -43,10 +43,10 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
     height: 300px;
   }
 
-  &--with-search {
-    .embedded-explorer__container {
-      padding-top: var(--c--globals--spacings--xs);
-    }
+  // The search field pads itself: pad the list area below it the same way,
+  // whatever the parent.
+  &--with-search .embedded-explorer__container {
+    padding: var(--c--globals--spacings--xs) var(--c--globals--spacings--md) 0;
   }
 
   &__container {
@@ -54,6 +54,23 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
     flex-direction: column;
     gap: var(--c--globals--spacings--xs);
     flex: 1;
+    overflow-y: auto;
+
+    // The loading and empty states have no rows: fill the list area, shrink to
+    // fit it when its height is bounded, and take 200px when it is not.
+    .c__datagrid--loading,
+    .c__datagrid.c__datagrid--empty {
+      flex: 1 1 200px;
+      min-height: auto;
+    }
+
+    // The list area has a bounded height here (move modal, SDK picker): center
+    // the loader in it, unlike the explorer whose long list keeps it near the
+    // top.
+    .explorer__grid__loading-overlay {
+      padding-top: 0;
+      align-items: center;
+    }
   }
 
   &__search {
@@ -133,10 +150,6 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
 
     .explorer__grid {
       flex-grow: 1;
-    }
-
-    .c__datagrid {
-      min-height: auto;
     }
   }
 }

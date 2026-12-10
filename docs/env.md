@@ -156,7 +156,8 @@ This document lists all configurable environment variables for the Drive applica
 | `SEARCH_INDEXER_CONTENT_MAX_SIZE` | Maximum size for an indexable file | `2097152` |
 | `SEARCH_INDEXER_URL` | Find application endpoint for indexation | `None` |
 | `SEARCH_INDEXER_QUERY_LIMIT` | Maximum number of results expected from search endpoint | 50 |
-| `SDK_ENABLED` | Enable the SDK picker pages (`/sdk`) and the SDK relay API | `False` |
+| `SDK_CORS_ALLOWED_ORIGINS` | Origins of the SDK consumer apps: they can read the picker result from the SDK relay, and only they can give recipients to the picker | `[]` |
+| `SDK_ENABLED` | Enable the SDK picker pages (`/sdk`), the SDK relay API and the batch share endpoint, used by the picker to share with recipients | `False` |
 | `SENTRY_DSN` | Sentry DSN for error tracking | `None` |
 | `SENTRY_TRACES_SAMPLE_RATE` | Ratio of requests traced for Sentry performance monitoring (0 to 1) | `0.0` |
 | `SPECTACULAR_SETTINGS_ENABLE_DJANGO_DEPLOY_CHECK` | Enable Django deploy check in Spectacular | `False` |

@@ -1,0 +1,17 @@
+// The parents of the stories: a dashed outline shows where the explorer edges
+// are, so that any overflow or gap is visible.
+.embedded-explorer-story {
+  display: flex;
+  flex-direction: column;
+  max-width: 600px;
+  outline: 1px dashed var(--c--contextuals--border--surface--primary);
+
+  &--bounded .embedded-explorer {
+    flex: 1;
+    min-height: 0;
+  }
+
+  &--content .embedded-explorer {
+    height: auto;
+  }
+}

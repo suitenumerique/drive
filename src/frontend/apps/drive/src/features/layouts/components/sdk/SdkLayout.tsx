@@ -1,7 +1,14 @@
 import { Auth } from "@/features/auth/Auth";
 import { GlobalExplorerProvider } from "@/features/explorer/components/GlobalExplorerContext";
 import { SdkEnabledGuard } from "@/features/sdk/SdkEnabledGuard";
-import { HorizontalSeparator, Spinner } from "@gouvfr-lasuite/ui-components";
+import {
+  DEFAULT_SDK_PICKER_OPTIONS,
+  getSdkPickerOptions,
+  getSdkPickerToken,
+  SdkPickerOptions,
+} from "@/features/sdk/sdkPickerOptions";
+import { HorizontalSeparator } from "@gouvfr-lasuite/ui-components";
+import { SpinnerPage } from "@/features/ui/components/spinner/SpinnerPage";
 import { createContext, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -13,10 +20,13 @@ export const getSdkLayout = (page: React.ReactElement) => {
   );
 };
 
-export const SdkContext = createContext<{
-  token: string;
-}>({
+export const SdkContext = createContext<
+  {
+    token: string;
+  } & SdkPickerOptions
+>({
   token: "",
+  ...DEFAULT_SDK_PICKER_OPTIONS,
 });
 
 export const useSdkContext = () => {
@@ -37,11 +47,13 @@ export const SdkLayout = ({ children }: { children: React.ReactNode }) => {
   return (
     <Auth>
       <GlobalExplorerProvider displayMode="sdk" itemId="" onNavigate={() => {}}>
-        <div className="sdk__explorer__header">
-          {t("sdk.explorer.picker_caption")}
+        <div className="sdk__layout">
+          <div className="sdk__explorer__header">
+            {t("sdk.explorer.picker_caption")}
+          </div>
+          <HorizontalSeparator withPadding={false} />
+          {children}
         </div>
-        <HorizontalSeparator />
-        {children}
       </GlobalExplorerProvider>
     </Auth>
   );
@@ -65,17 +77,22 @@ export const SdkPickerLayout = ({
   children: React.ReactNode;
 }) => {
   const [token, setToken] = useState<string | null>(null);
+  const [options, setOptions] = useState<SdkPickerOptions>(
+    DEFAULT_SDK_PICKER_OPTIONS,
+  );
 
   useEffect(() => {
-    setToken(sessionStorage.getItem("sdk_token"));
+    setOptions(getSdkPickerOptions());
+    setToken(getSdkPickerToken());
   }, [token]);
 
   if (!token) {
-    return <Spinner size="xl" />;
+    // The same loader as the authentication, which follows.
+    return <SpinnerPage />;
   }
 
   return (
-    <SdkContext.Provider value={{ token }}>
+    <SdkContext.Provider value={{ token, ...options }}>
       <SdkLayout>{children}</SdkLayout>
     </SdkContext.Provider>
   );

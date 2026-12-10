@@ -11,9 +11,21 @@ and this project adheres to
 ### Added
 
 - 🤖(agents) add AGENTS.md and AI skills
+- ✨(backend) accept the resource server access token on the
+  media-auth endpoint
+
+### Changed
+
+- 🔒️(frontend) ask how to share the files picked through the SDK
+  instead of making them public
+- 🔧(backend) open the batch share endpoint when SDK_ENABLED is set
 
 ### Fixed
 
+- 🐛(frontend) show a loader instead of the empty state while the
+  embedded explorer loads its root items
+- 🐛(frontend) tell the SDK consumer app when the picker window is closed
+- 💄(frontend) show a single loader while the SDK picker opens
 - 🐛(frontend) remove leading dot from file extension in File type column
 - 🔒️(wopi) keep WOPI access tokens in their own cache namespace
 - ♿️(frontend) give the search filters a heading and named reset rows
