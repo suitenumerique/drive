@@ -40,19 +40,17 @@ class ResourceServerClientPermission(permissions.BasePermission):
         return request.resource_server_token_audience in settings.OIDC_RS_ALLOWED_AUDIENCES
 
 
-class ResourceServerOptInPermission(ResourceServerClientPermission):
+class ItemResourceServerOptInPermission(ResourceServerClientPermission):
     """
-    Permission for the views of the session API that also accept the access token
+    Permission for the item views of the session API that also accept the access token
     of a Service Provider. Session requests are left to the other permissions, token
     requests must come from an allowed audience and the view action must be listed in
-    the EXTERNAL_API actions of the resource.
+    the EXTERNAL_API items actions.
     """
-
-    resource_name = None
 
     def get_allowed_actions(self, view):
         """The session API views have no resource server actions: read them from settings."""
-        external_api_config = settings.EXTERNAL_API.get(self.resource_name, {})
+        external_api_config = settings.EXTERNAL_API.get("items", {})
         # A disabled resource opens no action, like its external API routes.
         if not external_api_config.get("enabled", False):
             return []
@@ -64,9 +62,3 @@ class ResourceServerOptInPermission(ResourceServerClientPermission):
             return True
 
         return super().has_permission(request, view)
-
-
-class ItemResourceServerOptInPermission(ResourceServerOptInPermission):
-    """Resource server opt-in permission for the item actions."""
-
-    resource_name = "items"

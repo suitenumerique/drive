@@ -90,7 +90,7 @@ def test_external_api_items_media_auth_restricted_without_access(
 def test_external_api_items_media_auth_authenticated_reach(
     user_token, resource_server_backend, user_specific_sub, media_auth_action
 ):
-    """The user of the token is authenticated, so files open to authenticated users pass."""
+    """A Service Provider should be able to download a file open to authenticated users."""
     item = create_file(link_reach=models.LinkReachChoices.AUTHENTICATED)
 
     response = get_media_auth(user_token, item)
