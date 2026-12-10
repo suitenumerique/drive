@@ -16,6 +16,13 @@ the following command inside your docker container:
 
 ## [Unreleased]
 
+- ⚠️ With `OIDC_RESOURCE_SERVER_ENABLED`, the media-auth endpoint now checks the
+  `Bearer` token a download request carries instead of ignoring it. A client that
+  sends its access token with a download gets a 401 if the token is invalid, and a
+  403 unless `media_auth` is in the `EXTERNAL_API` items actions, even for a public
+  file. Add `media_auth` to these actions to let Service Providers download files,
+  or stop sending the token with downloads.
+
 ## [v1.2.0] - 2026-12-02
 
 - `EXTERNAL_API_AUD_ITEM_ATTRIBUTES` is deprecated: move each audience to the

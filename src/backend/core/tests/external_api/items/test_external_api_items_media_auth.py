@@ -114,6 +114,21 @@ def test_external_api_items_media_auth_action_not_enabled(
     assert "Authorization" not in response
 
 
+def test_external_api_items_media_auth_action_not_enabled_public_file(
+    user_token, resource_server_backend, user_specific_sub
+):
+    """
+    A Service Provider should be refused a public file when "media_auth" is not in
+    the EXTERNAL_API items actions: its token is checked, not ignored.
+    """
+    item = create_file(link_reach=models.LinkReachChoices.PUBLIC)
+
+    response = get_media_auth(user_token, item)
+
+    assert response.status_code == 403
+    assert "Authorization" not in response
+
+
 def test_external_api_items_media_auth_items_api_disabled(
     settings, user_token, resource_server_backend, user_specific_sub
 ):
