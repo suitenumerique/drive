@@ -9,6 +9,7 @@ from django.test.utils import override_settings
 
 import pytest
 import responses
+from celery.exceptions import OperationalError
 from cryptography.fernet import Fernet
 from lasuite.oidc_login.backends import get_oidc_refresh_token
 
@@ -765,6 +766,24 @@ def test_authentication_marketing_signup_new_user_no_email(mock_task, monkeypatc
     klass.get_or_create_user(access_token="test-token", id_token=None, payload=None)
 
     mock_task.delay.assert_not_called()
+
+
+@mock.patch("core.authentication.backends.create_or_update_contact")
+def test_authentication_marketing_signup_broker_unreachable(mock_task, monkeypatch, settings):
+    """A new user should be created when the marketing task cannot be sent."""
+    settings.LASUITE_MARKETING = {**settings.LASUITE_MARKETING, "SIGNUP_NEW_USERS": True}
+    mock_task.delay.side_effect = OperationalError("broker unreachable")
+    klass = OIDCAuthenticationBackend()
+
+    def get_userinfo_mocked(*args):
+        return {"sub": "123", "email": "drive@example.com"}
+
+    monkeypatch.setattr(OIDCAuthenticationBackend, "get_userinfo", get_userinfo_mocked)
+
+    user = klass.get_or_create_user(access_token="test-token", id_token=None, payload=None)
+
+    assert user.sub == "123"
+    mock_task.delay.assert_called_once()
 
 
 @mock.patch("core.authentication.backends.create_or_update_contact")
