@@ -11,6 +11,7 @@ and this project adheres to
 ### Added
 
 - 🤖(agents) add AGENTS.md and AI skills
+- ✨(backend) sign up new users to the marketing emails on first login
 
 ### Fixed
 
