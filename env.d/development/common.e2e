@@ -8,3 +8,7 @@ ALLOW_SHARE_IMPORT_FILE=True
 # Exercise real quota admission, including upload reservations.
 ENTITLEMENTS_BACKEND=core.entitlements.backends.local.LocalEntitlementsBackend
 ENTITLEMENTS_BACKEND_PARAMETERS={"default_storage_limit": 10737418240}
+# Fake external API clients for the "App" filter tests: the Migrator with its
+# built-in icon, and an app with an image URL as icon.
+EXTERNAL_API_AUD_SETTINGS={"e2e-migrator": {"settings": {"app": "migrator"}}, "e2e-acme": {"settings": {"app": "acme"}}}
+ITEM_SOURCE_APPS={"migrator": {"label": "Migrator", "icon": "migrator"}, "acme": {"label": "Acme", "icon": "/assets/favicon.png"}}

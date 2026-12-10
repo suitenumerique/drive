@@ -12,6 +12,7 @@ and this project adheres to
 
 - ✨(backend) allow the resource server to create unknown users
 - ✨(backend) filter items by the app that created them
+- ✨(frontend) add the app filter to the explorer and the search
 
 ### Changed
 

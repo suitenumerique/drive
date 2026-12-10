@@ -218,6 +218,16 @@ export interface ThemeCustomization {
   footer?: LocalizedThemeCustomization<FooterProps>;
 }
 
+/**
+ * An app of the ITEM_SOURCE_APPS setting. Its icon is the name of a built-in
+ * icon or the URL of an image, see AppIcon.
+ */
+export type ItemSourceApp = {
+  id: string;
+  label: string;
+  icon: string | null;
+};
+
 export type ApiConfig = {
   ALLOW_SHARE_IMPORT_FILE?: boolean;
   AWS_S3_UPLOAD_ACL?: string;
@@ -271,6 +281,8 @@ export type ApiConfig = {
   FRONTEND_CSS_URL?: string;
   SDK_ENABLED?: boolean;
   FRONTEND_JS_URL?: string;
+  /** Apps mapped to an external API client, offered by the "App" filter. */
+  ITEM_SOURCE_APPS?: ItemSourceApp[];
   theme_customization?: ThemeCustomization;
 };
 

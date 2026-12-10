@@ -357,6 +357,10 @@
             "start": "Start",
             "end": "End"
           },
+          "source": {
+            "label": "App",
+            "reset_name": "Reset the app filter"
+          },
           "workspace": {
             "label": "Workspace"
           },
@@ -1111,6 +1115,10 @@
             "start": "Début",
             "end": "Fin"
           },
+          "source": {
+            "label": "Application",
+            "reset_name": "Réinitialiser le filtre par application"
+          },
           "workspace": {
             "label": "Espace"
           },
@@ -1864,6 +1872,10 @@
             },
             "start": "Begin",
             "end": "Einde"
+          },
+          "source": {
+            "label": "App",
+            "reset_name": "App-filter resetten"
           },
           "workspace": {
             "label": "Werkruimte"
