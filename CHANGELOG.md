@@ -14,6 +14,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(frontend) hide the right panel when browsing the trash
 - 🐛(frontend) remove leading dot from file extension in File type column
 - 🔒️(wopi) keep WOPI access tokens in their own cache namespace
 - ♿️(frontend) give the search filters a heading and named reset rows
