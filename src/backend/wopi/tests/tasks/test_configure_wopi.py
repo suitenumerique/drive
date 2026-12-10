@@ -7,6 +7,7 @@ import responses
 
 from wopi.tasks.configure_wopi import (
     WOPI_CONFIGURATION_CACHE_KEY,
+    WOPI_DEFAULT_CONFIGURATION,
     configure_wopi_clients,
 )
 
@@ -130,12 +131,11 @@ def test_configure_wopi_clients_with_proof_keys(settings):
 
 
 def test_configure_wopi_clients_no_clients_configured(settings):
-    """Test the configure_wopi celery task with excluded mimetypes."""
+    """Without any client, the cached configuration is removed."""
 
     settings.WOPI_CLIENTS = []
     settings.WOPI_CLIENTS_CONFIGURATION = {}
-
-    assert cache.get(WOPI_CONFIGURATION_CACHE_KEY) is None
+    cache.set(WOPI_CONFIGURATION_CACHE_KEY, {"extensions": {}, "mimetypes": {}})
 
     configure_wopi_clients()
 
@@ -164,3 +164,55 @@ def test_configure_wopi_clients_request_failing(settings):
         match="status code 500 return by discovery url for wopi client vendorA is invalid",
     ):
         configure_wopi_clients()
+
+
+ODT_DISCOVERY = """
+<wopi-discovery>
+    <net-zone name="external-http">
+        <app name="writer">
+            <action ext="odt" name="edit" urlsrc="https://vendorA.com/edit?"/>
+        </app>
+    </net-zone>
+</wopi-discovery>
+"""
+
+
+@responses.activate
+def test_configure_wopi_clients_keeps_configuration_on_failure(settings):
+    """
+    The configuration is cached once all the clients are configured: when one
+    discovery fails, the configuration already cached is kept whole.
+    """
+    settings.WOPI_CLIENTS = ["vendorA", "vendorB"]
+    settings.WOPI_CLIENTS_CONFIGURATION = {
+        "vendorA": {"discovery_url": "https://vendorA.com/hosting/discovery"},
+        "vendorB": {"discovery_url": "https://vendorB.com/hosting/discovery"},
+    }
+    previous_configuration = {
+        "mimetypes": {},
+        "extensions": {"odt": {"launch_url": "old", "client": "vendorA"}},
+        "vendorA": {"proof_keys": {}},
+    }
+    cache.set(WOPI_CONFIGURATION_CACHE_KEY, previous_configuration)
+
+    responses.add(responses.GET, "https://vendorA.com/hosting/discovery", body=ODT_DISCOVERY)
+    responses.add(responses.GET, "https://vendorB.com/hosting/discovery", status=500)
+
+    with pytest.raises(RuntimeError, match="wopi client vendorB is invalid"):
+        configure_wopi_clients()
+
+    assert cache.get(WOPI_CONFIGURATION_CACHE_KEY) == previous_configuration
+
+
+@responses.activate
+def test_configure_wopi_clients_does_not_change_default_configuration(settings):
+    """Configuring the clients leaves the default configuration empty."""
+    settings.WOPI_CLIENTS = ["vendorA"]
+    settings.WOPI_CLIENTS_CONFIGURATION = {
+        "vendorA": {"discovery_url": "https://vendorA.com/hosting/discovery"},
+    }
+    responses.add(responses.GET, "https://vendorA.com/hosting/discovery", body=ODT_DISCOVERY)
+
+    configure_wopi_clients()
+
+    assert WOPI_DEFAULT_CONFIGURATION == {"mimetypes": {}, "extensions": {}}

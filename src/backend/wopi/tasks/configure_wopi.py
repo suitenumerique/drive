@@ -1,6 +1,7 @@
 """Task configuring WOPI using discovery url."""
 
 from base64 import b64decode
+from copy import deepcopy
 
 from django.conf import settings
 from django.core.cache import cache
@@ -40,12 +41,28 @@ def setup_periodic_tasks(sender: Celery, **kwargs):
 @celery_app.task
 def configure_wopi_clients():
     """Configure wopi clients from discovery url."""
-    cache.delete(WOPI_CONFIGURATION_CACHE_KEY)
+    # Without any client, WOPI is disabled: the cached configuration is removed, so no
+    # item is offered to an editor anymore.
+    if not settings.WOPI_CLIENTS:
+        cache.delete(WOPI_CONFIGURATION_CACHE_KEY)
+        return
 
+    # Built in full before being cached: the configuration in use stays whole while
+    # the discovery urls are fetched, and is kept if one of them fails. Copied, as the
+    # default configuration is filled in place.
+    wopi_configuration = deepcopy(WOPI_DEFAULT_CONFIGURATION)
     for client in settings.WOPI_CLIENTS:
         _configure_wopi_client_from_discovery(
-            client, settings.WOPI_CLIENTS_CONFIGURATION[client]["discovery_url"]
+            wopi_configuration,
+            client,
+            settings.WOPI_CLIENTS_CONFIGURATION[client]["discovery_url"],
         )
+
+    cache.set(
+        WOPI_CONFIGURATION_CACHE_KEY,
+        wopi_configuration,
+        timeout=settings.WOPI_CONFIGURATION_CACHE_EXPIRATION,
+    )
 
 
 def build_rsa_public_key(modulus, exponent):
@@ -61,8 +78,8 @@ def build_rsa_public_key(modulus, exponent):
     )
 
 
-def _configure_wopi_client_from_discovery(client, discovery_url):
-    """Configure wopi client from discovery url."""
+def _configure_wopi_client_from_discovery(wopi_configuration, client, discovery_url):
+    """Add the wopi client configured from its discovery url to the wopi configuration."""
 
     response = requests.get(discovery_url, timeout=30)
 
@@ -71,11 +88,6 @@ def _configure_wopi_client_from_discovery(client, discovery_url):
             f"status code {response.status_code} return by discovery url for "
             f"wopi client {client} is invalid"
         )
-
-    wopi_configuration = cache.get(
-        WOPI_CONFIGURATION_CACHE_KEY,
-        default=WOPI_DEFAULT_CONFIGURATION,
-    )
 
     root = fromstring(response.content)
 
@@ -137,9 +149,3 @@ def _configure_wopi_client_from_discovery(client, discovery_url):
                     "launch_url": action.get("urlsrc"),
                     "client": client,
                 }
-
-    cache.set(
-        WOPI_CONFIGURATION_CACHE_KEY,
-        wopi_configuration,
-        timeout=settings.WOPI_CONFIGURATION_CACHE_EXPIRATION,
-    )
