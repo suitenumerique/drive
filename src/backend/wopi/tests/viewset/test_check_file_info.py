@@ -681,3 +681,24 @@ def test_check_file_info_password_change_revokes_token(is_authenticated):
         f"/api/v1.0/wopi/files/{item.id}/", HTTP_AUTHORIZATION=f"Bearer {access_token}"
     )
     assert response.status_code == 403
+
+
+def test_check_file_info_no_wopi_configuration():
+    """The requests are rejected when WOPI is not configured, as they cannot be verified."""
+    cache.delete(WOPI_CONFIGURATION_CACHE_KEY)
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        filename="wopi_test.txt",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        mimetype="text/plain",
+    )
+    user = factories.UserFactory()
+    factories.UserItemAccessFactory(item=item, user=user, role=models.RoleChoices.EDITOR)
+    access_token, _ = AccessUserItemService().insert_new_access(item, user)
+
+    client = APIClient()
+    with pytest.raises(WopiRequestSignatureError, match="WOPI is not configured"):
+        client.get(
+            f"/api/v1.0/wopi/files/{item.id}/",
+            HTTP_AUTHORIZATION=f"Bearer {access_token}",
+        )

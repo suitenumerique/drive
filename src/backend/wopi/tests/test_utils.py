@@ -9,10 +9,12 @@ import pytest
 
 from core import models
 from core.factories import ItemFactory, UserFactory
+from wopi.exceptions import WopiRequestSignatureError
 from wopi.tasks.configure_wopi import WOPI_CONFIGURATION_CACHE_KEY
 from wopi.utils import (
     compute_wopi_launch_url,
     get_wopi_client_config,
+    get_wopi_client_proof_keys,
     is_item_wopi_supported,
 )
 
@@ -585,6 +587,33 @@ def test_get_wopi_client_config_suspicious_item(creator):
         creator=user if creator else None,
     )
     assert get_wopi_client_config(item, user) is None
+
+
+def test_get_wopi_client_proof_keys():
+    """The proof keys are the ones of the client handling the item."""
+    cache.set(
+        WOPI_CONFIGURATION_CACHE_KEY,
+        {
+            "mimetypes": {},
+            "extensions": {"docx": {"launch_url": "https://vendorA.com/edit", "client": "vendorA"}},
+            "vendorA": {"proof_keys": {"public_key": "vendorA key"}},
+        },
+    )
+
+    docx = ItemFactory(type=models.ItemTypeChoices.FILE, filename="test.docx")
+    assert get_wopi_client_proof_keys(docx) == {"public_key": "vendorA key"}
+
+    # A configured WOPI without a client for the item has no proof keys to check.
+    pdf = ItemFactory(type=models.ItemTypeChoices.FILE, filename="test.pdf")
+    assert get_wopi_client_proof_keys(pdf) is None
+
+
+def test_get_wopi_client_proof_keys_no_configuration():
+    """Requests cannot be verified, and are rejected, when WOPI is not configured."""
+    item = ItemFactory(type=models.ItemTypeChoices.FILE, filename="test.docx")
+
+    with pytest.raises(WopiRequestSignatureError, match="WOPI is not configured"):
+        get_wopi_client_proof_keys(item)
 
 
 def test_compute_wopi_launch_url(settings):
