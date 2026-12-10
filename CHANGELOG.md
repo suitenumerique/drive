@@ -14,6 +14,8 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(backend) keep counting the request metrics after a worker dies
+- 🐛(backend) bound the broker calls of the celery queue metric
 - 🐛(frontend) remove leading dot from file extension in File type column
 - 🔒️(wopi) keep WOPI access tokens in their own cache namespace
 - ♿️(frontend) give the search filters a heading and named reset rows

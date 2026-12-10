@@ -62,6 +62,17 @@ def _prometheus_multiproc_dir():
     )
 
 
+# prometheus_client chooses, once and for all at its first import, between
+# writing its values to PROMETHEUS_MULTIPROC_DIR and keeping them in memory. The
+# settings export the variable, but only the workers load them: export it in the
+# master too, before child_exit imports prometheus_client there, so that every
+# worker it forks afterwards still writes to the directory a scrape reads. Only
+# with the metrics on, the way the settings read the flag: the directory would
+# not exist otherwise.
+if os.environ.get("PROMETHEUS_METRICS_ENABLED", "").strip().lower() in {"yes", "y", "true", "1"}:
+    os.environ["PROMETHEUS_MULTIPROC_DIR"] = _prometheus_multiproc_dir()
+
+
 def on_starting(server):
     """Drop what a previous run left behind: a reused pid would add to its totals."""
     directory = _prometheus_multiproc_dir()
