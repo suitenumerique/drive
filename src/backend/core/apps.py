@@ -18,7 +18,7 @@ class CoreConfig(AppConfig):
         after each request when the metrics are enabled.
         """
         # pylint: disable=import-outside-toplevel, unused-import
-        from . import signals  # noqa: PLC0415,F401
+        from . import checks, signals  # noqa: PLC0415,F401
 
         # Register the periodic tasks before celery beat finalizes its app
         from .tasks import management_commands  # noqa: PLC0415

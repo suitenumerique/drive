@@ -592,6 +592,106 @@ def test_api_items_list_filter_category_invalid():
     assert response.status_code == 400
 
 
+# Filters: source
+
+SOURCE_APPS_SETTINGS = {
+    "migrator-a": {"settings": {"app": "migrator"}},
+    "migrator-b": {"settings": {"app": "migrator"}},
+    "visio": {"settings": {"app": "meet"}},
+    "unmapped": {"settings": {"throttle_excluded": True}},
+    "acme-client": {"settings": {"app": "acme"}},
+}
+
+SOURCE_APPS_DEFINITIONS = {
+    "docs": {"label": "Docs", "icon": "docs"},
+    "meet": {"label": "Meet", "icon": "meet"},
+    "migrator": {"label": "Migrator", "icon": "migrator"},
+    "acme": {"label": "Acme", "icon": "https://acme.example/logo.svg"},
+}
+
+
+def test_api_items_list_filter_source_app(settings):
+    """Filtering by app returns the files of every client_id of that app, and folders."""
+    settings.EXTERNAL_API_AUD_SETTINGS = SOURCE_APPS_SETTINGS
+    settings.ITEM_SOURCE_APPS = SOURCE_APPS_DEFINITIONS
+    user, client = _login()
+
+    folder = _create_item(user, models.ItemTypeChoices.FOLDER)
+    file_a = _create_item(user, models.ItemTypeChoices.FILE, source="migrator-a")
+    file_b = _create_item(user, models.ItemTypeChoices.FILE, source="migrator-b")
+    _create_item(user, models.ItemTypeChoices.FILE, source="visio")
+    _create_item(user, models.ItemTypeChoices.FILE, source="unmapped")
+    _create_item(user, models.ItemTypeChoices.FILE, source=models.ItemSourceChoices.UPLOAD)
+    _create_item(user, models.ItemTypeChoices.FILE, source=None)
+
+    response = client.get("/api/v1.0/items/?source_app=migrator")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert {result["id"] for result in results} == {
+        str(folder.id),
+        str(file_a.id),
+        str(file_b.id),
+    }
+
+
+def test_api_items_list_filter_source_app_unconfigured(settings):
+    """An app mapped to no client_id only keeps the folders."""
+    settings.EXTERNAL_API_AUD_SETTINGS = SOURCE_APPS_SETTINGS
+    settings.ITEM_SOURCE_APPS = SOURCE_APPS_DEFINITIONS
+    user, client = _login()
+
+    folder = _create_item(user, models.ItemTypeChoices.FOLDER)
+    _create_item(user, models.ItemTypeChoices.FILE, source="migrator-a")
+
+    response = client.get("/api/v1.0/items/?source_app=docs")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert {result["id"] for result in results} == {str(folder.id)}
+
+
+def test_api_items_list_filter_source_app_custom(settings):
+    """
+    Any app defined in ITEM_SOURCE_APPS can be filtered on, not only the La Suite ones:
+    adding an app needs no code change.
+    """
+    settings.EXTERNAL_API_AUD_SETTINGS = SOURCE_APPS_SETTINGS
+    settings.ITEM_SOURCE_APPS = SOURCE_APPS_DEFINITIONS
+    user, client = _login()
+
+    folder = _create_item(user, models.ItemTypeChoices.FOLDER)
+    acme_file = _create_item(user, models.ItemTypeChoices.FILE, source="acme-client")
+    _create_item(user, models.ItemTypeChoices.FILE, source="migrator-a")
+
+    response = client.get("/api/v1.0/items/?source_app=acme")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert {result["id"] for result in results} == {str(folder.id), str(acme_file.id)}
+
+
+@pytest.mark.parametrize(
+    "source_app",
+    [
+        # A client_id is not an app.
+        "migrator-a",
+        # Mapped by an audience, but missing from ITEM_SOURCE_APPS.
+        "acme",
+    ],
+)
+def test_api_items_list_filter_source_app_invalid(settings, source_app):
+    """Filtering by an app missing from ITEM_SOURCE_APPS should raise a 400 error."""
+    settings.EXTERNAL_API_AUD_SETTINGS = SOURCE_APPS_SETTINGS
+    settings.ITEM_SOURCE_APPS = {"migrator": {"label": "Migrator"}}
+    _, client = _login()
+
+    response = client.get(f"/api/v1.0/items/?source_app={source_app}")
+
+    assert response.status_code == 400
+    assert response.json()["errors"][0]["attr"] == "source_app"
+
+
 # Filters: contact
 
 

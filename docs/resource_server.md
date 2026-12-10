@@ -71,6 +71,7 @@ EXTERNAL_API_AUD_SETTINGS = {
         "settings": {
             "throttle_excluded": True,
             "introspection_cache_timeout": 60,
+            "app": "migrator",
         },
     },
 }
@@ -86,8 +87,54 @@ With this configuration, for the requests of the `some_audience` audience:
 - `introspection_cache_timeout` keeps the active token introspections of the audience in the
   cache for that number of seconds. It needs the backend class given in
   [Token introspection](#token-introspection).
+- `app` names the app behind the audience, defined in `ITEM_SOURCE_APPS` (see below). Users
+  can then find the items it creates with the "App" filter of the explorer and of the search
+  (`?source_app=migrator`), which only offers the apps mapped here. An item records the
+  audience that created it in its `source` field, and the filter resolves the app to its
+  audiences when it runs, so:
+  - several audiences can map to the same app;
+  - an audience that is no longer used must stay listed, or its items drop out of the
+    filter;
+  - an `item_attributes` entry overriding `source` hides the items from the filter.
 
 Audiences without an entry keep the default behaviour.
+
+### Apps of the "App" filter
+
+The `ITEM_SOURCE_APPS` setting (environment variable of the same name) defines the apps the
+"App" filter can offer, keyed by the name the `app` setting above uses. Adding an app needs
+no code change.
+
+```python
+ITEM_SOURCE_APPS = {
+    "docs": {"label": "Docs", "icon": "docs"},
+    "meet": {"label": "Meet", "icon": "meet"},
+    "migrator": {"label": "Migrator", "icon": "migrator"},
+    "acme": {"label": "Acme", "icon": "https://acme.example/logo.svg"},
+}
+```
+
+- `label` is shown as is in the filter, it is not translated.
+- `icon` is optional, a generic icon is shown without it. It is either:
+  - the name of an icon built into the frontend: `docs`, `meet` or `migrator`. These
+    single-colour logos follow the theme;
+  - the URL of an image, starting with `https://`, `http://` or `/` (served by the
+    frontend). It is shown as is, at 16 × 16 pixels, so it should already have the
+    colours it needs.
+
+The filter only offers the apps that at least one audience maps to, in the order of the
+setting.
+
+### Configuration mistakes
+
+A malformed entry is ignored instead of breaking the `/config/` endpoint that every page
+loads. The Django system checks warn about it, e.g. on `python manage.py check` or
+`migrate`:
+
+- `drive.W001`: an `EXTERNAL_API_AUD_SETTINGS` entry, or its `settings`, is not a dict;
+- `drive.W002`: an audience names an `app` missing from `ITEM_SOURCE_APPS`;
+- `drive.W003`: an `ITEM_SOURCE_APPS` entry is not a dict with a non-empty `label`, or its
+  `icon` is not a string.
 
 `EXTERNAL_API_AUD_ITEM_ATTRIBUTES` is deprecated: it is read only for the audiences that
 `EXTERNAL_API_AUD_SETTINGS` does not list, as their `item_attributes`.

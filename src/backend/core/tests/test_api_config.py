@@ -22,6 +22,7 @@ pytestmark = pytest.mark.django_db
     AWS_S3_UPLOAD_ACL="private",
     CRISP_WEBSITE_ID="123",
     DATA_UPLOAD_MAX_MEMORY_SIZE=2048,
+    EXTERNAL_API_AUD_SETTINGS={},
     FRONTEND_THEME="test-theme",
     FRONTEND_MORE_LINK="https://test.com",
     FRONTEND_FEEDBACK_BUTTON_SHOW=True,
@@ -102,6 +103,7 @@ def test_api_config(is_authenticated):
         "POSTHOG_HOST": "https://eu.i.posthog-test.com",
         "SDK_ENABLED": True,
         "SENTRY_DSN": "https://sentry.test/123",
+        "ITEM_SOURCE_APPS": [],
         "theme_customization": {},
     }
 
@@ -197,3 +199,71 @@ def test_api_config_with_original_theme_customization(is_authenticated, settings
         theme_customization = json.load(f)
 
     assert content["theme_customization"] == theme_customization
+
+
+@override_settings(
+    EXTERNAL_API_AUD_SETTINGS={
+        "visio-client": {"settings": {"app": "meet"}},
+        "migrator-a": {"settings": {"app": "migrator"}},
+        "migrator-b": {"settings": {"app": "migrator"}},
+        "acme-client": {"settings": {"app": "acme"}},
+        "unknown-app": {"settings": {"app": "unknown"}},
+        "no-app": {"item_attributes": {"quota_excluded": True}},
+    },
+    ITEM_SOURCE_APPS={
+        "migrator": {"label": "Migrator", "icon": "migrator"},
+        "docs": {"label": "Docs", "icon": "docs"},
+        "meet": {"label": "Meet", "icon": "meet"},
+        "acme": {"label": "Acme", "icon": "https://acme.example/logo.svg"},
+    },
+)
+def test_api_config_item_source_apps():
+    """
+    The config lists once each defined app mapped to a client_id, with its label and
+    icon, in the order of ITEM_SOURCE_APPS: an app no client_id maps to is left out.
+    """
+    response = APIClient().get("/api/v1.0/config/")
+
+    assert response.status_code == HTTP_200_OK
+    assert response.json()["ITEM_SOURCE_APPS"] == [
+        {"id": "migrator", "label": "Migrator", "icon": "migrator"},
+        {"id": "meet", "label": "Meet", "icon": "meet"},
+        {"id": "acme", "label": "Acme", "icon": "https://acme.example/logo.svg"},
+    ]
+
+
+@override_settings(
+    EXTERNAL_API_AUD_SETTINGS={
+        "not-a-dict": "x",
+        "settings-not-a-dict": {"settings": ["app"]},
+        "no-settings": {"settings": None},
+        "list-app": {"settings": {"app": ["meet"]}},
+        "migrator-client": {"settings": {"app": "migrator"}},
+        "no-icon-client": {"settings": {"app": "no-icon"}},
+        "not-a-dict-client": {"settings": {"app": "not-a-dict"}},
+        "no-label-client": {"settings": {"app": "no-label"}},
+        "empty-label-client": {"settings": {"app": "empty-label"}},
+        "icon-not-a-string-client": {"settings": {"app": "icon-not-a-string"}},
+    },
+    ITEM_SOURCE_APPS={
+        "meet": {"label": "Meet"},
+        "migrator": {"label": "Migrator", "icon": "migrator"},
+        "no-icon": {"label": "No icon"},
+        "not-a-dict": "Not a dict",
+        "no-label": {"icon": "docs"},
+        "empty-label": {"label": ""},
+        "icon-not-a-string": {"label": "Icon not a string", "icon": ["docs"]},
+    },
+)
+def test_api_config_item_source_apps_malformed_settings():
+    """
+    Malformed entries of both settings are skipped instead of breaking the config every
+    page loads. An app without an icon is valid: the frontend shows a generic one.
+    """
+    response = APIClient().get("/api/v1.0/config/")
+
+    assert response.status_code == HTTP_200_OK
+    assert response.json()["ITEM_SOURCE_APPS"] == [
+        {"id": "migrator", "label": "Migrator", "icon": "migrator"},
+        {"id": "no-icon", "label": "No icon", "icon": None},
+    ]

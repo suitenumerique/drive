@@ -11,6 +11,7 @@ and this project adheres to
 ### Added
 
 - ✨(backend) allow the resource server to create unknown users
+- ✨(backend) filter items by the app that created them
 
 ### Changed
 

@@ -90,6 +90,7 @@ This document lists all configurable environment variables for the Drive applica
 | `FRONTEND_RELEASE_NOTE_ENABLED` | Enable release notes modal on connexion | `True` |
 | `FRONTEND_ENTITLEMENTS_DISCLAIMERS` | Enable entitlements disclaimers with custom params | `{}` |
 | `ITEM_FILE_MAX_SIZE` | Maximum file size for uploads in bytes | `5368709120` (5GB) |
+| `ITEM_SOURCE_APPS` | Apps offered by the "App" filter, keyed by the `app` name of `EXTERNAL_API_AUD_SETTINGS`, with a `label` and an optional `icon`: a built-in icon (`docs`, `meet` or `migrator`) or an image URL, e.g. `{"migrator": {"label": "Migrator", "icon": "migrator"}}`. See [resource_server.md](resource_server.md) | `{}` |
 | `INVITATION_VALIDITY_DURATION` | Duration during which an invitation remains valid, in seconds | `604800` (7 days) |
 | `LANGUAGE_CODE` | Default language code | `en-us` |
 | `LASUITE_MARKETING_BACKEND` | Class of the marketing backend that receives the new users | `lasuite.marketing.backends.dummy.DummyBackend` |

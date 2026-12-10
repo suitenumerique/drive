@@ -1608,10 +1608,23 @@ class Base(Configuration):
     # Behaviour of the external API, keyed by the token audience of the request,
     # e.g. {"some_audience": {"item_attributes": {"quota_excluded": True},
     #                         "settings": {"throttle_excluded": True,
-    #                                      "introspection_cache_timeout": 60}}}
+    #                                      "introspection_cache_timeout": 60,
+    #                                      "app": "migrator"}}}
+    # "app" names the app of ITEM_SOURCE_APPS behind the audience (e.g. migrator): the
+    # items it creates can then be found with the "App" filter of the explorer and search.
     EXTERNAL_API_AUD_SETTINGS = values.DictValue(
         default={},
         environ_name="EXTERNAL_API_AUD_SETTINGS",
+        environ_prefix=None,
+    )
+    # Apps offered by the "App" filter, keyed by the name EXTERNAL_API_AUD_SETTINGS uses,
+    # e.g. {"migrator": {"label": "Migrator", "icon": "migrator"},
+    #       "acme": {"label": "Acme", "icon": "https://acme.example/logo.svg"}}
+    # "icon" is the name of an icon built into the frontend (e.g. docs, meet or migrator)
+    # or the URL of an image; a generic icon is shown without it.
+    ITEM_SOURCE_APPS = values.DictValue(
+        default={},
+        environ_name="ITEM_SOURCE_APPS",
         environ_prefix=None,
     )
 
