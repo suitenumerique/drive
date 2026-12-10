@@ -96,28 +96,38 @@ def _configure_wopi_client_from_discovery(wopi_configuration, client, discovery_
     if net_zone is None:
         raise RuntimeError(f"net-zone element not found in discovery url for wopi client {client}")
 
-    proof_key_node = root.find(".//proof-key")
-    proof_keys = {}
-
-    if proof_key_node is not None:
-        # build current and old public key
-        current_public_key = build_rsa_public_key(
-            proof_key_node.get("modulus"), proof_key_node.get("exponent")
-        )
-        old_public_key = build_rsa_public_key(
-            proof_key_node.get("oldmodulus"), proof_key_node.get("oldexponent")
-        )
-
-        proof_keys = {
-            "public_key": current_public_key,
-            "old_public_key": old_public_key,
-        }
-
     wopi_configuration[client] = {
-        "proof_keys": proof_keys,
+        "proof_keys": _parse_proof_keys(root),
     }
 
-    # Iterate through all app elements
+    for table, key, launch_url in _iter_edit_actions(net_zone):
+        wopi_configuration[table][key] = {
+            "launch_url": launch_url,
+            "client": client,
+        }
+
+
+def _parse_proof_keys(root):
+    """Build the current and old public proof keys of a discovery, empty without any."""
+    proof_key_node = root.find(".//proof-key")
+    if proof_key_node is None:
+        return {}
+
+    return {
+        "public_key": build_rsa_public_key(
+            proof_key_node.get("modulus"), proof_key_node.get("exponent")
+        ),
+        "old_public_key": build_rsa_public_key(
+            proof_key_node.get("oldmodulus"), proof_key_node.get("oldexponent")
+        ),
+    }
+
+
+def _iter_edit_actions(net_zone):
+    """
+    Yield the table ("mimetypes" or "extensions"), the format and the launch url of the
+    edit actions of a discovery net zone, leaving out the excluded formats.
+    """
     for app in net_zone.findall(".//app"):
         app_name = app.get("name")
         if app_name is None:
@@ -127,25 +137,12 @@ def _configure_wopi_client_from_discovery(wopi_configuration, client, discovery_
             if action.get("name") != "edit":
                 continue
 
-            # configure using mimetype
+            # An action without extension configures the mimetype named by its app.
             if action.get("ext") == "":
-                mimetype = app.get("name")
-
-                if mimetype in settings.WOPI_EXCLUDED_MIMETYPES:
-                    continue
-
-                wopi_configuration["mimetypes"][mimetype] = {
-                    "launch_url": action.get("urlsrc"),
-                    "client": client,
-                }
-
+                table, key, excluded = "mimetypes", app_name, settings.WOPI_EXCLUDED_MIMETYPES
             else:
-                extension = action.get("ext")
+                table, key = "extensions", action.get("ext")
+                excluded = settings.WOPI_EXCLUDED_EXTENSIONS
 
-                if extension in settings.WOPI_EXCLUDED_EXTENSIONS:
-                    continue
-
-                wopi_configuration["extensions"][extension] = {
-                    "launch_url": action.get("urlsrc"),
-                    "client": client,
-                }
+            if key not in excluded:
+                yield table, key, action.get("urlsrc")
