@@ -105,7 +105,7 @@ const EmbeddedExplorerGridNameCellComponent = (
             <LoadingRing size="md" />
           </div>
         ) : (
-          <ItemIcon key={item.id} item={item} size={IconSize.LARGE} />
+          <ItemIcon key={item.id} item={item} size={IconSize.X_LARGE} />
         )}
         {isOverflown ? (
           <Tooltip content={item.title}>

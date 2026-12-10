@@ -58,7 +58,7 @@ export const FileRow = ({
               title: name,
             } as unknown as Item
           }
-          size={IconSize.LARGE}
+          size={IconSize.X_LARGE}
         />
         <span>{name}</span>
         {meta.status !== FileUploadStatus.ERROR && (

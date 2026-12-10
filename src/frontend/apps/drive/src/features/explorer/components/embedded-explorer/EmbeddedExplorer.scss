@@ -149,6 +149,11 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
       gap: 8px;
       height: 46px;
 
+      .explorer__grid__item__name__spinner-container {
+        width: 32px;
+        height: 32px;
+      }
+
       &__info {
         display: flex;
         flex-direction: column;
@@ -185,9 +190,10 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
       > img {
         // Need to set width and height to prevent layout shift
         // and to make overflow calculations work correctly before
-        // the image is loaded
-        width: 32px;
-        height: 32px;
+        // the image is loaded. Block removes the gap under an inline image.
+        display: block;
+        width: 40px;
+        height: 40px;
       }
 
       &__text {
@@ -210,8 +216,8 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
       }
 
       &__spinner-container {
-        width: 32px;
-        height: 32px;
+        width: 40px;
+        height: 40px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -303,6 +309,13 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
       color: var(--c--contextuals--content--semantic--neutral--secondary);
       font-weight: 400;
     }
+  }
+
+  // The ui-kit cell is 40px and includes the 1px row border. The icon is
+  // 40px too, so the border clipped it and the hover background stepped
+  // up before the actions button.
+  .c__datagrid__table__container > table td {
+    height: calc(40px + 2px);
   }
 
   table {

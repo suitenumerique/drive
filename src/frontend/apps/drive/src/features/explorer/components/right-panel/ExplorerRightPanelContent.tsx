@@ -120,7 +120,7 @@ const RightPanelSelectionContent = ({
             </div>
           </div>
           <div className="explorer__right-panel__item-type">
-            <ItemIcon item={firstSelectedItem} size={IconSize.X_LARGE} />
+            <ItemIcon item={firstSelectedItem} size={50} />
           </div>
           {showWarning && (
             <div className="explorer__right-panel__suspicious-warning">

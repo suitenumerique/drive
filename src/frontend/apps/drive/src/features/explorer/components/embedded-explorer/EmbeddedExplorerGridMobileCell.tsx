@@ -6,7 +6,7 @@ import { timeAgo } from "@/features/explorer/utils/utils";
 import { LoadingRing } from "@/features/ui/components/loading-ring/LoadingRing";
 import { useTransientItem } from "@/features/explorer/hooks/useTransientItem";
 import clsx from "clsx";
-import { removeFileExtension } from "@gouvfr-lasuite/ui-components";
+import { IconSize, removeFileExtension } from "@gouvfr-lasuite/ui-components";
 
 type EmbeddedExplorerGridMobileCellProps = CellContext<Item, unknown>;
 
@@ -23,7 +23,7 @@ const EmbeddedExplorerGridMobileCellComponent = (
           <LoadingRing size="md" />
         </div>
       ) : (
-        <ItemIcon key={item.id} item={item} />
+        <ItemIcon key={item.id} item={item} size={IconSize.LARGE} />
       )}
       <div className="explorer__grid__item__mobile__info">
         <div className="explorer__grid__item__mobile__info__title">

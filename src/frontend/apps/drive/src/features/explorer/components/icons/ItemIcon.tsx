@@ -12,7 +12,7 @@ import { itemToPreviewFile } from "../../utils/utils";
 
 type ItemIconProps = {
   item: Item;
-  size?: IconSize;
+  size?: IconSize | number;
   type?: "mini" | "normal";
 };
 

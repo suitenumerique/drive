@@ -1,4 +1,5 @@
 import {
+  IconSize,
   Modal,
   ModalProps,
   ModalSize,
@@ -217,7 +218,7 @@ const SearchItem = ({ item }: { item: Item }) => {
           data-testid="search-item"
         >
           <div className="explorer__search__modal__item__icon">
-            <ItemIcon item={item} />
+            <ItemIcon item={item} size={IconSize.LARGE} />
           </div>
           <div className="explorer__search__modal__item__content">
             <div className="explorer__search__modal__item__content__title">
