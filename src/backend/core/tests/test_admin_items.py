@@ -4,6 +4,7 @@ from unittest import mock
 
 from django.conf import settings
 from django.contrib import admin
+from django.core.exceptions import ValidationError
 from django.db import connection
 from django.test import RequestFactory, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -12,7 +13,7 @@ import pytest
 from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionStatus
 
 from core import factories, models
-from core.admin import ItemAdmin, TransferItemsForm
+from core.admin import ItemAdmin, ItemAdminForm, TransferItemsForm
 
 pytestmark = pytest.mark.django_db
 
@@ -345,3 +346,76 @@ def test_admin_items_changelist_facets_on_demand(client):
 
     assert response.status_code == 200
     assert [query for query in queries if "FILTER (WHERE" in query["sql"]]
+
+
+@override_settings(WOPI_CLIENTS=["onlyoffice", "eurooffice"])
+def test_admin_items_form_wopi_client_choices():
+    """The WOPI client can be left to the default or set to a configured client."""
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, filename="foo.docx")
+    field = ItemAdminForm(instance=item).fields["wopi_client"]
+
+    assert [value for value, _label in field.choices] == ["", "onlyoffice", "eurooffice"]
+    assert field.clean("") == ""
+    assert field.clean("eurooffice") == "eurooffice"
+    with pytest.raises(ValidationError):
+        field.clean("collabora")
+
+
+@override_settings(WOPI_CLIENTS=["onlyoffice"])
+def test_admin_items_form_wopi_client_not_configured():
+    """A client set on the item but removed from the settings is kept visible."""
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE, filename="foo.docx", wopi_client="eurooffice"
+    )
+    field = ItemAdminForm(instance=item).fields["wopi_client"]
+
+    assert list(field.choices) == [
+        ("", "Default"),
+        ("onlyoffice", "onlyoffice"),
+        ("eurooffice", "eurooffice (not configured)"),
+    ]
+    assert field.clean("eurooffice") == "eurooffice"
+
+
+def test_admin_items_form_wopi_client_disabled_on_folders():
+    """A folder is not opened with a WOPI client: its client cannot be set."""
+    folder = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER)
+    file = factories.ItemFactory(type=models.ItemTypeChoices.FILE, filename="foo.docx")
+
+    assert ItemAdminForm(instance=folder).fields["wopi_client"].disabled is True
+    assert ItemAdminForm(instance=file).fields["wopi_client"].disabled is False
+
+
+@override_settings(
+    STORAGES={
+        **settings.STORAGES,
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    },
+    WOPI_CLIENTS=["onlyoffice", "eurooffice"],
+)
+def test_admin_items_changelist_wopi_client_filter(client):
+    """
+    The WOPI client filter offers the configured clients, without reading the item
+    table to list them, and filters the items on their client.
+    """
+    admin_user = factories.UserFactory(is_staff=True, is_superuser=True)
+    client.force_login(admin_user)
+    default = factories.ItemFactory(type=models.ItemTypeChoices.FILE, filename="a.docx")
+    bound = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE, filename="b.docx", wopi_client="eurooffice"
+    )
+
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get("/admin/core/item/")
+    assert response.status_code == 200
+    assert not [query for query in queries if "DISTINCT" in query["sql"]]
+    assert "?wopi_client=eurooffice" in response.content.decode()
+
+    response = client.get("/admin/core/item/?wopi_client=eurooffice")
+    ids = {item.id for item in response.context["cl"].result_list}
+    assert ids == {bound.id}
+
+    response = client.get("/admin/core/item/?wopi_client=")
+    ids = {item.id for item in response.context["cl"].result_list}
+    assert default.id in ids
+    assert bound.id not in ids

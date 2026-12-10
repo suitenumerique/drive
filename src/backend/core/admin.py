@@ -1,4 +1,5 @@
 """Admin classes and registrations for core app."""
+# pylint: disable=too-many-lines
 
 import csv
 import io
@@ -580,10 +581,65 @@ class TransferItemsForm(forms.Form):
         return cleaned_data
 
 
+def _wopi_client_choices():
+    """The WOPI clients an item can be bound to, after the default one."""
+    return [("", _("Default"))] + [(client, client) for client in settings.WOPI_CLIENTS]
+
+
+class WopiClientListFilter(admin.SimpleListFilter):
+    """
+    Filter the items by WOPI client. The choices come from the settings: listing the
+    values in use would read the whole item table on each changelist display.
+    """
+
+    title = _("WOPI client")
+    parameter_name = "wopi_client"
+
+    def lookups(self, request, model_admin):
+        return _wopi_client_choices()
+
+    def queryset(self, request, queryset):
+        if self.value() is None:
+            return queryset
+        return queryset.filter(wopi_client=self.value())
+
+
+class ItemAdminForm(forms.ModelForm):
+    """Item admin form, offering the configured WOPI clients to edit the item with."""
+
+    class Meta:
+        model = models.Item
+        # The admin passes the fields of its fieldsets to the form it builds.
+        fields = ("wopi_client",)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "wopi_client" not in self.fields:
+            return
+
+        choices = _wopi_client_choices()
+        current = self.instance.wopi_client
+        if current and current not in settings.WOPI_CLIENTS:
+            # Keep a client removed from the settings visible instead of silently dropping it.
+            choices.append((current, _("%(client)s (not configured)") % {"client": current}))
+
+        model_form_field = self.fields["wopi_client"]
+        self.fields["wopi_client"] = forms.ChoiceField(
+            label=model_form_field.label,
+            help_text=model_form_field.help_text,
+            choices=choices,
+            required=False,
+            # Only a file is opened with a WOPI client: the client of a folder does not
+            # apply to the files it contains.
+            disabled=self.instance.type != models.ItemTypeChoices.FILE,
+        )
+
+
 @admin.register(models.Item)
 class ItemAdmin(admin.ModelAdmin):
     """item admin interface declaration."""
 
+    form = ItemAdminForm
     fieldsets = (
         (
             None,
@@ -598,6 +654,7 @@ class ItemAdmin(admin.ModelAdmin):
                     "size_display",
                     "quota_excluded",
                     "source",
+                    "wopi_client",
                     "main_workspace",
                     "target",
                     "created_at",
@@ -676,7 +733,13 @@ class ItemAdmin(admin.ModelAdmin):
         "has_link_password",
     )
     search_fields = ("id", "title", "creator__email")
-    list_filter = ("upload_state", "link_reach", "link_role", "quota_excluded")
+    list_filter = (
+        "upload_state",
+        "link_reach",
+        "link_role",
+        "quota_excluded",
+        WopiClientListFilter,
+    )
     # Counted on demand only: each facet reads the whole item table.
     show_facets = admin.ShowFacets.ALLOW
     actions = (

@@ -829,3 +829,44 @@ def test_check_file_info_options_of_the_session_wopi_client(settings, configure_
 
     assert response.status_code == 200
     assert response.json()["SupportsRename"] is False
+
+
+def test_check_file_info_keeps_the_session_wopi_client_item_bound(configure_wopi_clients):
+    """
+    Binding the item to another client while a session is open does not change the
+    proof keys verifying the requests of that session.
+    """
+    wopi_configuration = configure_wopi_clients
+    wopi_configuration["clients"]["vendorB"] = {
+        "proof_keys": {"public_key": b"vendorB_proof_key\n"},
+        "mimetypes": {
+            "text/plain": {"launch_url": "https://vendorB.com/edit?", "client": "vendorB"},
+        },
+        "extensions": {},
+    }
+    cache.set(WOPI_CONFIGURATION_CACHE_KEY, wopi_configuration)
+    item, user = _create_text_item_with_editor()
+    access_token, _ = AccessUserItemService().insert_new_access(item, user, wopi_client="vendorA")
+
+    item.wopi_client = "vendorB"
+    item.save(update_fields=["wopi_client"])
+
+    wopi_timestamp = (
+        signature_utils.DOTNET_EPOCH_TICKS + now().timestamp() * signature_utils.TICKS_PER_SECOND
+    )
+    client = APIClient()
+    with mock.patch.object(signature_utils, "verify_wopi_proof", return_value=True) as verify:
+        response = client.get(
+            f"/api/v1.0/wopi/files/{item.id}/",
+            HTTP_AUTHORIZATION=f"Bearer {access_token}",
+            HTTP_X_WOPI_PROOF="valid_signature",
+            HTTP_X_WOPI_TIMESTAMP=wopi_timestamp,
+        )
+
+    assert response.status_code == 200
+    verify.assert_called_once_with(
+        wopi_configuration["clients"]["vendorA"]["proof_keys"],
+        "valid_signature",
+        None,
+        mock.ANY,
+    )
