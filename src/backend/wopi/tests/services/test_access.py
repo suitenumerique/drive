@@ -33,6 +33,7 @@ def test_access_user_item_to_dict():
         "item": str(item.id),
         "user": str(user.id),
         "unlocked_link_items": [],
+        "wopi_client": None,
     }
 
 
@@ -44,6 +45,7 @@ def test_access_user_item_to_dict_with_anonymous_user():
         "item": str(item.id),
         "user": None,
         "unlocked_link_items": [],
+        "wopi_client": None,
     }
 
 
@@ -57,6 +59,7 @@ def test_access_user_item_to_dict_with_unlocked_link_items():
         "item": str(item.id),
         "user": None,
         "unlocked_link_items": ["key"],
+        "wopi_client": None,
     }
 
 
@@ -72,6 +75,24 @@ def test_access_user_item_from_dict():
     assert access_user_item.item == item
     assert access_user_item.user == user
     assert access_user_item.user.unlocked_link_items == set()  # pylint: disable=no-member
+
+
+def test_access_user_item_wopi_client_round_trip():
+    """The WOPI client the session was opened with is carried by the access token."""
+    item = ItemFactory()
+    user = UserFactory()
+    data = AccessUserItem(item=item, user=user, wopi_client="vendorB").to_dict()
+
+    assert data["wopi_client"] == "vendorB"
+    assert AccessUserItem.from_dict(data).wopi_client == "vendorB"
+
+
+def test_access_user_item_from_dict_without_wopi_client():
+    """Access tokens stored before the WOPI client was carried have no client."""
+    item = ItemFactory()
+    data = {"item": str(item.id), "user": None}
+
+    assert AccessUserItem.from_dict(data).wopi_client is None
 
 
 def test_access_user_item_from_dict_with_unlocked_link_items():
@@ -168,6 +189,18 @@ def test_access_user_item_service_insert_user_and_item(settings):
     assert access_token_ttl == 1741608060000
 
     assert cache.get(f"{ACCESS_CACHE_KEY_PREFIX}{access_token}") is not None
+
+
+def test_access_user_item_service_insert_wopi_client():
+    """The WOPI client opening the session is stored with the access token."""
+    access = UserItemAccessFactory()
+    access_user_item_service = AccessUserItemService()
+    access_token, _ = access_user_item_service.insert_new_access(
+        access.item, access.user, wopi_client="vendorB"
+    )
+
+    assert cache.get(f"{ACCESS_CACHE_KEY_PREFIX}{access_token}")["wopi_client"] == "vendorB"
+    assert access_user_item_service.get_access_user_item(access_token).wopi_client == "vendorB"
 
 
 def test_access_user_item_service_insert_user_and_item_with_anonymous_user(settings):

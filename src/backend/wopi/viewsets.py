@@ -92,7 +92,9 @@ class WopiViewSet(viewsets.ViewSet):
 
     def _verify_request_signature(self, request):
         """Verify the request signature."""
-        proof_keys = get_wopi_client_proof_keys(request.auth.item)
+        proof_keys = get_wopi_client_proof_keys(
+            request.auth.item, wopi_client=request.auth.wopi_client
+        )
 
         if not proof_keys:
             # The proof key is not provided by the wopi client,
@@ -273,11 +275,14 @@ class WopiViewSet(viewsets.ViewSet):
 
         malware_detection.analyse_file(item.file_key, item_id=item.id)
 
-        wopi_client_config = get_wopi_client_config(item, request.user)
+        # The client the session was opened with, not the one handling the item since.
+        wopi_client = request.auth.wopi_client
+        if not wopi_client and (wopi_client_config := get_wopi_client_config(item, request.user)):
+            wopi_client = wopi_client_config["client"]
         posthog_capture(
             "item_edited",
             request.user if request.user.is_authenticated else None,
-            {"wopi_client": wopi_client_config["client"] if wopi_client_config else None},
+            {"wopi_client": wopi_client},
             item=item,
         )
 

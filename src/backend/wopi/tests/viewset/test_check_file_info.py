@@ -706,3 +706,86 @@ def test_check_file_info_no_wopi_configuration():
             f"/api/v1.0/wopi/files/{item.id}/",
             HTTP_AUTHORIZATION=f"Bearer {access_token}",
         )
+
+
+def _create_text_item_with_editor():
+    """Create a ready text file and an editor of it."""
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        filename="wopi_test.txt",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        link_reach=models.LinkReachChoices.RESTRICTED,
+        mimetype="text/plain",
+    )
+    user = factories.UserFactory()
+    factories.UserItemAccessFactory(item=item, user=user, role=models.RoleChoices.EDITOR)
+    default_storage.connection.meta.client.put_object(
+        Bucket=default_storage.bucket_name,
+        Key=item.file_key,
+        Body=BytesIO(b"my prose"),
+        ContentType="text/plain",
+    )
+    return item, user
+
+
+def test_check_file_info_keeps_the_session_wopi_client(configure_wopi_clients):
+    """
+    When another client handles the item while a session is open, the proof keys
+    verifying the requests of that session do not change.
+    """
+    wopi_configuration = configure_wopi_clients
+    item, user = _create_text_item_with_editor()
+    access_token, _ = AccessUserItemService().insert_new_access(item, user, wopi_client="vendorA")
+
+    # vendorB becomes the default client of text files, e.g. after a configuration change.
+    vendor_b_entry = {"launch_url": "https://vendorB.com/edit?", "client": "vendorB"}
+    wopi_configuration["default"]["mimetypes"]["text/plain"] = vendor_b_entry
+    wopi_configuration["default"]["extensions"]["txt"] = vendor_b_entry
+    wopi_configuration["clients"]["vendorB"] = {
+        "proof_keys": {"public_key": b"vendorB_proof_key\n"},
+        "mimetypes": {"text/plain": vendor_b_entry},
+        "extensions": {"txt": vendor_b_entry},
+    }
+    cache.set(WOPI_CONFIGURATION_CACHE_KEY, wopi_configuration)
+
+    wopi_timestamp = (
+        signature_utils.DOTNET_EPOCH_TICKS + now().timestamp() * signature_utils.TICKS_PER_SECOND
+    )
+    client = APIClient()
+    with mock.patch.object(signature_utils, "verify_wopi_proof", return_value=True) as verify:
+        response = client.get(
+            f"/api/v1.0/wopi/files/{item.id}/",
+            HTTP_AUTHORIZATION=f"Bearer {access_token}",
+            HTTP_X_WOPI_PROOF="valid_signature",
+            HTTP_X_WOPI_TIMESTAMP=wopi_timestamp,
+        )
+
+    assert response.status_code == 200
+    verify.assert_called_once_with(
+        wopi_configuration["clients"]["vendorA"]["proof_keys"],
+        "valid_signature",
+        None,
+        mock.ANY,
+    )
+
+
+def test_check_file_info_session_wopi_client_not_configured(
+    configure_wopi_clients,  # pylint: disable=unused-argument
+):
+    """The requests of a session whose client is not configured anymore are rejected."""
+    item, user = _create_text_item_with_editor()
+    access_token, _ = AccessUserItemService().insert_new_access(item, user, wopi_client="vendorC")
+
+    client = APIClient()
+    with mock.patch.object(signature_utils, "verify_wopi_proof") as verify:
+        with pytest.raises(
+            WopiRequestSignatureError,
+            match="WOPI client vendorC of the session is not configured, request rejected",
+        ):
+            client.get(
+                f"/api/v1.0/wopi/files/{item.id}/",
+                HTTP_AUTHORIZATION=f"Bearer {access_token}",
+                HTTP_X_WOPI_PROOF="valid_signature",
+            )
+
+    verify.assert_not_called()

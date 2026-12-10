@@ -9,7 +9,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from core import factories, models
-from wopi.services.access import hash_access_token
+from wopi.services.access import AccessUserItemService, hash_access_token
 from wopi.tasks.configure_wopi import WOPI_CONFIGURATION_CACHE_KEY
 
 pytestmark = pytest.mark.django_db
@@ -222,6 +222,25 @@ def test_api_items_wopi_authenticated_can_access_retricted_item(
         f"{valid_wopi_launch_url}?WOPISrc={wopi_src}&closebutton=false"
         f"&usid={hash_access_token(data['access_token'])}&lang={user.language}"
     )
+
+
+def test_api_items_wopi_stores_the_session_wopi_client(valid_mimetype):
+    """The WOPI client opening the session is stored with its access token."""
+    user = factories.UserFactory()
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        mimetype=valid_mimetype,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    factories.UserItemAccessFactory(user=user, item=item)
+
+    client = APIClient()
+    client.force_login(user)
+    response = client.get(f"/api/v1.0/items/{item.id!s}/wopi/")
+
+    assert response.status_code == 200
+    access_token = response.json()["access_token"]
+    assert AccessUserItemService().get_access_user_item(access_token).wopi_client == "vendorA"
 
 
 def test_api_items_wopi_authenticated_user_language_null(
