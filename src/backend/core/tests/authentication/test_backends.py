@@ -9,6 +9,7 @@ from django.test.utils import override_settings
 
 import pytest
 import responses
+from celery.exceptions import OperationalError
 from cryptography.fernet import Fernet
 from lasuite.oidc_login.backends import get_oidc_refresh_token
 
@@ -698,3 +699,109 @@ def test_authentication_get_or_create_user_raises_exception_when_entitlement_bac
     # Verify the entitlement backend was called
     mock_get_entitlements_backend.assert_called_once()
     mock_entitlement_backend.can_access.assert_called_once()
+
+
+@mock.patch("core.authentication.backends.create_or_update_contact")
+def test_authentication_marketing_signup_new_user(mock_task, monkeypatch, settings):
+    """A new user should be signed up to the marketing emails."""
+    settings.LASUITE_MARKETING = {**settings.LASUITE_MARKETING, "SIGNUP_NEW_USERS": True}
+    klass = OIDCAuthenticationBackend()
+
+    def get_userinfo_mocked(*args):
+        return {"sub": "123", "email": "drive@example.com"}
+
+    monkeypatch.setattr(OIDCAuthenticationBackend, "get_userinfo", get_userinfo_mocked)
+
+    klass.get_or_create_user(access_token="test-token", id_token=None, payload=None)
+
+    mock_task.delay.assert_called_once_with(
+        email="drive@example.com", attributes={"DRIVE_SOURCE": ["SIGNIN"]}
+    )
+
+
+@mock.patch("core.authentication.backends.create_or_update_contact")
+def test_authentication_marketing_signup_existing_user(mock_task, monkeypatch, settings):
+    """An existing user should not be signed up to the marketing emails."""
+    settings.LASUITE_MARKETING = {**settings.LASUITE_MARKETING, "SIGNUP_NEW_USERS": True}
+    klass = OIDCAuthenticationBackend()
+    UserFactory(sub="123", email="drive@example.com")
+
+    def get_userinfo_mocked(*args):
+        return {"sub": "123", "email": "drive@example.com"}
+
+    monkeypatch.setattr(OIDCAuthenticationBackend, "get_userinfo", get_userinfo_mocked)
+
+    klass.get_or_create_user(access_token="test-token", id_token=None, payload=None)
+
+    mock_task.delay.assert_not_called()
+
+
+@mock.patch("core.authentication.backends.create_or_update_contact")
+def test_authentication_marketing_signup_disabled(mock_task, monkeypatch, settings):
+    """A new user should not be signed up when the setting is disabled."""
+    settings.LASUITE_MARKETING = {**settings.LASUITE_MARKETING, "SIGNUP_NEW_USERS": False}
+    klass = OIDCAuthenticationBackend()
+
+    def get_userinfo_mocked(*args):
+        return {"sub": "123", "email": "drive@example.com"}
+
+    monkeypatch.setattr(OIDCAuthenticationBackend, "get_userinfo", get_userinfo_mocked)
+
+    klass.get_or_create_user(access_token="test-token", id_token=None, payload=None)
+
+    mock_task.delay.assert_not_called()
+
+
+@mock.patch("core.authentication.backends.create_or_update_contact")
+def test_authentication_marketing_signup_new_user_no_email(mock_task, monkeypatch, settings):
+    """A new user without an email should not be signed up to the marketing emails."""
+    settings.LASUITE_MARKETING = {**settings.LASUITE_MARKETING, "SIGNUP_NEW_USERS": True}
+    klass = OIDCAuthenticationBackend()
+
+    def get_userinfo_mocked(*args):
+        return {"sub": "123"}
+
+    monkeypatch.setattr(OIDCAuthenticationBackend, "get_userinfo", get_userinfo_mocked)
+
+    klass.get_or_create_user(access_token="test-token", id_token=None, payload=None)
+
+    mock_task.delay.assert_not_called()
+
+
+@mock.patch("core.authentication.backends.create_or_update_contact")
+def test_authentication_marketing_signup_broker_unreachable(mock_task, monkeypatch, settings):
+    """A new user should be created when the marketing task cannot be sent."""
+    settings.LASUITE_MARKETING = {**settings.LASUITE_MARKETING, "SIGNUP_NEW_USERS": True}
+    mock_task.delay.side_effect = OperationalError("broker unreachable")
+    klass = OIDCAuthenticationBackend()
+
+    def get_userinfo_mocked(*args):
+        return {"sub": "123", "email": "drive@example.com"}
+
+    monkeypatch.setattr(OIDCAuthenticationBackend, "get_userinfo", get_userinfo_mocked)
+
+    user = klass.get_or_create_user(access_token="test-token", id_token=None, payload=None)
+
+    assert user.sub == "123"
+    mock_task.delay.assert_called_once()
+
+
+@mock.patch("core.authentication.backends.create_or_update_contact")
+@mock.patch("core.authentication.backends.get_entitlements_backend")
+def test_authentication_marketing_signup_new_user_cannot_access(
+    mock_get_entitlements_backend, mock_task, monkeypatch, settings
+):
+    """A new user who cannot access the app should not be signed up to the marketing emails."""
+    settings.LASUITE_MARKETING = {**settings.LASUITE_MARKETING, "SIGNUP_NEW_USERS": True}
+    klass = OIDCAuthenticationBackend()
+
+    def get_userinfo_mocked(*args):
+        return {"sub": "123", "email": "drive@example.com"}
+
+    monkeypatch.setattr(OIDCAuthenticationBackend, "get_userinfo", get_userinfo_mocked)
+    mock_get_entitlements_backend.return_value.can_access.return_value = {"result": False}
+
+    with pytest.raises(UserCannotAccessApp):
+        klass.get_or_create_user(access_token="test-token", id_token=None, payload=None)
+
+    mock_task.delay.assert_not_called()
