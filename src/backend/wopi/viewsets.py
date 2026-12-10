@@ -90,6 +90,18 @@ class WopiViewSet(viewsets.ViewSet):
             )
         return super().finalize_response(request, response, *args, **kwargs)
 
+    @staticmethod
+    def _get_session_wopi_client(request, item):
+        """
+        Get the WOPI client the session was opened with, not the one handling the item
+        since. Tokens stored without a client use the client handling the item.
+        """
+        if request.auth.wopi_client:
+            return request.auth.wopi_client
+
+        wopi_client_config = get_wopi_client_config(item, request.user)
+        return wopi_client_config["client"] if wopi_client_config else None
+
     def _verify_request_signature(self, request):
         """Verify the request signature."""
         proof_keys = get_wopi_client_proof_keys(
@@ -146,12 +158,10 @@ class WopiViewSet(viewsets.ViewSet):
         self._verify_request_signature(request)
 
         head_object = get_item_file_head_object(item)
-        wopi_client = get_wopi_client_config(item, request.user)
-        client_options = {}
-        if wopi_client:
-            client_name = wopi_client.get("client", "")
-            client_config = settings.WOPI_CLIENTS_CONFIGURATION.get(client_name, {})
-            client_options = client_config.get("options", {})
+        client_config = settings.WOPI_CLIENTS_CONFIGURATION.get(
+            self._get_session_wopi_client(request, item), {}
+        )
+        client_options = client_config.get("options", {})
 
         properties = {
             "BaseFileName": item.filename,
@@ -275,14 +285,10 @@ class WopiViewSet(viewsets.ViewSet):
 
         malware_detection.analyse_file(item.file_key, item_id=item.id)
 
-        # The client the session was opened with, not the one handling the item since.
-        wopi_client = request.auth.wopi_client
-        if not wopi_client and (wopi_client_config := get_wopi_client_config(item, request.user)):
-            wopi_client = wopi_client_config["client"]
         posthog_capture(
             "item_edited",
             request.user if request.user.is_authenticated else None,
-            {"wopi_client": wopi_client},
+            {"wopi_client": self._get_session_wopi_client(request, item)},
             item=item,
         )
 

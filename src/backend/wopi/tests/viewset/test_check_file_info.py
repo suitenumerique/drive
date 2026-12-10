@@ -789,3 +789,43 @@ def test_check_file_info_session_wopi_client_not_configured(
             )
 
     verify.assert_not_called()
+
+
+def test_check_file_info_options_of_the_session_wopi_client(settings, configure_wopi_clients):
+    """
+    The client options returned are the ones of the client the session was opened
+    with, even when another client handles the item since.
+    """
+    settings.WOPI_CLIENTS_CONFIGURATION = {
+        "vendorA": {"options": {"SupportsRename": False}},
+        "vendorB": {"options": {}},
+    }
+    wopi_configuration = configure_wopi_clients
+    item, user = _create_text_item_with_editor()
+    access_token, _ = AccessUserItemService().insert_new_access(item, user, wopi_client="vendorA")
+
+    # vendorB becomes the default client of text files, e.g. after a configuration change.
+    vendor_b_entry = {"launch_url": "https://vendorB.com/edit?", "client": "vendorB"}
+    wopi_configuration["default"]["mimetypes"]["text/plain"] = vendor_b_entry
+    wopi_configuration["default"]["extensions"]["txt"] = vendor_b_entry
+    wopi_configuration["clients"]["vendorB"] = {
+        "proof_keys": {},
+        "mimetypes": {"text/plain": vendor_b_entry},
+        "extensions": {"txt": vendor_b_entry},
+    }
+    cache.set(WOPI_CONFIGURATION_CACHE_KEY, wopi_configuration)
+
+    client = APIClient()
+    with mock.patch.object(signature_utils, "verify_wopi_proof", return_value=True):
+        response = client.get(
+            f"/api/v1.0/wopi/files/{item.id}/",
+            HTTP_AUTHORIZATION=f"Bearer {access_token}",
+            HTTP_X_WOPI_PROOF="valid_signature",
+            HTTP_X_WOPI_TIMESTAMP=(
+                signature_utils.DOTNET_EPOCH_TICKS
+                + now().timestamp() * signature_utils.TICKS_PER_SECOND
+            ),
+        )
+
+    assert response.status_code == 200
+    assert response.json()["SupportsRename"] is False
