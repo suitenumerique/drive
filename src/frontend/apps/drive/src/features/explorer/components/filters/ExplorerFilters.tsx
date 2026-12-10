@@ -1,6 +1,6 @@
 import { useAppExplorer } from "@/features/explorer/components/app-view/AppExplorer";
 import { useAuth } from "@/features/auth/Auth";
-import { ALL, handleFilterChange } from "./filterUtils";
+import { ALL, handleFilterChange, trackFilterApplied } from "./filterUtils";
 import { ExplorerFilterCategory } from "./ExplorerFilterCategory";
 import { ExplorerFilterContact } from "./ExplorerFilterContact";
 import { ExplorerFilterModified } from "./ExplorerFilterModified";
@@ -15,6 +15,7 @@ export const ExplorerFilters = () => {
 
   const onChange = (name: string, value: unknown) => {
     onFiltersChange?.(handleFilterChange(filters, name, value));
+    trackFilterApplied(name, value, "explorer");
   };
 
   return (

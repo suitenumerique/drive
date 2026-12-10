@@ -31,6 +31,7 @@ import {
   ExplorerFilterModified,
   ExplorerFilterSource,
   handleFilterChange,
+  trackFilterApplied,
 } from "@/features/explorer/components/filters";
 import { ItemFilters } from "@/features/drivers/Driver";
 import { clearFromRoute, getItemTitle } from "@/features/explorer/utils/utils";
@@ -89,6 +90,7 @@ export const ExplorerSearchModal = (props: ExplorerSearchModalProps) => {
 
   const onFilterChange = (name: string, value: unknown) => {
     setFilters(handleFilterChange(filters, name, value));
+    trackFilterApplied(name, value, "search");
   };
 
   const modals = useModals();

@@ -1,5 +1,5 @@
 export { ExplorerFilters } from "./ExplorerFilters";
-export { ALL, handleFilterChange } from "./filterUtils";
+export { ALL, handleFilterChange, trackFilterApplied } from "./filterUtils";
 export { ExplorerFilterContact } from "./ExplorerFilterContact";
 export { ExplorerFilterLocation } from "./ExplorerFilterLocation";
 export { ExplorerFilterCategory } from "./ExplorerFilterCategory";

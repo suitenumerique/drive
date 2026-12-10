@@ -11,6 +11,7 @@ import {
   openShareModal,
   selectLinkReach,
 } from "./utils/share-utils";
+import { setupPosthogEventCapture } from "./utils/posthog-utils";
 
 test("Filter items by file type category", async ({ page }) => {
   await clearDb();
@@ -163,6 +164,8 @@ test("Filter items by modification date custom", async ({ page }) => {
 test("Filter items by source app", async ({ page }) => {
   // 1. Open My files: the fixture holds uploaded files and items created by the
   // Migrator ("e2e-migrator" client, mapped to the migrator app in common.e2e).
+  // PostHog is faked to check the filter_applied events.
+  const { expectEventSentWithProps } = await setupPosthogEventCapture(page);
   await login(page, "drive@example.com");
 
   await page.goto("/");
@@ -187,6 +190,11 @@ test("Filter items by source app", async ({ page }) => {
   await expectRowItem(page, "Filters folder");
   await expectRowItemIsNotVisible(page, "Quarterly report");
   await expectRowItemIsNotVisible(page, "Holiday photo");
+  await expectEventSentWithProps("filter_applied", {
+    filter: "source_app",
+    value: "migrator",
+    context: "explorer",
+  });
 
   // 4. Resetting the filter lists the uploaded files again.
   await filtersBar.getByRole("button", { name: /^App/ }).click();
@@ -194,10 +202,19 @@ test("Filter items by source app", async ({ page }) => {
 
   await expectRowItem(page, "Quarterly report");
   await expectRowItem(page, "Migrated budget");
+
+  // 5. Clearing the filter is tracked too, with an empty value.
+  await expectEventSentWithProps("filter_applied", {
+    filter: "source_app",
+    value: null,
+    context: "explorer",
+  });
 });
 
 test("Filter search results by source app", async ({ page }) => {
-  // 1. Open the search modal on the filters fixture.
+  // 1. Open the search modal on the filters fixture, with PostHog faked to
+  // check the filter_applied event.
+  const { expectEventSentWithProps } = await setupPosthogEventCapture(page);
   await login(page, "drive@example.com");
 
   await page.goto("/");
@@ -212,6 +229,11 @@ test("Filter search results by source app", async ({ page }) => {
   // Results are named after the item then its location, hence the anchored names.
   const searchItems = page.getByTestId("search-item");
   await expect(searchItems).toHaveCount(3);
+  await expectEventSentWithProps("filter_applied", {
+    filter: "source_app",
+    value: "migrator",
+    context: "search",
+  });
   await expect(
     page.getByRole("option", { name: /^Migrated archive/ }),
   ).toBeVisible();
