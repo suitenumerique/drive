@@ -39,15 +39,19 @@ def configure_wopi_settings(valid_mimetype, valid_wopi_launch_url):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                valid_mimetype: {
-                    "launch_url": valid_wopi_launch_url,
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    valid_mimetype: {
+                        "launch_url": valid_wopi_launch_url,
+                        "client": "vendorA",
+                    },
                 },
+                "extensions": {},
             },
-            "extensions": {},
-            "vendorA": {
-                "proof_keys": {},
+            "clients": {
+                "vendorA": {
+                    "proof_keys": {},
+                },
             },
         },
     )

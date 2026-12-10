@@ -19,20 +19,24 @@ def configure_wopi_clients():
     """Configure wopi clients."""
 
     wopi_configuration = {
-        "mimetypes": {
-            "text/plain": {
-                "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
-                "client": "vendorA",
-            }
+        "default": {
+            "mimetypes": {
+                "text/plain": {
+                    "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
+                    "client": "vendorA",
+                }
+            },
+            "extensions": {
+                "txt": {
+                    "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
+                    "client": "vendorA",
+                }
+            },
         },
-        "extensions": {
-            "txt": {
-                "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
-                "client": "vendorA",
-            }
-        },
-        "vendorA": {
-            "proof_keys": {"public_key": b"public_proof_key\n"},
+        "clients": {
+            "vendorA": {
+                "proof_keys": {"public_key": b"public_proof_key\n"},
+            },
         },
     }
     cache.set(WOPI_CONFIGURATION_CACHE_KEY, wopi_configuration)

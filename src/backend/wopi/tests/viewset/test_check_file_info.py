@@ -277,14 +277,18 @@ def test_check_file_info_supports_rename_override(settings, monkeypatch):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {},
-            "extensions": {
-                "docx": {
-                    "url": "https://collabora.example.com/cool.html?",
-                    "client": "collabora",
+            "default": {
+                "mimetypes": {},
+                "extensions": {
+                    "docx": {
+                        "url": "https://collabora.example.com/cool.html?",
+                        "client": "collabora",
+                    },
                 },
             },
-            "collabora": {"proof_keys": {}},
+            "clients": {
+                "collabora": {"proof_keys": {}},
+            },
         },
     )
 
@@ -379,7 +383,7 @@ def test_check_file_info_connected_user_with_access_with_valid_signature(
     assert response.status_code == 200
 
     mock_verify_wopi_proof.assert_called_once_with(
-        wopi_configuration["vendorA"]["proof_keys"],
+        wopi_configuration["clients"]["vendorA"]["proof_keys"],
         "valid_signature",
         None,
         mock.ANY,
@@ -432,7 +436,7 @@ def test_check_file_info_connected_user_with_access_with_invalid_signature(
             )
 
     mock_verify_wopi_proof.assert_called_once_with(
-        wopi_configuration["vendorA"]["proof_keys"],
+        wopi_configuration["clients"]["vendorA"]["proof_keys"],
         "invalid_signature",
         None,
         mock.ANY,
@@ -475,7 +479,7 @@ def test_check_file_info_invalid_signature_whatever_the_upload_state(
             )
 
     mock_verify_wopi_proof.assert_called_once_with(
-        wopi_configuration["vendorA"]["proof_keys"],
+        wopi_configuration["clients"]["vendorA"]["proof_keys"],
         "invalid_signature",
         None,
         mock.ANY,

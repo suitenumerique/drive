@@ -12,6 +12,10 @@ and this project adheres to
 
 - 🤖(agents) add AGENTS.md and AI skills
 
+### Changed
+
+- ♻️(wopi) cache the formats of every WOPI client
+
 ### Fixed
 
 - 🐛(frontend) remove leading dot from file extension in File type column

@@ -248,7 +248,14 @@ def test_models_items_serializer_fetches_wopi_configuration_once():
     request.user = user
 
     with mock.patch(
-        "wopi.utils.get_wopi_configuration", return_value={"extensions": {}, "mimetypes": {}}
+        "wopi.utils.get_wopi_configuration",
+        return_value={
+            "default": {
+                "extensions": {},
+                "mimetypes": {},
+            },
+            "clients": {},
+        },
     ) as get_wopi_configuration:
         data = ListItemSerializer(
             models.Item.objects.annotate_user_roles(user).filter(pk__in=[i.pk for i in items]),
