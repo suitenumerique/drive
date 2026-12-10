@@ -83,6 +83,7 @@ def test_usage_metrics_list(api_key):
     """
     API keys should be allowed to list usage metrics for multiple accounts.
     """
+    reload_urls()
     client = APIClient()
     user1 = factories.UserFactory()
     user2 = factories.UserFactory()
@@ -127,6 +128,7 @@ def test_usage_metrics_list_filter_by_account_id(api_key):
     """
     API keys should be allowed to list usage metrics for a specific account.
     """
+    reload_urls()
     client = APIClient()
     user1 = factories.UserFactory()
     factories.UserFactory()
@@ -160,6 +162,7 @@ def test_usage_metrics_list_filter_by_account_id(api_key):
 @override_settings(METRICS_ENABLED=True)
 def test_usage_metrics_list_invalid_account_id_key(api_key):
     """An unsupported account_id_key should be rejected with a 400."""
+    reload_urls()
     client = APIClient()
 
     response = client.get(
@@ -182,6 +185,7 @@ def test_usage_metrics_list_invalid_account_id_key(api_key):
 )
 def test_usage_metrics_list_filter_by_email_ascii_case(query, api_key):
     """Filtering by email should ignore the ASCII case, as stored emails are lowercase."""
+    reload_urls()
     client = APIClient()
     user = factories.UserFactory(email="john.doe@example.com")
     factories.UserFactory()
@@ -200,6 +204,7 @@ def test_usage_metrics_list_filter_by_account_email(api_key):
     """
     API keys should be allowed to list usage metrics for a specific account.
     """
+    reload_urls()
     client = APIClient()
     user1 = factories.UserFactory()
     factories.UserFactory()
@@ -235,6 +240,7 @@ def test_usage_metrics_exposed_claims(api_key):
     """
     API keys should be allowed to list usage metrics for a specific account.
     """
+    reload_urls()
     client = APIClient()
     user1 = factories.UserFactory(
         claims={"iss": "https://example.com", "aud": "https://example.com"}
