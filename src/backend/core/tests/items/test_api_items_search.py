@@ -866,6 +866,54 @@ def test_api_items_search_filter_category_excludes_folders():
     assert [item["id"] for item in response.json()["results"]] == [str(spreadsheet.id)]
 
 
+def test_api_items_search_filter_source_app(settings):
+    """Searching by app returns its items, folders included, and no other folder."""
+    settings.EXTERNAL_API_AUD_SETTINGS = {"migrator-client": {"settings": {"app": "migrator"}}}
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    workspace = factories.ItemFactory(
+        title="Workspace",
+        creator=user,
+        users=[(user, models.RoleChoices.OWNER)],
+        type=models.ItemTypeChoices.FOLDER,
+    )
+    migrated_folder = factories.ItemFactory(
+        title="Migrated",
+        parent=workspace,
+        creator=user,
+        type=models.ItemTypeChoices.FOLDER,
+        source="migrator-client",
+    )
+    migrated_file = factories.ItemFactory(
+        title="Data",
+        filename="data.xlsx",
+        parent=migrated_folder,
+        creator=user,
+        type=models.ItemTypeChoices.FILE,
+        source="migrator-client",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    factories.ItemFactory(
+        title="Report",
+        filename="report.pdf",
+        parent=workspace,
+        creator=user,
+        type=models.ItemTypeChoices.FILE,
+        source=models.ItemSourceChoices.UPLOAD,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+
+    response = client.get("/api/v1.0/items/search/?source_app=migrator")
+
+    assert response.status_code == 200
+    assert {item["id"] for item in response.json()["results"]} == {
+        str(migrated_folder.id),
+        str(migrated_file.id),
+    }
+
+
 def test_api_items_search_trashbin_finds_deleted_root_item():
     """A deleted root item should still be reachable from the trashbin location."""
     user = factories.UserFactory()

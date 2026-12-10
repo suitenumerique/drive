@@ -113,6 +113,14 @@ class ItemSourceChoices(models.TextChoices):
     CONVERT = "drive_convert"
 
 
+class ItemSourceAppChoices(models.TextChoices):
+    """Apps creating items through the external API, mapped to their client_ids in settings."""
+
+    DOCS = "docs", "Docs"
+    MEET = "meet", "Meet"
+    MIGRATOR = "migrator", "Migrator"
+
+
 class MirrorItemTaskStatusChoices(models.TextChoices):
     """Defines the possible statuses for a mirroring task."""
 

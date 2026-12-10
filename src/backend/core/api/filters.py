@@ -9,6 +9,7 @@ import django_filters
 from rest_framework.filters import OrderingFilter
 
 from core import enums, models
+from core.services.item_sources import get_app_audiences
 
 
 class ItemFilter(django_filters.FilterSet):
@@ -27,6 +28,11 @@ class ItemFilter(django_filters.FilterSet):
         method="filter_category", label=_("File type"), choices=enums.FILE_CATEGORY_CHOICES
     )
     contact = django_filters.UUIDFilter(method="filter_contact", label=_("Shared with"))
+    # Named after the app, unlike the item "source" field which holds the client_id:
+    # one app may create items through several client_ids.
+    source_app = django_filters.ChoiceFilter(
+        method="filter_source_app", label=_("App"), choices=models.ItemSourceAppChoices.choices
+    )
     # Filter on the date part so a date-only bound covers the whole day
     # (e.g. updated_at_before=2024-01-01 includes items modified later that day).
     updated_at = django_filters.DateFromToRangeFilter(
@@ -35,7 +41,7 @@ class ItemFilter(django_filters.FilterSet):
 
     class Meta:
         model = models.Item
-        fields = ["title", "type", "category", "contact", "updated_at"]
+        fields = ["title", "type", "category", "contact", "source_app", "updated_at"]
 
     @staticmethod
     def filter_type(queryset, _name, value):
@@ -97,6 +103,21 @@ class ItemFilter(django_filters.FilterSet):
             models.IdInPath(F("item_id"), OuterRef("path")), user_id=value
         )
         return queryset.filter(Exists(contact_access) | Q(creator_id=value))
+
+    # pylint: disable=unused-argument
+    def filter_source_app(self, queryset, name, value):
+        """
+        Filter files by the app that created them through the external API.
+
+        Folders are always kept so navigation is not broken when an app is
+        selected, as with the file type filter.
+
+        Example:
+            - /api/v1.0/items/?source_app=migrator
+                → Folders plus files created by a client_id mapped to the Migrator
+        """
+        is_folder = Q(type__in=[models.ItemTypeChoices.FOLDER, models.ItemTypeChoices.RESTRICTION])
+        return queryset.filter(is_folder | Q(source__in=get_app_audiences(value)))
 
 
 class ItemOrdering(OrderingFilter):
@@ -165,7 +186,7 @@ class SearchItemFilter(ItemFilter):
 
     class Meta:
         model = models.Item
-        fields = ["title", "type", "workspace"]
+        fields = ["title", "type", "source_app", "workspace"]
 
     # pylint: disable=keyword-arg-before-vararg
     def __init__(self, data=None, *args, **kwargs):
@@ -210,6 +231,15 @@ class SearchItemFilter(ItemFilter):
         """
         queryset = super().filter_category(queryset, name, value)
         return queryset.exclude(type=models.ItemTypeChoices.FOLDER)
+
+    def filter_source_app(self, queryset, name, value):
+        """
+        Filter items by the app that created them, folders included.
+
+        Unlike the explorer listings, a search is not a navigation: a folder
+        created by the app is a result in its own right, any other folder is noise.
+        """
+        return queryset.filter(source__in=get_app_audiences(value))
 
     def filter_scope(self, queryset, name, value):
         """Filter items based on their scopes."""
@@ -257,7 +287,7 @@ class ListItemFilter(ItemFilter):
 
     class Meta:
         model = models.Item
-        fields = ["is_creator_me", "is_favorite", "title", "type"]
+        fields = ["is_creator_me", "is_favorite", "title", "type", "source_app"]
 
     # pylint: disable=unused-argument
     def filter_is_creator_me(self, queryset, name, value):

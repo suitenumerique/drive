@@ -1595,7 +1595,9 @@ class Base(Configuration):
     )
     # Behaviour of the external API, keyed by the token audience of the request,
     # e.g. {"some_audience": {"item_attributes": {"quota_excluded": True},
-    #                         "settings": {"throttle_excluded": True}}}
+    #                         "settings": {"throttle_excluded": True, "app": "migrator"}}}
+    # "app" names the app behind the audience (docs, meet or migrator): the items it
+    # creates can then be found with the "App" filter of the explorer and the search.
     EXTERNAL_API_AUD_SETTINGS = values.DictValue(
         default={},
         environ_name="EXTERNAL_API_AUD_SETTINGS",

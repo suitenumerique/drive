@@ -1687,3 +1687,34 @@ def test_api_items_children_list_pagination_count_is_not_grouped():
     assert len(count_queries) == 1
     assert count_queries[0].startswith('SELECT COUNT(*) AS "__count" FROM "drive_item" WHERE')
     assert "GROUP BY" not in count_queries[0]
+
+
+def test_api_items_children_list_filter_source_app(settings):
+    """The children list can be filtered by app, folders are kept."""
+    settings.EXTERNAL_API_AUD_SETTINGS = {"migrator-client": {"settings": {"app": "migrator"}}}
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    parent = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER, users=[user])
+    folder = factories.ItemFactory(parent=parent, type=models.ItemTypeChoices.FOLDER)
+    migrated = factories.ItemFactory(
+        parent=parent,
+        type=models.ItemTypeChoices.FILE,
+        filename="migrated.txt",
+        source="migrator-client",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    factories.ItemFactory(
+        parent=parent,
+        type=models.ItemTypeChoices.FILE,
+        filename="uploaded.txt",
+        source=models.ItemSourceChoices.UPLOAD,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+
+    response = client.get(f"/api/v1.0/items/{parent.id!s}/children/?source_app=migrator")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert {result["id"] for result in results} == {str(folder.id), str(migrated.id)}
