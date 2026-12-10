@@ -1,4 +1,6 @@
+import posthog from "posthog-js";
 import { ItemFilters } from "@/features/drivers/Driver";
+import { ExplorerFilterModifiedValue } from "./ExplorerFilterModified";
 import { presetRange, applyDateRange } from "../../utils/dateFilters";
 export const ALL = "all";
 
@@ -33,4 +35,39 @@ export const convertFiltersToQueryParams = (
   newFilters = applyDateRange(newFilters, actualDateRange);
 
   return newFilters;
+};
+
+const POSTHOG_EVENT_FILTER_APPLIED = "filter_applied";
+
+export type FilterContext = "explorer" | "search";
+
+/**
+ * The tracked value of a filter, null when it is cleared. A custom date range
+ * is tracked as "custom": the dates themselves tell nothing about the usage.
+ */
+const toTrackedValue = (name: string, value: unknown) => {
+  if (value === ALL || !value) {
+    return null;
+  }
+  if (name === "modified") {
+    const modified = value as ExplorerFilterModifiedValue;
+    return modified.customRange ? "custom" : (modified.key ?? null);
+  }
+  return String(value);
+};
+
+/**
+ * Track a filter being applied, changed or cleared. The contact is never sent:
+ * it identifies a user.
+ */
+export const trackFilterApplied = (
+  name: string,
+  value: unknown,
+  context: FilterContext,
+) => {
+  posthog.capture(POSTHOG_EVENT_FILTER_APPLIED, {
+    filter: name,
+    context,
+    ...(name !== "contact" && { value: toTrackedValue(name, value) }),
+  });
 };
