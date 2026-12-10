@@ -1,9 +1,7 @@
 import { MenuItem, IconSize, useModal } from "@gouvfr-lasuite/ui-components";
+import { FileUp, FolderAdd, FolderUp } from "@gouvfr-lasuite/ui-components/icons";
 import { useTranslation } from "react-i18next";
 import { useGlobalExplorer } from "@/features/explorer/components/GlobalExplorerContext";
-import createFolderSvg from "@/assets/icons/create_folder.svg";
-import uploadFileSvg from "@/assets/icons/upload_file.svg";
-import uploadFolderSvg from "@/assets/icons/upload_folder.svg";
 import { ItemIcon } from "../components/icons/ItemIcon";
 import { Item, ItemType } from "@/features/drivers/types";
 import {
@@ -73,7 +71,7 @@ export const useCreateMenuItems = ({
 
   const items: MenuItem[] = [
     {
-      icon: <img src={createFolderSvg.src} alt="" />,
+      icon: <FolderAdd />,
       label: t("explorer.tree.create.folder"),
       callback: createFolderModal.open,
     },
@@ -83,14 +81,14 @@ export const useCreateMenuItems = ({
   if (includeImport) {
     items.push(
       {
-        icon: <img src={uploadFileSvg.src} alt="" />,
+        icon: <FileUp />,
         label: t("explorer.tree.import.files"),
         callback: () => {
           document.getElementById("import-files")?.click();
         },
       },
       {
-        icon: <img src={uploadFolderSvg.src} alt="" />,
+        icon: <FolderUp />,
         label: t("explorer.tree.import.folders"),
         callback: () => {
           document.getElementById("import-folders")?.click();

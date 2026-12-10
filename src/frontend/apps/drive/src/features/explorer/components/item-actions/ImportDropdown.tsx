@@ -1,6 +1,5 @@
 import { DropdownMenu, useDropdownMenu } from "@gouvfr-lasuite/ui-components";
-import uploadFileSvg from "@/assets/icons/upload_file.svg";
-import uploadFolderSvg from "@/assets/icons/upload_folder.svg";
+import { FileUp, FolderUp } from "@gouvfr-lasuite/ui-components/icons";
 import { useTranslation } from "react-i18next";
 export type ImportDropdownProps = {
   trigger: React.ReactNode;
@@ -16,7 +15,7 @@ export const ImportDropdown = ({
     <DropdownMenu
       options={[
         {
-          icon: <img src={uploadFileSvg.src} alt="" />,
+          icon: <FileUp />,
           label: t("explorer.tree.import.files"),
           value: "info",
           callback: () => {
@@ -24,7 +23,7 @@ export const ImportDropdown = ({
           },
         },
         {
-          icon: <img src={uploadFolderSvg.src} alt="" />,
+          icon: <FolderUp />,
           label: t("explorer.tree.import.folders"),
           value: "info",
           callback: () => {
