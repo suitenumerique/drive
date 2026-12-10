@@ -92,6 +92,9 @@ This document lists all configurable environment variables for the Drive applica
 | `ITEM_FILE_MAX_SIZE` | Maximum file size for uploads in bytes | `5368709120` (5GB) |
 | `INVITATION_VALIDITY_DURATION` | Duration during which an invitation remains valid, in seconds | `604800` (7 days) |
 | `LANGUAGE_CODE` | Default language code | `en-us` |
+| `LASUITE_MARKETING_BACKEND` | Class of the marketing backend that receives the new users | `lasuite.marketing.backends.dummy.DummyBackend` |
+| `LASUITE_MARKETING_PARAMETERS` | Parameters of the marketing backend (for `BrevoBackend`: `api_key`, `api_contact_list_ids`) | `{}` |
+| `LASUITE_MARKETING_SIGNUP_NEW_USERS` | Send each new user to the marketing backend on first login | `False` |
 | `LOGIN_REDIRECT_URL` | URL to redirect after successful login | `None` |
 | `LOGIN_REDIRECT_URL_FAILURE` | URL to redirect after failed login | `None` |
 | `LOGOUT_REDIRECT_URL` | URL to redirect after logout | `None` |

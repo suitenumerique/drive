@@ -27,23 +27,28 @@ def fixture_api_key():
     return key
 
 
-@override_settings(METRICS_ENABLED=False)
-def test_usage_metrics_disabled():
+@pytest.fixture(name="metrics_enabled", autouse=True)
+def fixture_metrics_enabled(settings):
+    """Enable the usage metrics and reload the urls, which read the setting on import."""
+    settings.METRICS_ENABLED = True
+    reload_urls()
+
+
+def test_usage_metrics_disabled(settings):
     """
     Usage metrics should be disabled if the METRICS_ENABLED setting is False.
     """
+    settings.METRICS_ENABLED = False
     reload_urls()
     response = APIClient().get("/external_api/v1.0/metrics/usage/")
 
     assert response.status_code == 404
 
 
-@override_settings(METRICS_ENABLED=True)
 def test_usage_metrics_no_keys():
     """
     Users should not be allowed to retrieve usage metrics without a valid API key.
     """
-    reload_urls()
     response = APIClient().get("/external_api/v1.0/metrics/usage/")
 
     assert response.status_code == 401
@@ -59,12 +64,10 @@ def test_usage_metrics_no_keys():
     }
 
 
-@override_settings(METRICS_ENABLED=True)
 def test_usage_metrics_with_valid_key(api_key):
     """
     API keys should be allowed to retrieve usage metrics.
     """
-    reload_urls()
     response = APIClient().get(
         "/external_api/v1.0/metrics/usage/", HTTP_AUTHORIZATION=f"Api-Key {api_key}"
     )
@@ -78,7 +81,6 @@ def test_usage_metrics_with_valid_key(api_key):
     }
 
 
-@override_settings(METRICS_ENABLED=True)
 def test_usage_metrics_list(api_key):
     """
     API keys should be allowed to list usage metrics for multiple accounts.
@@ -122,7 +124,6 @@ def test_usage_metrics_list(api_key):
     }
 
 
-@override_settings(METRICS_ENABLED=True)
 def test_usage_metrics_list_filter_by_account_id(api_key):
     """
     API keys should be allowed to list usage metrics for a specific account.
@@ -157,7 +158,6 @@ def test_usage_metrics_list_filter_by_account_id(api_key):
     }
 
 
-@override_settings(METRICS_ENABLED=True)
 def test_usage_metrics_list_invalid_account_id_key(api_key):
     """An unsupported account_id_key should be rejected with a 400."""
     client = APIClient()
@@ -172,7 +172,6 @@ def test_usage_metrics_list_invalid_account_id_key(api_key):
     assert any(error["attr"] == "account_id_key" for error in body["errors"])
 
 
-@override_settings(METRICS_ENABLED=True)
 @pytest.mark.parametrize(
     "query",
     [
@@ -195,7 +194,6 @@ def test_usage_metrics_list_filter_by_email_ascii_case(query, api_key):
     assert [result["account"]["id"] for result in response.json()["results"]] == [str(user.sub)]
 
 
-@override_settings(METRICS_ENABLED=True)
 def test_usage_metrics_list_filter_by_account_email(api_key):
     """
     API keys should be allowed to list usage metrics for a specific account.
@@ -230,7 +228,7 @@ def test_usage_metrics_list_filter_by_account_email(api_key):
     }
 
 
-@override_settings(METRICS_ENABLED=True, METRICS_USER_CLAIMS_EXPOSED=["iss", "aud"])
+@override_settings(METRICS_USER_CLAIMS_EXPOSED=["iss", "aud"])
 def test_usage_metrics_exposed_claims(api_key):
     """
     API keys should be allowed to list usage metrics for a specific account.
@@ -282,13 +280,11 @@ def test_usage_metrics_exposed_claims(api_key):
     }
 
 
-@override_settings(METRICS_ENABLED=True)
 def test_usage_metrics_organization_type(api_key):
     """
     Organization metrics should aggregate storage across users
     sharing the same claim value.
     """
-    reload_urls()
     client = APIClient()
     siret = "12345678901234"
     user1 = factories.UserFactory(claims={"siret": siret})
@@ -319,13 +315,11 @@ def test_usage_metrics_organization_type(api_key):
     }
 
 
-@override_settings(METRICS_ENABLED=True)
 def test_usage_metrics_organization_type_missing_params(api_key):
     """
     Organization metrics should return 400 when account_id_key
     or account_id_value is missing.
     """
-    reload_urls()
     client = APIClient()
 
     response = client.get(
@@ -335,13 +329,11 @@ def test_usage_metrics_organization_type_missing_params(api_key):
     assert response.status_code == 400
 
 
-@override_settings(METRICS_ENABLED=True)
 def test_usage_metrics_organization_type_no_matching_users(api_key):
     """
     Organization metrics should return storage_used=0 when no users
     match the given claim.
     """
-    reload_urls()
     client = APIClient()
     factories.UserFactory(claims={"siret": "11111111111111"})
 

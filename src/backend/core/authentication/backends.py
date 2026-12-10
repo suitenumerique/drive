@@ -5,6 +5,8 @@ import logging
 from django.conf import settings
 from django.core.exceptions import SuspiciousOperation
 
+from celery.exceptions import OperationalError
+from lasuite.marketing.tasks import create_or_update_contact
 from lasuite.oidc_login.backends import (
     OIDCAuthenticationBackend as LaSuiteOIDCAuthenticationBackend,
 )
@@ -54,13 +56,21 @@ class OIDCAuthenticationBackend(LaSuiteOIDCAuthenticationBackend):
         except DuplicateEmailError as err:
             raise SuspiciousOperation(err.message) from err
 
-    def get_or_create_user(self, access_token, id_token, payload):
-        user = super().get_or_create_user(access_token, id_token, payload)
+    def post_get_or_create_user(self, user, claims, is_new_user):
+        """Check the entitlements, then sign a new user up to the marketing emails."""
         entitlement_backend = get_entitlements_backend()
         result = entitlement_backend.can_access(user)
         if not result["result"]:
             raise UserCannotAccessApp(result.get("message", "User does not have access to the app"))
-        return user
+
+        if is_new_user and user.email and settings.LASUITE_MARKETING["SIGNUP_NEW_USERS"]:
+            # The marketing sign-up must not block the login.
+            try:
+                create_or_update_contact.delay(
+                    email=user.email, attributes={"DRIVE_SOURCE": ["SIGNIN"]}
+                )
+            except OperationalError:
+                logger.exception("Failed to send the new user to the marketing backend")
 
 
 class SessionAuthentication(BaseSessionAuthentication):

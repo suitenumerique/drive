@@ -1073,6 +1073,7 @@ class Base(Configuration):
         # OIDC third party
         "mozilla_django_oidc",
         "lasuite.malware_detection",
+        "lasuite.marketing",
     ]
 
     # Cache
@@ -1912,6 +1913,26 @@ class Base(Configuration):
         environ_name="ENTITLEMENTS_BACKEND_PARAMETERS",
         environ_prefix=None,
     )
+
+    # Marketing
+    # SIGNUP_NEW_USERS belongs to Drive, lasuite.marketing does not read it.
+    LASUITE_MARKETING = {
+        "BACKEND": values.Value(
+            "lasuite.marketing.backends.dummy.DummyBackend",
+            environ_name="LASUITE_MARKETING_BACKEND",
+            environ_prefix=None,
+        ),
+        "PARAMETERS": values.DictValue(
+            default={},
+            environ_name="LASUITE_MARKETING_PARAMETERS",
+            environ_prefix=None,
+        ),
+        "SIGNUP_NEW_USERS": values.BooleanValue(
+            False,
+            environ_name="LASUITE_MARKETING_SIGNUP_NEW_USERS",
+            environ_prefix=None,
+        ),
+    }
 
     # pylint: disable=invalid-name
     @property
