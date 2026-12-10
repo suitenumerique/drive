@@ -271,6 +271,8 @@ export type ApiConfig = {
   FRONTEND_CSS_URL?: string;
   SDK_ENABLED?: boolean;
   FRONTEND_JS_URL?: string;
+  /** Apps mapped to an external API client, offered by the "App" filter. */
+  ITEM_SOURCE_APPS?: string[];
   theme_customization?: ThemeCustomization;
 };
 

@@ -29,6 +29,7 @@ import {
   ExplorerFilterContact,
   ExplorerFilterLocation,
   ExplorerFilterModified,
+  ExplorerFilterSource,
   handleFilterChange,
 } from "@/features/explorer/components/filters";
 import { ItemFilters } from "@/features/drivers/Driver";
@@ -176,6 +177,10 @@ export const ExplorerSearchModal = (props: ExplorerSearchModalProps) => {
               <ExplorerFilterModified
                 onChange={(value) => onFilterChange("modified", value)}
                 value={filters?.modified}
+              />
+              <ExplorerFilterSource
+                value={filters?.source_app ?? null}
+                onChange={(value) => onFilterChange("source_app", value)}
               />
             </div>
           </SmartScroller>

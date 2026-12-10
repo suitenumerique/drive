@@ -12,6 +12,7 @@ and this project adheres to
 
 - 🤖(agents) add AGENTS.md and AI skills
 - ✨(backend) filter items by the app that created them
+- ✨(frontend) add the app filter to the explorer and the search
 
 ### Fixed
 

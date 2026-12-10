@@ -4,6 +4,7 @@ import { ALL, handleFilterChange } from "./filterUtils";
 import { ExplorerFilterCategory } from "./ExplorerFilterCategory";
 import { ExplorerFilterContact } from "./ExplorerFilterContact";
 import { ExplorerFilterModified } from "./ExplorerFilterModified";
+import { ExplorerFilterSource } from "./ExplorerFilterSource";
 import { SmartScroller } from "@gouvfr-lasuite/ui-components";
 import { useTranslation } from "react-i18next";
 
@@ -37,6 +38,10 @@ export const ExplorerFilters = () => {
           <ExplorerFilterModified
             value={filters?.modified}
             onChange={(value) => onChange("modified", value ?? null)}
+          />
+          <ExplorerFilterSource
+            value={filters?.source_app ?? null}
+            onChange={(value) => onChange("source_app", value)}
           />
         </div>
       </SmartScroller>
