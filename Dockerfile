@@ -4,7 +4,7 @@
 FROM ghcr.io/astral-sh/uv:0.13.4 AS uv
 
 # ---- base image to inherit from ----
-FROM python:3.13.17-alpine AS base
+FROM python:3.13.18-alpine AS base
 
 # Builds that reuse a layer cache never re-run the upgrade below. Pass a new
 # value (e.g. the date) with --build-arg CACHEBUST=... to force it.
