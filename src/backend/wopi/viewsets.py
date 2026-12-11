@@ -22,6 +22,7 @@ from sentry_sdk import capture_exception
 from core.api.utils import get_item_file_head_object, is_extension_allowed
 from core.models import Item
 from core.utils.analytics import posthog_capture
+from wopi import metrics
 from wopi.authentication import WopiAccessTokenAuthentication, get_access_token
 from wopi.exceptions import WopiRequestSignatureError
 from wopi.permissions import AccessTokenPermission
@@ -59,6 +60,9 @@ class WopiViewSet(viewsets.ViewSet):
     authentication_classes = [WopiAccessTokenAuthentication]
     permission_classes = [AccessTokenPermission]
     queryset = Item.objects.all()
+    # The WOPI client of the session, as the metrics label it, until the authentication
+    # tells it (see perform_authentication). DRF builds a view for every request.
+    session_client_label = metrics.UNKNOWN_CLIENT
 
     detail_post_actions = {
         "LOCK": "_lock",
@@ -71,6 +75,40 @@ class WopiViewSet(viewsets.ViewSet):
     def get_file_id(self):
         """Get the file id from the URL path."""
         return uuid.UUID(self.kwargs.get("pk"))
+
+    def dispatch(self, request, *args, **kwargs):
+        """Count every WOPI request, an unhandled error as a 500."""
+        status = 500
+        try:
+            response = super().dispatch(request, *args, **kwargs)
+            status = response.status_code
+            return response
+        finally:
+            metrics.record_request(
+                self._get_wopi_operation(request), self.session_client_label, status
+            )
+
+    def _get_wopi_operation(self, request):
+        """The X-WOPI-Override of the request, or the operation of a request without one."""
+        action_name = getattr(self, "action", None)
+        override = request.META.get(HTTP_X_WOPI_OVERRIDE)
+        if action_name == "retrieve":
+            return metrics.CHECK_FILE_INFO
+        if action_name == "file_content" and request.method == "GET":
+            return metrics.GET_FILE
+        if (action_name == "file_content" and request.method == "POST" and override == "PUT") or (
+            action_name == "detail_post" and override in self.detail_post_actions
+        ):
+            return override
+        return metrics.UNSUPPORTED
+
+    def perform_authentication(self, request):
+        """
+        Authenticate the request, and keep the WOPI client of its session for the
+        metrics: read once here, the authentication never runs again to label them.
+        """
+        super().perform_authentication(request)
+        self.session_client_label = request.auth.wopi_client or metrics.UNKNOWN_CLIENT
 
     def finalize_response(self, request, response, *args, **kwargs):
         """Log rejected WOPI requests, as errors for a rejected save."""

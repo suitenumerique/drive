@@ -146,7 +146,10 @@ def test_logging_request_api_error(console_logs):
 
 
 def test_logging_request_wopi_session(console_logs):
-    """A WOPI session should be logged with the same id from its token to the editor requests."""
+    """
+    A WOPI session should be logged with the same id and client, from its token to the
+    editor requests.
+    """
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
@@ -195,6 +198,7 @@ def test_logging_request_wopi_session(console_logs):
             "request": f"GET /api/v1.0/items/{item.id}/wopi/",
             "request_id": mock.ANY,
             "user_id": str(user.pk),
+            "wopi_client": "vendorA",
             "wopi_token_hash": token_hash,
         },
         {
@@ -206,6 +210,7 @@ def test_logging_request_wopi_session(console_logs):
             "request": f"GET /api/v1.0/wopi/files/{item.id}/",
             "request_id": mock.ANY,
             "user_id": str(user.pk),
+            "wopi_client": "vendorA",
             "wopi_client_session_id": "editor-session-1",
             "wopi_token_hash": token_hash,
         },
