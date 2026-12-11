@@ -22,6 +22,7 @@ and this project adheres to
 - 🔒️(backend) duplicate at the user root when the folder is read-only
 - ⚡️(backend) speed up nb_accesses cache invalidation on large subtrees
 - 🐛(wopi) keep the WOPI configuration whole while it is refreshed
+- 🔒️(wopi) reject the WOPI requests when WOPI is not configured
 
 ## [v1.2.0] - 2026-12-02
 

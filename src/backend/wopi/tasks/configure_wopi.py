@@ -42,7 +42,7 @@ def setup_periodic_tasks(sender: Celery, **kwargs):
 def configure_wopi_clients():
     """Configure wopi clients from discovery url."""
     # Without any client, WOPI is disabled: the cached configuration is removed, so no
-    # item is offered to an editor anymore.
+    # item is offered to an editor anymore and the WOPI requests are rejected.
     if not settings.WOPI_CLIENTS:
         cache.delete(WOPI_CONFIGURATION_CACHE_KEY)
         return

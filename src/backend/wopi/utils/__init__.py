@@ -7,6 +7,7 @@ from django.conf import settings
 from django.core.cache import cache
 
 from core import models
+from wopi.exceptions import WopiRequestSignatureError
 from wopi.tasks.configure_wopi import (
     WOPI_CONFIGURATION_CACHE_KEY,
     WOPI_DEFAULT_CONFIGURATION,
@@ -58,10 +59,15 @@ def get_wopi_client_config(item, user, wopi_configuration=None):
 
 
 def get_wopi_client_proof_keys(item):
-    """Get the proof keys of the WOPI client handling the item, whatever its upload state."""
-    wopi_configuration = get_wopi_configuration()
-    if not wopi_configuration:
-        return None
+    """
+    Get the proof keys of the WOPI client handling the item, whatever its upload state.
+
+    Requests cannot be verified without the WOPI configuration, so they are rejected.
+    Only a configured client without proof keys lets requests through unverified.
+    """
+    wopi_configuration = _load_wopi_configuration()
+    if wopi_configuration is None:
+        raise WopiRequestSignatureError("WOPI is not configured, request rejected")
 
     wopi_client_config = _find_wopi_client_config(item, wopi_configuration)
     if not wopi_client_config:
@@ -71,8 +77,13 @@ def get_wopi_client_proof_keys(item):
 
 
 def get_wopi_configuration():
-    """get the wopi configuration"""
-    return cache.get(WOPI_CONFIGURATION_CACHE_KEY, default=WOPI_DEFAULT_CONFIGURATION)
+    """Get the WOPI configuration, empty when WOPI is not configured."""
+    return _load_wopi_configuration() or WOPI_DEFAULT_CONFIGURATION
+
+
+def _load_wopi_configuration():
+    """Get the cached WOPI configuration, or None when it is not cached."""
+    return cache.get(WOPI_CONFIGURATION_CACHE_KEY)
 
 
 def compute_wopi_launch_url(launch_url, get_file_info_path, lang=None, session_id=None):
