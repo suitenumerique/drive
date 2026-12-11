@@ -906,10 +906,10 @@
   resolved "https://registry.yarnpkg.com/@gouvfr-lasuite/integration/-/integration-1.0.2.tgz#ed0000f4b738c5a19bb60f5b80a9a2f5d9414234"
   integrity sha512-npOotZQSyu6SffHiPP+jQVOkJ3qW2KE2cANhEK92sNLX9uZqQaCqljO5GhzsBmh0lB76fiXnrr9i8SIpnDUSZg==
 
-"@gouvfr-lasuite/ui-components@2.0.1":
-  version "2.0.1"
-  resolved "https://registry.yarnpkg.com/@gouvfr-lasuite/ui-components/-/ui-components-2.0.1.tgz#507511fa68ff01c07b6f779a487324eab5f4d249"
-  integrity sha512-k1aFTCsd6jL36BArvkYs4f1SZYxq0g5Zk7PHwUMdogtafTbXWQKi2h2cT3Z86NUk9CGZSC5CSBY1c72qaV0lGg==
+"@gouvfr-lasuite/ui-components@2.1.0":
+  version "2.1.0"
+  resolved "https://registry.yarnpkg.com/@gouvfr-lasuite/ui-components/-/ui-components-2.1.0.tgz#3a1ba90a3e2e6034937e097bd00e41c71a7df42a"
+  integrity sha512-55+21jJaaho36hFPxNFRsmrtWUKUYMS39ALL3pC1AJh6QAWDX9NgH8thncKy17BhYOcpZaqn+IlRkAsEJxATlw==
   dependencies:
     "@dnd-kit/core" "6.3.1"
     "@dnd-kit/modifiers" "9.0.0"

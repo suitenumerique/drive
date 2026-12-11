@@ -1,12 +1,10 @@
-import { Item, ItemType, ItemUploadState } from "@/features/drivers/types";
+import { Item, ItemType } from "@/features/drivers/types";
 import folderIcon from "@/assets/folder/folder.svg";
 import folderRestrictedIcon from "@/assets/folder/folder-restricted.svg";
 import {
   FileIcon,
   FileIconContent,
-  ICONS,
   IconSize,
-  MimeCategory,
 } from "@gouvfr-lasuite/ui-components";
 import { itemToPreviewFile } from "../../utils/utils";
 
@@ -23,7 +21,7 @@ export const ItemIcon = ({
   size = IconSize.MEDIUM,
   type = "normal",
 }: ItemIconProps) => {
-  const extendedIcon = getItemExtendedIcon(item, type);
+  const extendedIcon = getItemExtendedIcon(item);
   if (extendedIcon) {
     return <FileIconContent icon={extendedIcon} size={size} />;
   }
@@ -31,29 +29,21 @@ export const ItemIcon = ({
 };
 
 /**
- * The ui-kit already provides lots of icons for different mime types, but
- * on drive we support additional icons for suspicious items and folders.
+ * The ui-kit already provides lots of icons for different mime types.
+ * Drive adds its own icons for folders, including restricted ones.
+ * A suspicious file is handled by `FileIcon` through `isSuspicious`.
  *
  * This function returns the appropriate icon for those extended cases, if
  * the item is not an extended case, it returns null. That way we can use the
  * ui-kit icon as a fallback.
  */
-export const getItemExtendedIcon = (
-  item: Item,
-  type: "normal" | "mini",
-): string | null => {
+export const getItemExtendedIcon = (item: Item): string | null => {
   if (item.is_restricted || item.type === ItemType.RESTRICTION) {
     return folderRestrictedIcon.src;
   }
 
   if (item.type === ItemType.FOLDER) {
     return folderIcon.src;
-  }
-
-  const uploadState = item.upload_state;
-  if (uploadState === ItemUploadState.SUSPICIOUS) {
-    // 2.0.1 types the icon map as partial: a category may have no icon.
-    return ICONS[type][MimeCategory.SUSPICIOUS] ?? null;
   }
 
   return null;
