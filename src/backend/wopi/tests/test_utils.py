@@ -712,6 +712,55 @@ def test_get_wopi_client_proof_keys():
     assert get_wopi_client_proof_keys(item) == {"public_key": "vendorA key"}
 
 
+@pytest.mark.parametrize(
+    "wopi_client,filename,mimetype,expected",
+    [
+        # No client forced on the item: the default client is used.
+        ("", "test.docx", DOCX_MIMETYPE, VENDOR_A_DOCX),
+        # The forced client supports the extension.
+        ("vendorB", "test.docx", DOCX_MIMETYPE, VENDOR_B_DOCX),
+        # The forced client only supports the mimetype.
+        ("vendorB", "test", DOCX_MIMETYPE, VENDOR_B_MIMETYPE),
+        # The forced client does not support the format: fall back to the default client.
+        ("vendorB", "test.odt", "application/vnd.oasis.opendocument.text", VENDOR_A_ODT),
+        # The forced client is not configured anymore: fall back to the default client.
+        ("vendorC", "test.docx", DOCX_MIMETYPE, VENDOR_A_DOCX),
+    ],
+)
+def test_get_wopi_client_config_forced_client(wopi_client, filename, mimetype, expected):
+    """The WOPI client forced on an item is used when it supports the item."""
+    _set_wopi_configuration_with_two_clients()
+    item = ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        filename=filename,
+        mimetype=mimetype,
+        wopi_client=wopi_client,
+    )
+
+    assert get_wopi_client_config(item, UserFactory()) == expected
+
+
+@pytest.mark.parametrize(
+    "wopi_client,expected",
+    [
+        ("", {"public_key": "vendorA key"}),
+        ("vendorB", {"public_key": "vendorB key"}),
+    ],
+)
+def test_get_wopi_client_proof_keys_forced_client(wopi_client, expected):
+    """The proof keys are the ones of the client the item is edited with."""
+    _set_wopi_configuration_with_two_clients()
+    item = ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        filename="test.docx",
+        wopi_client=wopi_client,
+    )
+
+    assert get_wopi_client_proof_keys(item) == expected
+
+
 def _set_legacy_wopi_configuration():
     """Cache a configuration in the format used before the per client tables."""
     cache.set(
@@ -755,6 +804,19 @@ def test_get_wopi_configuration_prefers_new_format():
     _set_wopi_configuration_with_two_clients()
 
     assert get_wopi_configuration() == cache.get(WOPI_CONFIGURATION_CACHE_KEY)
+
+
+def test_get_wopi_client_config_legacy_format_forced_client():
+    """With the legacy configuration, an item bound to a client opens with the default one."""
+    _set_legacy_wopi_configuration()
+    item = ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        filename="test.docx",
+        wopi_client="vendorB",
+    )
+
+    assert get_wopi_client_config(item, UserFactory()) == VENDOR_A_DOCX
 
 
 def test_get_wopi_client_proof_keys_legacy_format():

@@ -224,13 +224,32 @@ def test_api_items_wopi_authenticated_can_access_retricted_item(
     )
 
 
-def test_api_items_wopi_stores_the_session_wopi_client(valid_mimetype):
+@pytest.mark.parametrize(
+    "wopi_client,expected,expected_launch_url",
+    [
+        ("", "vendorA", "https://vendorA.com/launch_url"),
+        ("vendorB", "vendorB", "https://vendorB.com/edit"),
+    ],
+)
+def test_api_items_wopi_stores_the_session_wopi_client(
+    valid_mimetype, wopi_client, expected, expected_launch_url
+):
     """The WOPI client opening the session is stored with its access token."""
+    vendor_b_entry = {"launch_url": "https://vendorB.com/edit", "client": "vendorB"}
+    configuration = cache.get(WOPI_CONFIGURATION_CACHE_KEY)
+    configuration["clients"]["vendorB"] = {
+        "proof_keys": {},
+        "mimetypes": {valid_mimetype: vendor_b_entry},
+        "extensions": {},
+    }
+    cache.set(WOPI_CONFIGURATION_CACHE_KEY, configuration)
+
     user = factories.UserFactory()
     item = factories.ItemFactory(
         type=models.ItemTypeChoices.FILE,
         mimetype=valid_mimetype,
         update_upload_state=models.ItemUploadStateChoices.READY,
+        wopi_client=wopi_client,
     )
     factories.UserItemAccessFactory(user=user, item=item)
 
@@ -239,8 +258,9 @@ def test_api_items_wopi_stores_the_session_wopi_client(valid_mimetype):
     response = client.get(f"/api/v1.0/items/{item.id!s}/wopi/")
 
     assert response.status_code == 200
+    assert response.json()["launch_url"].startswith(f"{expected_launch_url}?WOPISrc=")
     access_token = response.json()["access_token"]
-    assert AccessUserItemService().get_access_user_item(access_token).wopi_client == "vendorA"
+    assert AccessUserItemService().get_access_user_item(access_token).wopi_client == expected
 
 
 def test_api_items_wopi_authenticated_user_language_null(

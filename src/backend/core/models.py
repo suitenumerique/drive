@@ -1382,6 +1382,19 @@ class Item(TreeModel, BaseModel):
             "or the client_id of the resource server that created it."
         ),
     )
+    wopi_client = models.CharField(
+        _("WOPI client"),
+        max_length=50,
+        blank=True,
+        default="",
+        # Also set in the database, for the rows inserted without this column: raw SQL,
+        # or the previous version of the application during a deploy.
+        db_default="",
+        help_text=_(
+            "WOPI client used to edit this file instead of the default one, "
+            "if it supports the file format."
+        ),
+    )
 
     label_size = 7
 

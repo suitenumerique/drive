@@ -11,6 +11,7 @@ and this project adheres to
 ### Added
 
 - 🤖(agents) add AGENTS.md and AI skills
+- ✨(backend) choose the WOPI client of an item from the admin
 
 ### Changed
 

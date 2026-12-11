@@ -24,15 +24,27 @@ def is_item_wopi_supported(item, user, wopi_configuration=None):
     return bool(get_wopi_client_config(item, user, wopi_configuration=wopi_configuration))
 
 
-def _find_wopi_client_config(item, wopi_configuration):
-    """Find the default WOPI client configuration matching the item extension or mimetype."""
-    configuration = wopi_configuration["default"]
+def _lookup_wopi_client_config(item, configuration):
+    """Look up the item extension, then its mimetype, in a WOPI configuration table."""
     # Extension must always be checked first. Filenames preserve case (REPORT.DOC),
     # while the discovery stores extensions in lowercase, so normalize the lookup.
     extension = item.extension.lower() if item.extension else None
     if extension and (entry := configuration["extensions"].get(extension)):
         return entry
     return configuration["mimetypes"].get(item.mimetype)
+
+
+def _find_wopi_client_config(item, wopi_configuration):
+    """
+    Find the WOPI client configuration matching the item extension or mimetype.
+    The client forced on the item is used when it is configured and supports the item,
+    otherwise the default client for the item extension or mimetype.
+    """
+    if forced_client := wopi_configuration["clients"].get(item.wopi_client):
+        if result := _lookup_wopi_client_config(item, forced_client):
+            return result
+
+    return _lookup_wopi_client_config(item, wopi_configuration["default"])
 
 
 def get_wopi_client_config(item, user, wopi_configuration=None):
