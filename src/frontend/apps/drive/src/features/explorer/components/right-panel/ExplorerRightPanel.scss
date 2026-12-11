@@ -14,20 +14,25 @@
   &__item-title {
     position: relative;
     display: flex;
+    align-items: flex-start;
     gap: 8px;
     padding-right: 40px;
     padding-bottom: var(--c--globals--spacings--sm);
 
     &__icon {
-      margin-top: 2px;
+      display: flex;
+      flex-shrink: 0;
     }
 
     &__close {
       position: absolute;
-      right: 0px;
+      top: 0;
+      right: 0;
     }
 
     &__text {
+      padding-top: 3px;
+      line-height: 18px;
       font-size: var(--c--globals--font--sizes--sm);
       color: var(--c--contextuals--content--semantic--neutral--primary);
       font-weight: 700;

@@ -44,9 +44,9 @@ const RightPanelCloseButton = () => {
 
   return (
     <Button
-      size="small"
+      size="nano"
       variant="tertiary"
-      icon={<XMark size={16} aria-hidden="true" />}
+      icon={<XMark size={24} aria-hidden="true" />}
       aria-label={t("explorer.rightPanel.close")}
       onClick={() => setRightPanelOpen(false)}
     />
@@ -111,7 +111,7 @@ const RightPanelSelectionContent = ({
             <div className="explorer__right-panel__item-title__icon">
               <ItemIcon
                 item={firstSelectedItem}
-                size={IconSize.SMALL}
+                size={IconSize.MEDIUM}
                 type="mini"
               />
             </div>
@@ -120,7 +120,7 @@ const RightPanelSelectionContent = ({
             </div>
           </div>
           <div className="explorer__right-panel__item-type">
-            <ItemIcon item={firstSelectedItem} size={50} />
+            <ItemIcon item={firstSelectedItem} size={64} />
           </div>
           {showWarning && (
             <div className="explorer__right-panel__suspicious-warning">
