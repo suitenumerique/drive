@@ -38,6 +38,7 @@ import { useEntitlements } from "@/features/entitlement-disclaimers/hooks/useEnt
 import { Info, Warning } from "@gouvfr-lasuite/ui-components/icons";
 import { useTranslation } from "react-i18next";
 import i18n from "@/features/i18n/initI18n";
+import { ConnectedApplications } from "@/features/mcp/components/ConnectedApplications";
 import { useMemo } from "react";
 import { UserProfile } from "@/features/ui/components/user/UserProfile";
 import { Gaufre } from "@/features/ui/components/gaufre/Gaufre";
@@ -239,6 +240,7 @@ const HelpMenuButton = () => {
 
 const SettingsModal = (props: Pick<ModalProps, "isOpen" | "onClose">) => {
   const { t } = useTranslation();
+  const { config } = useConfig();
   const tabs: ModalTab[] = [
     {
       id: "tab1",
@@ -247,6 +249,14 @@ const SettingsModal = (props: Pick<ModalProps, "isOpen" | "onClose">) => {
       content: <SettingsModalStorageTab />,
     },
   ];
+  if (config.MCP_ENABLED) {
+    tabs.push({
+      id: "connected_applications",
+      label: i18n.t("settings_modal.tabs.connected_applications.title"),
+      title: i18n.t("settings_modal.tabs.connected_applications.title"),
+      content: <ConnectedApplications />,
+    });
+  }
 
   return (
     <Modal

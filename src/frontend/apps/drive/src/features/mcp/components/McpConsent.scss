@@ -1,0 +1,99 @@
+.mcp-consent {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--c--globals--spacings--l) var(--c--globals--spacings--base);
+  display: flex;
+  flex-direction: column;
+  gap: var(--c--globals--spacings--s);
+
+  &__title {
+    margin: 0;
+    font-size: var(--c--globals--font--sizes--h3);
+  }
+
+  &__domain {
+    margin: 0;
+    color: var(--c--theme--colors--greyscale-600);
+
+    &--unverified {
+      color: var(--c--theme--colors--warning-600);
+    }
+  }
+
+  &__rules {
+    margin: 0;
+    padding-left: var(--c--globals--spacings--base);
+  }
+
+  &__subtitle {
+    margin: var(--c--globals--spacings--s) 0 0;
+    font-size: var(--c--globals--font--sizes--h6);
+  }
+
+  &__explorer {
+    height: 360px;
+    overflow: auto;
+    border: 1px solid var(--c--theme--colors--greyscale-200);
+    border-radius: 4px;
+  }
+
+  &__selection {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__folder {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--c--globals--spacings--s);
+    padding: var(--c--globals--spacings--xs) 0;
+    border-bottom: 1px solid var(--c--theme--colors--greyscale-100);
+  }
+
+  &__modes {
+    display: flex;
+    gap: var(--c--globals--spacings--base);
+  }
+
+  &__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--c--globals--spacings--s);
+    margin-top: var(--c--globals--spacings--base);
+  }
+}
+
+.mcp-applications {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &__item {
+    padding: var(--c--globals--spacings--s) 0;
+    border-bottom: 1px solid var(--c--theme--colors--greyscale-100);
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--c--globals--spacings--s);
+  }
+
+  &__name {
+    font-weight: 600;
+  }
+
+  &__meta {
+    color: var(--c--theme--colors--greyscale-600);
+    font-size: var(--c--globals--font--sizes--sm);
+  }
+
+  &__folders {
+    margin: var(--c--globals--spacings--xs) 0 0;
+    padding-left: var(--c--globals--spacings--base);
+  }
+}

@@ -10,6 +10,8 @@ and this project adheres to
 
 ### Added
 
+- ✨(mcp) add an optional MCP server, so that AI clients such as Claude or Le
+  Chat reach the folders users choose to share with them
 - 🤖(agents) add AGENTS.md and AI skills
 
 ### Fixed
