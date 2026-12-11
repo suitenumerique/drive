@@ -96,8 +96,11 @@ class ResourceServerBackend(LaSuiteResourceServerBackend):
         timeouts = get_introspection_cache_timeouts()
 
         if timeouts and (user_info := cache.get(cache_key)):
-            self.token_origin_audience = str(user_info[settings.OIDC_RS_AUDIENCE_CLAIM])
-            return user_info
+            audience = str(user_info[settings.OIDC_RS_AUDIENCE_CLAIM])
+            # The audience can lose its cache timeout while its introspections are in the cache
+            if audience in timeouts:
+                self.token_origin_audience = audience
+                return user_info
 
         try:
             user_info = super().get_user_info_with_introspection(access_token)

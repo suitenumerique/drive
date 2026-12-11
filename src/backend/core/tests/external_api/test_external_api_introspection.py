@@ -116,6 +116,21 @@ def test_api_introspection_not_cached_by_default(user_token):
 
 
 @responses.activate
+def test_api_introspection_cache_ignored_without_audience_timeout(settings, user_token):
+    """A cached introspection should not be reused when its audience lost its cache timeout."""
+    settings.EXTERNAL_API_AUD_SETTINGS = CACHED_AUDIENCE_SETTINGS
+    introspection = responses.post(INTROSPECTION_URL, json=INTROSPECTION)
+    assert get_user_me(user_token).status_code == 200
+
+    settings.EXTERNAL_API_AUD_SETTINGS = {
+        "other_service_provider": {"settings": {"introspection_cache_timeout": 60}}
+    }
+
+    assert get_user_me(user_token).status_code == 200
+    assert introspection.call_count == 2
+
+
+@responses.activate
 def test_api_introspection_not_cached_for_other_audience(settings, user_token):
     """Every request should be introspected when only another audience has a cache timeout."""
     settings.EXTERNAL_API_AUD_SETTINGS = {
