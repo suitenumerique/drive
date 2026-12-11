@@ -2,7 +2,10 @@
 Tests for the token introspection of the Resource Server API.
 """
 
+import hashlib
 import time
+
+from django.core.cache import cache
 
 import pytest
 import requests
@@ -29,6 +32,8 @@ INTROSPECTION = {
 CACHED_AUDIENCE_SETTINGS = {
     "some_service_provider": {"settings": {"introspection_cache_timeout": 60}}
 }
+# The user_token fixture is the base64 of some_token
+CACHE_KEY = f"rs_introspection_{hashlib.sha256(b'some_token').hexdigest()}"
 
 
 def get_user_me(token):
@@ -113,6 +118,17 @@ def test_api_introspection_not_cached_by_default(user_token):
     assert get_user_me(user_token).status_code == 200
     assert get_user_me(user_token).status_code == 200
     assert introspection.call_count == 2
+
+
+@responses.activate
+def test_api_introspection_cache_ignored_without_audience_claim(settings, user_token):
+    """A cached introspection without the audience claim should be ignored."""
+    settings.EXTERNAL_API_AUD_SETTINGS = CACHED_AUDIENCE_SETTINGS
+    introspection = responses.post(INTROSPECTION_URL, json=INTROSPECTION)
+    cache.set(CACHE_KEY, {"sub": "very-specific-sub"}, 60)
+
+    assert get_user_me(user_token).status_code == 200
+    assert introspection.call_count == 1
 
 
 @responses.activate
