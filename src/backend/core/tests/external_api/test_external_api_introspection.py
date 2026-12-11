@@ -1,0 +1,127 @@
+"""
+Tests for the token introspection of the Resource Server API.
+"""
+
+import time
+
+import pytest
+import responses
+from freezegun import freeze_time
+from rest_framework.test import APIClient
+
+from core.tests.conftest import build_authorization_bearer
+
+pytestmark = [
+    pytest.mark.django_db,
+    pytest.mark.usefixtures("resource_server_backend_conf", "user_specific_sub"),
+]
+
+INTROSPECTION_URL = "https://oidc.example.com/introspect"
+INTROSPECTION = {
+    "iss": "https://oidc.example.com",
+    "aud": "some_client_id",
+    "sub": "very-specific-sub",
+    "client_id": "some_service_provider",
+    "scope": "openid groups",
+    "active": True,
+}
+CACHED_AUDIENCE_SETTINGS = {
+    "some_service_provider": {"settings": {"introspection_cache_timeout": 60}}
+}
+
+
+def get_user_me(token):
+    """Request the user of a token from the external API."""
+    client = APIClient(raise_request_exception=False)
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    return client.get("/external_api/v1.0/users/me/")
+
+
+@responses.activate
+def test_api_introspection_cached(settings, user_token):
+    """An active introspection should be reused by the next requests of the same token."""
+    settings.EXTERNAL_API_AUD_SETTINGS = CACHED_AUDIENCE_SETTINGS
+    introspection = responses.post(INTROSPECTION_URL, json=INTROSPECTION)
+
+    assert get_user_me(user_token).status_code == 200
+    assert get_user_me(user_token).status_code == 200
+    assert introspection.call_count == 1
+
+
+@responses.activate
+def test_api_introspection_cached_per_token(settings, user_token):
+    """The introspection of a token should not be reused for another token."""
+    settings.EXTERNAL_API_AUD_SETTINGS = CACHED_AUDIENCE_SETTINGS
+    introspection = responses.post(INTROSPECTION_URL, json=INTROSPECTION)
+
+    assert get_user_me(user_token).status_code == 200
+    assert get_user_me(build_authorization_bearer("other_token")).status_code == 200
+    assert introspection.call_count == 2
+
+
+@responses.activate
+def test_api_introspection_inactive_not_cached(settings, user_token):
+    """An inactive introspection should not be cached."""
+    settings.EXTERNAL_API_AUD_SETTINGS = CACHED_AUDIENCE_SETTINGS
+    introspection = responses.post(INTROSPECTION_URL, json={"active": False})
+
+    assert get_user_me(user_token).status_code == 401
+    assert get_user_me(user_token).status_code == 401
+    assert introspection.call_count == 2
+
+
+@responses.activate
+def test_api_introspection_cache_timeout(settings, user_token):
+    """A cached introspection should expire after the cache timeout of its audience."""
+    settings.EXTERNAL_API_AUD_SETTINGS = CACHED_AUDIENCE_SETTINGS
+    introspection = responses.post(INTROSPECTION_URL, json=INTROSPECTION)
+
+    with freeze_time() as frozen_time:
+        assert get_user_me(user_token).status_code == 200
+
+        frozen_time.tick(59)
+        assert get_user_me(user_token).status_code == 200
+        assert introspection.call_count == 1
+
+        frozen_time.tick(2)
+        assert get_user_me(user_token).status_code == 200
+        assert introspection.call_count == 2
+
+
+@responses.activate
+def test_api_introspection_cache_bounded_by_token_expiry(settings, user_token):
+    """A cached introspection should not outlive the expiry of its token."""
+    settings.EXTERNAL_API_AUD_SETTINGS = CACHED_AUDIENCE_SETTINGS
+
+    with freeze_time() as frozen_time:
+        introspection = responses.post(
+            INTROSPECTION_URL, json={**INTROSPECTION, "exp": int(time.time()) + 10}
+        )
+        assert get_user_me(user_token).status_code == 200
+
+        frozen_time.tick(11)
+        get_user_me(user_token)
+        assert introspection.call_count == 2
+
+
+@responses.activate
+def test_api_introspection_not_cached_by_default(user_token):
+    """Every request should be introspected when no audience has a cache timeout."""
+    introspection = responses.post(INTROSPECTION_URL, json=INTROSPECTION)
+
+    assert get_user_me(user_token).status_code == 200
+    assert get_user_me(user_token).status_code == 200
+    assert introspection.call_count == 2
+
+
+@responses.activate
+def test_api_introspection_not_cached_for_other_audience(settings, user_token):
+    """Every request should be introspected when only another audience has a cache timeout."""
+    settings.EXTERNAL_API_AUD_SETTINGS = {
+        "other_service_provider": {"settings": {"introspection_cache_timeout": 60}}
+    }
+    introspection = responses.post(INTROSPECTION_URL, json=INTROSPECTION)
+
+    assert get_user_me(user_token).status_code == 200
+    assert get_user_me(user_token).status_code == 200
+    assert introspection.call_count == 2

@@ -1509,7 +1509,7 @@ class Base(Configuration):
     )
 
     OIDC_RS_BACKEND_CLASS = values.Value(
-        "lasuite.oidc_resource_server.backend.ResourceServerBackend",
+        "core.authentication.backends.ResourceServerBackend",
         environ_name="OIDC_RS_BACKEND_CLASS",
         environ_prefix=None,
     )
@@ -1595,7 +1595,8 @@ class Base(Configuration):
     )
     # Behaviour of the external API, keyed by the token audience of the request,
     # e.g. {"some_audience": {"item_attributes": {"quota_excluded": True},
-    #                         "settings": {"throttle_excluded": True}}}
+    #                         "settings": {"throttle_excluded": True,
+    #                                      "introspection_cache_timeout": 60}}}
     EXTERNAL_API_AUD_SETTINGS = values.DictValue(
         default={},
         environ_name="EXTERNAL_API_AUD_SETTINGS",

@@ -1,12 +1,18 @@
 """Authentication Backends for the Drive core app."""
 
+import hashlib
 import logging
+import time
 
 from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import SuspiciousOperation
 
 from lasuite.oidc_login.backends import (
     OIDCAuthenticationBackend as LaSuiteOIDCAuthenticationBackend,
+)
+from lasuite.oidc_resource_server.backend import (
+    ResourceServerBackend as LaSuiteResourceServerBackend,
 )
 from rest_framework.authentication import (
     SessionAuthentication as BaseSessionAuthentication,
@@ -69,3 +75,36 @@ class SessionAuthentication(BaseSessionAuthentication):
     def authenticate_header(self, request):
         """Return a challenge so DRF responds with 401 rather than 403."""
         return "Session"
+
+
+def get_introspection_cache_timeouts():
+    """Return the introspection cache timeout of each audience that sets one."""
+    return {
+        audience: timeout
+        for audience, config in settings.EXTERNAL_API_AUD_SETTINGS.items()
+        if (timeout := ((config or {}).get("settings") or {}).get("introspection_cache_timeout"))
+    }
+
+
+class ResourceServerBackend(LaSuiteResourceServerBackend):
+    """Resource server backend that caches the active token introspections."""
+
+    def get_user_info_with_introspection(self, access_token):
+        """Return the user info of a token from the cache or from the authorization server."""
+        cache_key = f"rs_introspection_{hashlib.sha256(access_token.encode()).hexdigest()}"
+        timeouts = get_introspection_cache_timeouts()
+
+        if timeouts and (user_info := cache.get(cache_key)):
+            self.token_origin_audience = str(user_info[settings.OIDC_RS_AUDIENCE_CLAIM])
+            return user_info
+
+        user_info = super().get_user_info_with_introspection(access_token)
+
+        # The cache must not keep a token active after it expires
+        timeout = timeouts.get(self.token_origin_audience, 0)
+        if exp := user_info.get("exp"):
+            timeout = min(timeout, exp - time.time())
+        if timeout > 0:
+            cache.set(cache_key, user_info, timeout)
+
+        return user_info
