@@ -14,11 +14,12 @@ from lasuite.oidc_login.backends import (
 from lasuite.oidc_resource_server.backend import (
     ResourceServerBackend as LaSuiteResourceServerBackend,
 )
+from requests.exceptions import RequestException
 from rest_framework.authentication import (
     SessionAuthentication as BaseSessionAuthentication,
 )
 
-from core.authentication.exceptions import UserCannotAccessApp
+from core.authentication.exceptions import IntrospectionUnavailable, UserCannotAccessApp
 from core.entitlements import get_entitlements_backend
 from core.models import DuplicateEmailError
 
@@ -87,7 +88,7 @@ def get_introspection_cache_timeouts():
 
 
 class ResourceServerBackend(LaSuiteResourceServerBackend):
-    """Resource server backend that caches the active token introspections."""
+    """Resource server backend that caches introspections and reports an unavailable server."""
 
     def get_user_info_with_introspection(self, access_token):
         """Return the user info of a token from the cache or from the authorization server."""
@@ -98,7 +99,17 @@ class ResourceServerBackend(LaSuiteResourceServerBackend):
             self.token_origin_audience = str(user_info[settings.OIDC_RS_AUDIENCE_CLAIM])
             return user_info
 
-        user_info = super().get_user_info_with_introspection(access_token)
+        try:
+            user_info = super().get_user_info_with_introspection(access_token)
+        except RequestException as err:
+            # The authorization server did not answer
+            raise IntrospectionUnavailable() from err
+        except SuspiciousOperation as err:
+            # The parent class keeps the HTTP error of the authorization server as the cause
+            response = getattr(err.__cause__, "response", None)
+            if response is not None and response.status_code >= 500:
+                raise IntrospectionUnavailable() from err
+            raise
 
         # The cache must not keep a token active after it expires
         timeout = timeouts.get(self.token_origin_audience, 0)

@@ -13,6 +13,10 @@ and this project adheres to
 - 🤖(agents) add AGENTS.md and AI skills
 - ⚡️(backend) cache the token introspections of the resource server
 
+### Changed
+
+- 🥅(backend) answer 503 when the token introspection is unavailable
+
 ### Fixed
 
 - 🐛(frontend) remove leading dot from file extension in File type column

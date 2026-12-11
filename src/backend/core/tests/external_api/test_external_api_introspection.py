@@ -5,6 +5,7 @@ Tests for the token introspection of the Resource Server API.
 import time
 
 import pytest
+import requests
 import responses
 from freezegun import freeze_time
 from rest_framework.test import APIClient
@@ -125,3 +126,49 @@ def test_api_introspection_not_cached_for_other_audience(settings, user_token):
     assert get_user_me(user_token).status_code == 200
     assert get_user_me(user_token).status_code == 200
     assert introspection.call_count == 2
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    "error",
+    [
+        requests.exceptions.ReadTimeout,
+        requests.exceptions.ConnectTimeout,
+        requests.exceptions.ConnectionError,
+    ],
+)
+def test_api_introspection_unreachable(error, user_token):
+    """A request should get a 503 when the authorization server does not answer."""
+    responses.post(INTROSPECTION_URL, body=error())
+
+    response = get_user_me(user_token)
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "type": "server_error",
+        "errors": [
+            {
+                "code": "introspection_unavailable",
+                "detail": "The authorization server is unavailable. Try again later.",
+                "attr": None,
+            }
+        ],
+    }
+
+
+@responses.activate
+@pytest.mark.parametrize("status_code", [500, 502, 503, 504])
+def test_api_introspection_server_error(status_code, user_token):
+    """A request should get a 503 when the authorization server answers a server error."""
+    responses.post(INTROSPECTION_URL, status=status_code)
+
+    assert get_user_me(user_token).status_code == 503
+
+
+@responses.activate
+@pytest.mark.parametrize("status_code", [400, 401, 403])
+def test_api_introspection_client_error(status_code, user_token):
+    """A request should get a 500 when the authorization server answers a client error."""
+    responses.post(INTROSPECTION_URL, status=status_code)
+
+    assert get_user_me(user_token).status_code == 500
