@@ -219,6 +219,7 @@ export interface ThemeCustomization {
 }
 
 export type ApiConfig = {
+  ALLOW_LINK_SHARING?: boolean;
   ALLOW_SHARE_IMPORT_FILE?: boolean;
   AWS_S3_UPLOAD_ACL?: string;
   DATA_UPLOAD_MAX_MEMORY_SIZE?: number;
