@@ -14,6 +14,7 @@ and this project adheres to
 - ✨(backend) add file-scanner malware webhook endpoint
 - 🔧(backend) make malware reschedule delay configurable
 - ⚡️(backend) cache the token introspections of the resource server
+- 🥅(backend) answer 503 when the token introspection is unavailable
 
 ### Fixed
 
