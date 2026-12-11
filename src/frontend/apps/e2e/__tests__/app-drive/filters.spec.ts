@@ -11,6 +11,7 @@ import {
   openShareModal,
   selectLinkReach,
 } from "./utils/share-utils";
+import { setupPosthogEventCapture } from "./utils/posthog-utils";
 
 test("Filter items by file type category", async ({ page }) => {
   await clearDb();
@@ -155,7 +156,102 @@ test("Filter items by modification date custom", async ({ page }) => {
   // The reset button keeps the panel open; the option falls back to its
   // default "Custom" label.
   await expect(page.getByRole("option", { name: "Custom" })).toBeVisible();
-  await expect(page.getByRole("option", { name: rangeLabel })).not.toBeVisible();
+  await expect(
+    page.getByRole("option", { name: rangeLabel }),
+  ).not.toBeVisible();
+});
+
+test("Filter items by source app", async ({ page }) => {
+  // 1. Open My files: the fixture holds uploaded files and items created by the
+  // Migrator ("e2e-migrator" client, mapped to the migrator app in common.e2e).
+  // PostHog is faked to check the filter_applied events.
+  const { expectEventSentWithProps } = await setupPosthogEventCapture(page);
+  await login(page, "drive@example.com");
+
+  await page.goto("/");
+  await clickToMyFiles(page);
+  await expectRowItem(page, "Migrated budget");
+  await expectRowItem(page, "Quarterly report");
+
+  const filtersBar = page.locator(".explorer__filters");
+
+  // 2. Only the apps mapped to a client on this instance are offered.
+  await filtersBar.getByRole("button", { name: /^App/ }).click();
+  await expect(page.getByRole("option", { name: "Migrator" })).toBeVisible();
+  await expect(page.getByRole("option", { name: "Meet" })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: "Docs" })).toHaveCount(0);
+
+  // 3. Selecting the Migrator keeps its files and every folder, so navigation
+  // still works, and hides the uploaded files.
+  await page.getByRole("option", { name: "Migrator" }).click();
+
+  await expectRowItem(page, "Migrated budget");
+  await expectRowItem(page, "Migrated archive");
+  await expectRowItem(page, "Filters folder");
+  await expectRowItemIsNotVisible(page, "Quarterly report");
+  await expectRowItemIsNotVisible(page, "Holiday photo");
+  await expectEventSentWithProps("filter_applied", {
+    filter: "source_app",
+    value: "migrator",
+    context: "explorer",
+  });
+
+  // 4. Resetting the filter lists the uploaded files again.
+  await filtersBar.getByRole("button", { name: /^App/ }).click();
+  await page.getByRole("button", { name: "Reset the app filter" }).click();
+
+  await expectRowItem(page, "Quarterly report");
+  await expectRowItem(page, "Migrated budget");
+
+  // 5. Clearing the filter is tracked too, with an empty value.
+  await expectEventSentWithProps("filter_applied", {
+    filter: "source_app",
+    value: null,
+    context: "explorer",
+  });
+});
+
+test("Filter search results by source app", async ({ page }) => {
+  // 1. Open the search modal on the filters fixture, with PostHog faked to
+  // check the filter_applied event.
+  const { expectEventSentWithProps } = await setupPosthogEventCapture(page);
+  await login(page, "drive@example.com");
+
+  await page.goto("/");
+  await page.getByRole("button", { name: "Search" }).click();
+
+  // 2. Selecting the Migrator, without any keyword, lists everything it created:
+  // the folder and both files, the nested one included. Unlike the explorer,
+  // the search does not keep the other folders.
+  await page.getByRole("button", { name: "App" }).click();
+  await page.getByRole("option", { name: "Migrator" }).click();
+
+  // Results are named after the item then its location, hence the anchored names.
+  const searchItems = page.getByTestId("search-item");
+  await expect(searchItems).toHaveCount(3);
+  await expectEventSentWithProps("filter_applied", {
+    filter: "source_app",
+    value: "migrator",
+    context: "search",
+  });
+  await expect(
+    page.getByRole("option", { name: /^Migrated archive/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: /^Migrated notes/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: /^Migrated budget/ }),
+  ).toBeVisible();
+
+  // 3. The filter combines with the keyword.
+  await page
+    .getByRole("combobox", { name: "Quick search input" })
+    .fill("budget");
+  await expect(searchItems).toHaveCount(1);
+  await expect(
+    page.getByRole("option", { name: /^Migrated budget/ }),
+  ).toBeVisible();
 });
 
 test("Public folder — anonymous visitor sees filters without the contact filter", async ({

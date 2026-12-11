@@ -357,6 +357,15 @@
             "start": "Start",
             "end": "End"
           },
+          "source": {
+            "label": "App",
+            "reset_name": "Reset the app filter",
+            "options": {
+              "meet": "Meet",
+              "docs": "Docs",
+              "migrator": "Migrator"
+            }
+          },
           "workspace": {
             "label": "Workspace"
           },
@@ -1111,6 +1120,15 @@
             "start": "Début",
             "end": "Fin"
           },
+          "source": {
+            "label": "Application",
+            "reset_name": "Réinitialiser le filtre par application",
+            "options": {
+              "meet": "Meet",
+              "docs": "Docs",
+              "migrator": "Migrator"
+            }
+          },
           "workspace": {
             "label": "Espace"
           },
@@ -1864,6 +1882,15 @@
             },
             "start": "Begin",
             "end": "Einde"
+          },
+          "source": {
+            "label": "App",
+            "reset_name": "App-filter resetten",
+            "options": {
+              "meet": "Meet",
+              "docs": "Docs",
+              "migrator": "Migrator"
+            }
           },
           "workspace": {
             "label": "Werkruimte"

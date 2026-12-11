@@ -325,3 +325,35 @@ def test_api_items_favorite_list_filter_category():
     ids = {result["id"] for result in response.json()["results"]}
     assert str(image.id) in ids
     assert str(pdf.id) not in ids
+
+
+def test_api_items_favorite_list_filter_source_app(settings):
+    """The favorite list can be filtered by app."""
+    settings.EXTERNAL_API_AUD_SETTINGS = {"visio-client": {"settings": {"app": "meet"}}}
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    recording = factories.ItemFactory(
+        users=[user],
+        favorited_by=[user],
+        type=models.ItemTypeChoices.FILE,
+        filename="recording.mp4",
+        source="visio-client",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    upload = factories.ItemFactory(
+        users=[user],
+        favorited_by=[user],
+        type=models.ItemTypeChoices.FILE,
+        filename="doc.pdf",
+        source=models.ItemSourceChoices.UPLOAD,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+
+    response = client.get("/api/v1.0/items/favorites/?source_app=meet")
+
+    assert response.status_code == 200
+    ids = {result["id"] for result in response.json()["results"]}
+    assert str(recording.id) in ids
+    assert str(upload.id) not in ids

@@ -58,6 +58,7 @@ from core.services.accesses import (
     synchronize_descendants_accesses,
 )
 from core.services.item_exports import build_zip_stream, export_descendants
+from core.services.item_sources import get_configured_apps
 from core.services.sdk_relay import SDKRelayManager
 from core.services.search_indexers import (
     get_file_indexer,
@@ -2850,6 +2851,7 @@ class ConfigView(drf.views.APIView):
             if hasattr(settings, setting):
                 dict_settings[setting] = getattr(settings, setting)
 
+        dict_settings["ITEM_SOURCE_APPS"] = get_configured_apps()
         dict_settings["theme_customization"] = self._load_theme_customization()
 
         return drf.response.Response(dict_settings)

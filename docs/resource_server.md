@@ -70,6 +70,7 @@ EXTERNAL_API_AUD_SETTINGS = {
         },
         "settings": {
             "throttle_excluded": True,
+            "app": "migrator",
         },
     },
 }
@@ -82,6 +83,19 @@ With this configuration, for the requests of the `some_audience` audience:
 - `throttle_excluded` lifts the item creation rates (`API_ITEMS_CREATE_THROTTLE_RATE_BURST`
   and `API_ITEMS_CREATE_THROTTLE_RATE_SUSTAINED`), e.g. for a migration service creating many
   items on behalf of a user. The other rates still apply.
+- `app` names the app behind the audience: `docs`, `meet` or `migrator`. Users can then
+  find the items it creates with the "App" filter of the explorer and of the search
+  (`?source_app=migrator`), which only offers the apps mapped here. An item records the
+  audience that created it in its `source` field, and the filter resolves the app to its
+  audiences when it runs, so:
+  - several audiences can map to the same app;
+  - an audience that is no longer used must stay listed, or its items drop out of the
+    filter;
+  - an `item_attributes` entry overriding `source` hides the items from the filter.
+
+An entry that is not a dict, or whose `settings` is not one, is ignored by the filter, and
+so is an unknown `app`. The Django system checks warn about both (`drive.W001`,
+`drive.W002`), e.g. on `python manage.py check` or `migrate`.
 
 Audiences without an entry keep the default behaviour.
 

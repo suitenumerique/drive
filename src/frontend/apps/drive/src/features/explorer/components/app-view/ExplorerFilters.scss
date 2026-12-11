@@ -25,6 +25,11 @@
   gap: 0.5em;
 }
 
+.explorer__filters__item__logo {
+  flex-shrink: 0;
+  color: var(--c--contextuals--content--semantic--neutral--tertiary);
+}
+
 .explorer__filters__contact {
   display: flex;
   flex: 1;

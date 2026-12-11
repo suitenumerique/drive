@@ -1,9 +1,10 @@
 import { useAppExplorer } from "@/features/explorer/components/app-view/AppExplorer";
 import { useAuth } from "@/features/auth/Auth";
-import { ALL, handleFilterChange } from "./filterUtils";
+import { ALL, handleFilterChange, trackFilterApplied } from "./filterUtils";
 import { ExplorerFilterCategory } from "./ExplorerFilterCategory";
 import { ExplorerFilterContact } from "./ExplorerFilterContact";
 import { ExplorerFilterModified } from "./ExplorerFilterModified";
+import { ExplorerFilterSource } from "./ExplorerFilterSource";
 import { SmartScroller } from "@gouvfr-lasuite/ui-components";
 import { useTranslation } from "react-i18next";
 
@@ -14,6 +15,7 @@ export const ExplorerFilters = () => {
 
   const onChange = (name: string, value: unknown) => {
     onFiltersChange?.(handleFilterChange(filters, name, value));
+    trackFilterApplied(name, value, "explorer");
   };
 
   return (
@@ -37,6 +39,10 @@ export const ExplorerFilters = () => {
           <ExplorerFilterModified
             value={filters?.modified}
             onChange={(value) => onChange("modified", value ?? null)}
+          />
+          <ExplorerFilterSource
+            value={filters?.source_app ?? null}
+            onChange={(value) => onChange("source_app", value)}
           />
         </div>
       </SmartScroller>

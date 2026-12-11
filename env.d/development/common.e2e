@@ -8,3 +8,5 @@ ALLOW_SHARE_IMPORT_FILE=True
 # Exercise real quota admission, including upload reservations.
 ENTITLEMENTS_BACKEND=core.entitlements.backends.local.LocalEntitlementsBackend
 ENTITLEMENTS_BACKEND_PARAMETERS={"default_storage_limit": 10737418240}
+# Map a fake external API client to the Migrator for the "App" filter tests.
+EXTERNAL_API_AUD_SETTINGS={"e2e-migrator": {"settings": {"app": "migrator"}}}

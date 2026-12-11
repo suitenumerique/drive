@@ -22,6 +22,7 @@ pytestmark = pytest.mark.django_db
     AWS_S3_UPLOAD_ACL="private",
     CRISP_WEBSITE_ID="123",
     DATA_UPLOAD_MAX_MEMORY_SIZE=2048,
+    EXTERNAL_API_AUD_SETTINGS={},
     FRONTEND_THEME="test-theme",
     FRONTEND_MORE_LINK="https://test.com",
     FRONTEND_FEEDBACK_BUTTON_SHOW=True,
@@ -102,6 +103,7 @@ def test_api_config(is_authenticated):
         "POSTHOG_HOST": "https://eu.i.posthog-test.com",
         "SDK_ENABLED": True,
         "SENTRY_DSN": "https://sentry.test/123",
+        "ITEM_SOURCE_APPS": [],
         "theme_customization": {},
     }
 
@@ -197,3 +199,36 @@ def test_api_config_with_original_theme_customization(is_authenticated, settings
         theme_customization = json.load(f)
 
     assert content["theme_customization"] == theme_customization
+
+
+@override_settings(
+    EXTERNAL_API_AUD_SETTINGS={
+        "visio-client": {"settings": {"app": "meet"}},
+        "migrator-a": {"settings": {"app": "migrator"}},
+        "migrator-b": {"settings": {"app": "migrator"}},
+        "unknown-app": {"settings": {"app": "unknown"}},
+        "no-app": {"item_attributes": {"quota_excluded": True}},
+    }
+)
+def test_api_config_item_source_apps():
+    """The config lists once each known app mapped to a client_id."""
+    response = APIClient().get("/api/v1.0/config/")
+
+    assert response.status_code == HTTP_200_OK
+    assert response.json()["ITEM_SOURCE_APPS"] == ["meet", "migrator"]
+
+
+@override_settings(
+    EXTERNAL_API_AUD_SETTINGS={
+        "not-a-dict": "x",
+        "settings-not-a-dict": {"settings": ["app"]},
+        "no-settings": {"settings": None},
+        "migrator-client": {"settings": {"app": "migrator"}},
+    }
+)
+def test_api_config_item_source_apps_malformed_settings():
+    """Malformed entries are skipped instead of breaking the config every page loads."""
+    response = APIClient().get("/api/v1.0/config/")
+
+    assert response.status_code == HTTP_200_OK
+    assert response.json()["ITEM_SOURCE_APPS"] == ["migrator"]

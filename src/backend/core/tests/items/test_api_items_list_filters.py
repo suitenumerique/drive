@@ -523,6 +523,65 @@ def test_api_items_list_filter_category_invalid():
     assert response.status_code == 400
 
 
+# Filters: source
+
+SOURCE_APPS_SETTINGS = {
+    "migrator-a": {"settings": {"app": "migrator"}},
+    "migrator-b": {"settings": {"app": "migrator"}},
+    "visio": {"settings": {"app": "meet"}},
+    "unmapped": {"settings": {"throttle_excluded": True}},
+}
+
+
+def test_api_items_list_filter_source_app(settings):
+    """Filtering by app returns the files of every client_id of that app, and folders."""
+    settings.EXTERNAL_API_AUD_SETTINGS = SOURCE_APPS_SETTINGS
+    user, client = _login()
+
+    folder = _create_item(user, models.ItemTypeChoices.FOLDER)
+    file_a = _create_item(user, models.ItemTypeChoices.FILE, source="migrator-a")
+    file_b = _create_item(user, models.ItemTypeChoices.FILE, source="migrator-b")
+    _create_item(user, models.ItemTypeChoices.FILE, source="visio")
+    _create_item(user, models.ItemTypeChoices.FILE, source="unmapped")
+    _create_item(user, models.ItemTypeChoices.FILE, source=models.ItemSourceChoices.UPLOAD)
+    _create_item(user, models.ItemTypeChoices.FILE, source=None)
+
+    response = client.get("/api/v1.0/items/?source_app=migrator")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert {result["id"] for result in results} == {
+        str(folder.id),
+        str(file_a.id),
+        str(file_b.id),
+    }
+
+
+def test_api_items_list_filter_source_app_unconfigured(settings):
+    """An app mapped to no client_id only keeps the folders."""
+    settings.EXTERNAL_API_AUD_SETTINGS = SOURCE_APPS_SETTINGS
+    user, client = _login()
+
+    folder = _create_item(user, models.ItemTypeChoices.FOLDER)
+    _create_item(user, models.ItemTypeChoices.FILE, source="migrator-a")
+
+    response = client.get("/api/v1.0/items/?source_app=docs")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert {result["id"] for result in results} == {str(folder.id)}
+
+
+def test_api_items_list_filter_source_app_invalid():
+    """Filtering by an unknown app should raise a 400 error."""
+    _, client = _login()
+
+    response = client.get("/api/v1.0/items/?source_app=migrator-a")
+
+    assert response.status_code == 400
+    assert response.json()["errors"][0]["attr"] == "source_app"
+
+
 # Filters: contact
 
 
