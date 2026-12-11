@@ -181,9 +181,7 @@ sum by (client) (increase(drive_wopi_requests_total{operation="UNSUPPORTED",clie
 
 # CheckFileInfo answered per session opened: an editor calls it at least once
 # per session, more when it reconnects. A ratio dropping below its usual value
-# tells sessions where the editor never loaded the file, 0 when none did. A
-# client whose discovery failed opens no session: its items open with the
-# default client
+# tells sessions where the editor never loaded the file, 0 when none did
 (
   sum by (client) (increase(drive_wopi_requests_total{operation="CHECK_FILE_INFO",status="200"}[1h]))
     or 0 * sum by (client) (increase(drive_wopi_sessions_opened_total[1h]))
@@ -195,6 +193,13 @@ histogram_quantile(0.95, sum by (le) (rate(
   django_http_requests_latency_seconds_by_view_method_bucket{view="files-file-content",method="POST"}[5m]
 )))
 ```
+
+A discovery failing does not show here. When it fails on a refresh, the
+configuration cached before is kept, `WOPI_CONFIGURATION_CACHE_EXPIRATION`
+seconds at most, and the sessions go on. Only a client whose discovery never
+succeeded opens no session, its items opening with the default client, and
+without any configuration cached no item opens in an editor. The failure of
+the `configure_wopi_clients` task is reported to Sentry.
 
 The conversion of legacy files runs in Celery, whose workers serve no metrics:
 it is not measured here. What happens inside the editor (a document failing to
