@@ -12,6 +12,7 @@ and this project adheres to
 
 - 🤖(agents) add AGENTS.md and AI skills
 - ✨(backend) choose the WOPI client of an item from the admin
+- ✨(wopi) measure the WOPI requests by operation and client
 
 ### Changed
 

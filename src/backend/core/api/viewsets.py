@@ -67,6 +67,7 @@ from core.services.uploads import reserve_upload
 from core.storage.cache import invalidate_storage_used_cache
 from core.tasks.item import duplicate_file, process_item_purge, rename_file
 from core.utils.analytics import posthog_capture
+from wopi import metrics as wopi_metrics
 from wopi.conversion import exceptions as conversion_exceptions
 from wopi.conversion.services import prepare_conversion
 from wopi.services import access as access_service
@@ -2257,6 +2258,7 @@ class ItemViewSet(
         access_token, access_token_ttl = service.insert_new_access(
             item, request.user, wopi_client=wopi_client["client"]
         )
+        wopi_metrics.record_session_opened(wopi_client["client"])
 
         get_file_info = reverse("files-detail", kwargs={"pk": item.id})
         language = (

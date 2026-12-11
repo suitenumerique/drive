@@ -27,9 +27,15 @@ def hash_access_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()[:12]
 
 
-def bind_wopi_session(token: str):
-    """Bind a short hash of the access token to the logs, to follow one editor session."""
-    structlog.contextvars.bind_contextvars(wopi_token_hash=hash_access_token(token))
+def bind_wopi_session(token: str, wopi_client: str | None = None):
+    """
+    Bind a short hash of the access token to the logs, to follow one editor session,
+    and the WOPI client it was opened with, to compare the clients.
+    """
+    context = {"wopi_token_hash": hash_access_token(token)}
+    if wopi_client:
+        context["wopi_client"] = wopi_client
+    structlog.contextvars.bind_contextvars(**context)
 
 
 class AccessError(Exception):
@@ -122,7 +128,7 @@ class AccessUserItemService:
             access_user_item.to_dict(),
             timeout=effective_ttl,
         )
-        bind_wopi_session(token)
+        bind_wopi_session(token, wopi_client)
         return token, int(round(token_eol.timestamp())) * 1000
 
     def get_access_user_item(self, token: str) -> AccessUserItem:
@@ -130,5 +136,5 @@ class AccessUserItemService:
         data = cache.get(f"{ACCESS_CACHE_KEY_PREFIX}{token}")
         if data is None:
             raise AccessUserItemNotFoundError("Resource not found")
-        bind_wopi_session(token)
+        bind_wopi_session(token, data.get("wopi_client"))
         return AccessUserItem.from_dict(data)

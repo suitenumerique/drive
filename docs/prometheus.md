@@ -138,6 +138,68 @@ The values lag behind by up to `PROMETHEUS_MALWARE_DETECTION_METRICS_CACHE_TTL`
 seconds. With the dummy backend of the development environment, nothing is
 queued: every count stays at 0.
 
+### WOPI
+
+django-prometheus labels the requests by view, and every POST of a WOPI client
+on a file goes to the same view, whatever lock operation it asks for. These
+metrics name the WOPI operation instead, and the client the session was opened
+with, so that the clients can be compared with each other, e.g. while a new
+editor is tried on some items.
+
+| Metric | Description |
+|---|---|
+| `drive_wopi_requests_total{operation,client,status}` | WOPI requests. `operation` is the `X-WOPI-Override` header (`PUT`, `LOCK`, `GET_LOCK`, `REFRESH_LOCK`, `UNLOCK`, `RENAME_FILE`; an UnlockAndRelock is a `LOCK`), `CHECK_FILE_INFO` or `GET_FILE` for the requests without one, and `UNSUPPORTED` for an operation Drive does not implement. An error Django does not handle, an invalid proof among others, is counted as a `500` |
+| `drive_wopi_sessions_opened_total{client}` | Sessions opened by the users: an access token was issued, and the editor is expected to call CheckFileInfo |
+
+`client` is a name of `WOPI_CLIENTS`, or `unknown` when the request was not
+authenticated (no token, an invalid one, or a request rejected before) or its
+token was issued before the sessions kept their client. The logs of a WOPI
+session carry the client too, as `wopi_client`, and the reason of a rejected
+proof is reported to Sentry.
+
+The latencies are django-prometheus' own, the operations that take time having
+a view each: CheckFileInfo is `files-detail` with `GET`, GetFile
+`files-file-content` with `GET` (until its body starts streaming) and PutFile
+`files-file-content` with `POST`. The lock operations, all on `files-detail`
+with `POST`, only read and write the cache.
+
+Some error statuses belong to the protocol: a `409` on a lock operation tells
+the client that another session holds the lock. A `409` on a `PUT`, though, is
+a save refused, and the edits of the user are not stored.
+
+```promql
+# share of the requests failing, by client and operation
+sum by (client, operation) (rate(drive_wopi_requests_total{status=~"5.."}[5m]))
+  / sum by (client, operation) (rate(drive_wopi_requests_total[5m]))
+
+# saves refused, by client and status
+sum by (client, status) (increase(drive_wopi_requests_total{operation="PUT",status!="200"}[1h]))
+
+# operations a client asks for that Drive does not implement, leaving out the
+# requests without a valid token, which anyone can send
+sum by (client) (increase(drive_wopi_requests_total{operation="UNSUPPORTED",client!="unknown"}[1h])) > 0
+
+# CheckFileInfo answered per session opened: an editor calls it at least once
+# per session, more when it reconnects. A ratio dropping below its usual value
+# tells sessions where the editor never loaded the file, 0 when none did. A
+# client whose discovery failed opens no session: its items open with the
+# default client
+(
+  sum by (client) (increase(drive_wopi_requests_total{operation="CHECK_FILE_INFO",status="200"}[1h]))
+    or 0 * sum by (client) (increase(drive_wopi_sessions_opened_total[1h]))
+)
+  / sum by (client) (increase(drive_wopi_sessions_opened_total[1h]))
+
+# 95th percentile of PutFile, all clients together
+histogram_quantile(0.95, sum by (le) (rate(
+  django_http_requests_latency_seconds_by_view_method_bucket{view="files-file-content",method="POST"}[5m]
+)))
+```
+
+The conversion of legacy files runs in Celery, whose workers serve no metrics:
+it is not measured here. What happens inside the editor (a document failing to
+render, a co-editing session dropped) never reaches Drive either.
+
 No label ever carries a path, a user or an item identifier. Every sample
 carries a `hostname` label (the pod name in Kubernetes).
 
