@@ -1,0 +1,156 @@
+# Example of a single-host Drive deployment with Docker Compose.
+# It is a demo to learn how the pieces fit together, see ../../installation/docker-compose.md.
+name: drive-example
+
+x-backend: &backend
+  image: lasuite/drive-backend:latest
+  env_file: .env
+  depends_on:
+    postgresql:
+      condition: service_healthy
+    redis:
+      condition: service_started
+    rustfs:
+      condition: service_healthy
+
+services:
+  postgresql:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: drive
+      POSTGRES_USER: drive
+      POSTGRES_PASSWORD: change-me-db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d drive -U drive"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - postgresql:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7
+    volumes:
+      - redis:/data
+
+  rustfs:
+    image: rustfs/rustfs:1.0.0
+    environment:
+      RUSTFS_ACCESS_KEY: drive
+      RUSTFS_SECRET_KEY: change-me-s3
+      # The browser uploads files straight to the S3 server, from the Drive origin
+      RUSTFS_CORS_ALLOWED_ORIGINS: https://localhost:8083
+    # The browser uploads to this port, so it must be reachable from the browser's machine.
+    # It is bound to the loopback address because the demo S3 password is public.
+    ports:
+      - "127.0.0.1:9000:9000"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9000/health"]
+      interval: 2s
+      timeout: 10s
+      retries: 30
+    volumes:
+      - media:/data
+
+  createbucket:
+    image: amazon/aws-cli
+    environment:
+      AWS_ACCESS_KEY_ID: drive
+      AWS_SECRET_ACCESS_KEY: change-me-s3
+      AWS_DEFAULT_REGION: eu-east-1
+      AWS_ENDPOINT_URL: http://rustfs:9000
+    entrypoint: >
+      sh -c "
+      aws s3 mb s3://drive-media-storage;
+      aws s3api put-bucket-versioning --bucket drive-media-storage --versioning-configuration Status=Enabled"
+    depends_on:
+      rustfs:
+        condition: service_healthy
+
+  keycloak_postgresql:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: change-me-keycloak
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d keycloak -U keycloak"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    volumes:
+      - keycloak_postgresql:/var/lib/postgresql/data
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3.2
+    command:
+      - start-dev
+      - --import-realm
+      - --hostname=http://localhost:8082
+      - --hostname-strict=false
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak_postgresql:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: change-me-keycloak
+    ports:
+      - "127.0.0.1:8082:8080"
+    volumes:
+      - ./realm.json:/opt/keycloak/data/import/realm.json:ro
+    depends_on:
+      keycloak_postgresql:
+        condition: service_healthy
+
+  migrate:
+    <<: *backend
+    command: ["python", "manage.py", "migrate", "--no-input"]
+    restart: "no"
+
+  backend:
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      createbucket:
+        condition: service_completed_successfully
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      rustfs:
+        condition: service_healthy
+
+  celery:
+    <<: *backend
+    command: ["celery", "-A", "drive.celery_app", "worker", "-l", "INFO"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgresql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      rustfs:
+        condition: service_healthy
+
+  frontend:
+    image: lasuite/drive-frontend:latest
+
+  nginx:
+    image: nginx:1.27
+    ports:
+      - "127.0.0.1:8083:8083"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+    depends_on:
+      - backend
+      - frontend
+
+volumes:
+  postgresql:
+  redis:
+  media:
+  keycloak_postgresql:
