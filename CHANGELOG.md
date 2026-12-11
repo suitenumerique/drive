@@ -11,6 +11,11 @@ and this project adheres to
 ### Added
 
 - 🤖(agents) add AGENTS.md and AI skills
+- ⚡️(backend) cache the token introspections of the resource server
+
+### Changed
+
+- 🥅(backend) answer 503 when the token introspection is unavailable
 
 ### Fixed
 

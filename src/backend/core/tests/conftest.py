@@ -76,10 +76,7 @@ def resource_server_backend_setup(settings):
     """
     A fixture to create a user token for testing.
     """
-    assert (
-        settings.OIDC_RS_BACKEND_CLASS
-        == "lasuite.oidc_resource_server.backend.ResourceServerBackend"
-    )
+    assert settings.OIDC_RS_BACKEND_CLASS == "core.authentication.backends.ResourceServerBackend"
 
     settings.OIDC_RESOURCE_SERVER_ENABLED = True
     settings.OIDC_RS_CLIENT_ID = "some_client_id"

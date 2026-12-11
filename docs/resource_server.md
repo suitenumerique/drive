@@ -70,6 +70,7 @@ EXTERNAL_API_AUD_SETTINGS = {
         },
         "settings": {
             "throttle_excluded": True,
+            "introspection_cache_timeout": 60,
         },
     },
 }
@@ -82,11 +83,23 @@ With this configuration, for the requests of the `some_audience` audience:
 - `throttle_excluded` lifts the item creation rates (`API_ITEMS_CREATE_THROTTLE_RATE_BURST`
   and `API_ITEMS_CREATE_THROTTLE_RATE_SUSTAINED`), e.g. for a migration service creating many
   items on behalf of a user. The other rates still apply.
+- `introspection_cache_timeout` keeps the active token introspections of the audience in the
+  cache for that number of seconds, see [Token introspection](#token-introspection).
 
 Audiences without an entry keep the default behaviour.
 
 `EXTERNAL_API_AUD_ITEM_ATTRIBUTES` is deprecated: it is read only for the audiences that
 `EXTERNAL_API_AUD_SETTINGS` does not list, as their `item_attributes`.
+
+## Token introspection
+
+Drive sends the access token of a request to the introspection endpoint of the authorization server.
+
+- By default, Drive introspects every request. For an audience with an `introspection_cache_timeout` in `EXTERNAL_API_AUD_SETTINGS`, Drive keeps an active introspection in its cache for that number of seconds, and never after the token expires. During that time, Drive still accepts a token that the authorization server revoked.
+- When the authorization server does not answer, or answers a server error, the API returns a 503. The calling application can send the request again later.
+- `OIDC_TIMEOUT` (3 seconds by default) is the timeout of the introspection request. It also applies to the requests of the OIDC login.
+
+The cache and the 503 come from the default `OIDC_RS_BACKEND_CLASS`. Another backend class does not have them.
 
 ## Permissions
 
