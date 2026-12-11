@@ -37,6 +37,19 @@ if settings.PROMETHEUS_METRICS_ENABLED:
 
     urlpatterns += [path(METRICS_PATH.lstrip("/"), metrics_view, name="prometheus-metrics")]
 
+# MCP server and the OAuth authorization server of its AI clients, only on instances
+# that enable it. Clients look the metadata up at the root of the site.
+if settings.MCP_ENABLED:
+    from lasuite.future.mcp.urls import urlpatterns as mcp_urls
+    from lasuite.future.oauth_server.urls import api_urlpatterns as oauth_api_urls
+    from lasuite.future.oauth_server.urls import urlpatterns as oauth_urls
+
+    urlpatterns += [
+        *oauth_urls,
+        *mcp_urls,
+        path(f"api/{settings.API_VERSION}/", include(oauth_api_urls)),
+    ]
+
 if settings.LOAD_E2E_URLS:
     urlpatterns += [path("", include("e2e.urls"))]
 

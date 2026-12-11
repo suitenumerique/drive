@@ -34,7 +34,8 @@ dependencies = [
     "django-cors-headers==4.9.0",
     "django-countries==9.1.0",
     "django-filter==26.2",
-    "django-lasuite[all]==1.0.0",
+    # MCP branch of django-lasuite, until it is released: suitenumerique/django-lasuite#127
+    "django-lasuite[all] @ https://github.com/suitenumerique/django-lasuite/archive/56a10108bbca461d9b22fa798997eb18ebd3e410.tar.gz",
     "django-ltree==0.6.0",
     "django-parler==2.4",
     "django-prometheus==2.5.0",
