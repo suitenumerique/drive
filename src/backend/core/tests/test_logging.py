@@ -150,14 +150,18 @@ def test_logging_request_wopi_session(console_logs):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.oasis.opendocument.text": {
-                    "launch_url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.oasis.opendocument.text": {
+                        "launch_url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
                 },
+                "extensions": {},
             },
-            "extensions": {},
-            "vendorA": {"proof_keys": {}},
+            "clients": {
+                "vendorA": {"proof_keys": {}},
+            },
         },
     )
     user = factories.UserFactory()

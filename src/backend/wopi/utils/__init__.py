@@ -9,6 +9,7 @@ from django.core.cache import cache
 from core import models
 from wopi.exceptions import WopiRequestSignatureError
 from wopi.tasks.configure_wopi import (
+    LEGACY_WOPI_CONFIGURATION_CACHE_KEY,
     WOPI_CONFIGURATION_CACHE_KEY,
     WOPI_DEFAULT_CONFIGURATION,
 )
@@ -24,17 +25,14 @@ def is_item_wopi_supported(item, user, wopi_configuration=None):
 
 
 def _find_wopi_client_config(item, wopi_configuration):
-    """Find the WOPI client configuration matching the item extension or mimetype."""
-    result = None
+    """Find the default WOPI client configuration matching the item extension or mimetype."""
+    configuration = wopi_configuration["default"]
     # Extension must always be checked first. Filenames preserve case (REPORT.DOC),
     # while the discovery stores extensions in lowercase, so normalize the lookup.
     extension = item.extension.lower() if item.extension else None
-    if extension and extension in wopi_configuration["extensions"]:
-        result = wopi_configuration["extensions"][extension]
-    elif item.mimetype in wopi_configuration["mimetypes"]:
-        result = wopi_configuration["mimetypes"][item.mimetype]
-
-    return result
+    if extension and (entry := configuration["extensions"].get(extension)):
+        return entry
+    return configuration["mimetypes"].get(item.mimetype)
 
 
 def get_wopi_client_config(item, user, wopi_configuration=None):
@@ -73,7 +71,7 @@ def get_wopi_client_proof_keys(item):
     if not wopi_client_config:
         return None
 
-    return wopi_configuration[wopi_client_config["client"]]["proof_keys"]
+    return wopi_configuration["clients"][wopi_client_config["client"]]["proof_keys"]
 
 
 def get_wopi_configuration():
@@ -82,8 +80,30 @@ def get_wopi_configuration():
 
 
 def _load_wopi_configuration():
-    """Get the cached WOPI configuration, or None when it is not cached."""
-    return cache.get(WOPI_CONFIGURATION_CACHE_KEY)
+    """
+    Get the cached WOPI configuration, or None when it is not cached.
+
+    Until the configuration is cached under its new key after a deploy, the one cached
+    in the previous format is read: its clients only have their proof keys, so items
+    are opened with the default clients meanwhile.
+    """
+    wopi_configuration = cache.get(WOPI_CONFIGURATION_CACHE_KEY)
+    if wopi_configuration is not None:
+        return wopi_configuration
+
+    legacy_configuration = cache.get(LEGACY_WOPI_CONFIGURATION_CACHE_KEY)
+    if legacy_configuration is None:
+        return None
+
+    tables = ("extensions", "mimetypes")
+    return {
+        "default": {table: legacy_configuration.get(table, {}) for table in tables},
+        "clients": {
+            client: {"proof_keys": value.get("proof_keys", {}), "extensions": {}, "mimetypes": {}}
+            for client, value in legacy_configuration.items()
+            if client not in tables
+        },
+    }
 
 
 def compute_wopi_launch_url(launch_url, get_file_info_path, lang=None, session_id=None):

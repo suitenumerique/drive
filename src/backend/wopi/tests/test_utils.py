@@ -10,11 +10,15 @@ import pytest
 from core import models
 from core.factories import ItemFactory, UserFactory
 from wopi.exceptions import WopiRequestSignatureError
-from wopi.tasks.configure_wopi import WOPI_CONFIGURATION_CACHE_KEY
+from wopi.tasks.configure_wopi import (
+    LEGACY_WOPI_CONFIGURATION_CACHE_KEY,
+    WOPI_CONFIGURATION_CACHE_KEY,
+)
 from wopi.utils import (
     compute_wopi_launch_url,
     get_wopi_client_config,
     get_wopi_client_proof_keys,
+    get_wopi_configuration,
     is_item_wopi_supported,
 )
 
@@ -28,15 +32,18 @@ def test_is_item_wopi_supported():
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
-                    "url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
                 },
             },
-            "extensions": {
-                "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
-            },
+            "clients": {},
         },
     )
     item = ItemFactory(
@@ -104,15 +111,18 @@ def test_is_item_wopi_supported_not_ready_but_creator(upload_state):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
-                    "url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
                 },
             },
-            "extensions": {
-                "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
-            },
+            "clients": {},
         },
     )
     user = UserFactory()
@@ -134,15 +144,18 @@ def test_is_item_wopi_supported_suspicious_item(creator):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
-                    "url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
                 },
             },
-            "extensions": {
-                "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
-            },
+            "clients": {},
         },
     )
     user = UserFactory()
@@ -177,15 +190,18 @@ def test_is_item_wopi_supported_not_ready_but_not_creator(upload_state):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
-                    "url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
                 },
             },
-            "extensions": {
-                "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
-            },
+            "clients": {},
         },
     )
     user = UserFactory()
@@ -219,15 +235,18 @@ def test_is_item_wopi_supported_not_ready_anonymous_user(upload_state):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
-                    "url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
                 },
             },
-            "extensions": {
-                "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
-            },
+            "clients": {},
         },
     )
     user = AnonymousUser()
@@ -261,15 +280,18 @@ def test_is_item_wopi_supported_not_ready_none_user(upload_state):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
-                    "url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
                 },
             },
-            "extensions": {
-                "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
-            },
+            "clients": {},
         },
     )
     user = None
@@ -289,15 +311,18 @@ def test_get_wopi_client_config():
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
-                    "url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
                 },
             },
-            "extensions": {
-                "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
-            },
+            "clients": {},
         },
     )
     user = UserFactory()
@@ -359,10 +384,13 @@ def test_get_wopi_client_config_normalizes_uppercase_extension():
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {},
-            "extensions": {
-                "doc": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
+            "default": {
+                "mimetypes": {},
+                "extensions": {
+                    "doc": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
+                },
             },
+            "clients": {},
         },
     )
     user = UserFactory()
@@ -398,15 +426,18 @@ def test_get_wopi_client_config_not_ready_but_creator(upload_state):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
-                    "url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
                 },
             },
-            "extensions": {
-                "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
-            },
+            "clients": {},
         },
     )
     user = UserFactory()
@@ -456,15 +487,18 @@ def test_get_wopi_client_config_not_ready_but_not_creator(upload_state):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
-                    "url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
                 },
             },
-            "extensions": {
-                "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
-            },
+            "clients": {},
         },
     )
     user = UserFactory()
@@ -498,15 +532,18 @@ def test_get_wopi_client_config_not_ready_anonymous_user(upload_state):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
-                    "url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
                 },
             },
-            "extensions": {
-                "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
-            },
+            "clients": {},
         },
     )
     user = AnonymousUser()
@@ -538,15 +575,18 @@ def test_get_wopi_client_config_not_ready_none_user(upload_state):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
-                    "url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
                 },
             },
-            "extensions": {
-                "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
-            },
+            "clients": {},
         },
     )
     user = None
@@ -567,15 +607,18 @@ def test_get_wopi_client_config_suspicious_item(creator):
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
-                    "url": "https://vendorA.com/launch_url",
-                    "client": "vendorA",
+            "default": {
+                "mimetypes": {
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                        "url": "https://vendorA.com/launch_url",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
                 },
             },
-            "extensions": {
-                "docx": {"url": "https://vendorA.com/launch_url", "client": "vendorA"},
-            },
+            "clients": {},
         },
     )
     user = UserFactory()
@@ -589,23 +632,137 @@ def test_get_wopi_client_config_suspicious_item(creator):
     assert get_wopi_client_config(item, user) is None
 
 
-def test_get_wopi_client_proof_keys():
-    """The proof keys are the ones of the client handling the item."""
+DOCX_MIMETYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+VENDOR_A_DOCX = {"launch_url": "https://vendorA.com/docx", "client": "vendorA"}
+VENDOR_A_ODT = {"launch_url": "https://vendorA.com/odt", "client": "vendorA"}
+VENDOR_B_DOCX = {"launch_url": "https://vendorB.com/docx", "client": "vendorB"}
+VENDOR_B_MIMETYPE = {"launch_url": "https://vendorB.com/mimetype", "client": "vendorB"}
+
+
+def _set_wopi_configuration_with_two_clients():
+    """vendorA is the default client for docx files, vendorB also supports them."""
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         {
-            "mimetypes": {},
-            "extensions": {"docx": {"launch_url": "https://vendorA.com/edit", "client": "vendorA"}},
-            "vendorA": {"proof_keys": {"public_key": "vendorA key"}},
+            "default": {
+                "mimetypes": {},
+                "extensions": {"docx": VENDOR_A_DOCX, "odt": VENDOR_A_ODT},
+            },
+            "clients": {
+                "vendorA": {
+                    "proof_keys": {"public_key": "vendorA key"},
+                    "mimetypes": {},
+                    "extensions": {"docx": VENDOR_A_DOCX, "odt": VENDOR_A_ODT},
+                },
+                "vendorB": {
+                    "proof_keys": {"public_key": "vendorB key"},
+                    "mimetypes": {DOCX_MIMETYPE: VENDOR_B_MIMETYPE},
+                    "extensions": {"docx": VENDOR_B_DOCX},
+                },
+            },
         },
     )
 
-    docx = ItemFactory(type=models.ItemTypeChoices.FILE, filename="test.docx")
-    assert get_wopi_client_proof_keys(docx) == {"public_key": "vendorA key"}
 
-    # A configured WOPI without a client for the item has no proof keys to check.
-    pdf = ItemFactory(type=models.ItemTypeChoices.FILE, filename="test.pdf")
-    assert get_wopi_client_proof_keys(pdf) is None
+def test_get_wopi_client_config_default_client():
+    """Items open with the default client of their format, other clients supporting it."""
+    _set_wopi_configuration_with_two_clients()
+    item = ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        filename="test.docx",
+        mimetype=DOCX_MIMETYPE,
+    )
+
+    assert get_wopi_client_config(item, UserFactory()) == VENDOR_A_DOCX
+
+
+def test_get_wopi_client_config_item_without_extension():
+    """
+    An item without extension is only looked up by its mimetype, even when the
+    discovery has an edit action without extension attribute, stored under None.
+    """
+    entry = {"launch_url": "https://vendorA.com/edit", "client": "vendorA"}
+    cache.set(
+        WOPI_CONFIGURATION_CACHE_KEY,
+        {
+            "default": {"extensions": {None: entry}, "mimetypes": {"text/plain": entry}},
+            "clients": {"vendorA": {"proof_keys": {}, "extensions": {}, "mimetypes": {}}},
+        },
+    )
+    user = UserFactory()
+
+    def file_item(mimetype):
+        return ItemFactory(
+            type=models.ItemTypeChoices.FILE,
+            update_upload_state=models.ItemUploadStateChoices.READY,
+            filename="README",
+            mimetype=mimetype,
+        )
+
+    assert get_wopi_client_config(file_item("application/octet-stream"), user) is None
+    assert get_wopi_client_config(file_item("text/plain"), user) == entry
+
+
+def test_get_wopi_client_proof_keys():
+    """The proof keys are the ones of the default client of the item format."""
+    _set_wopi_configuration_with_two_clients()
+    item = ItemFactory(type=models.ItemTypeChoices.FILE, filename="test.docx")
+
+    assert get_wopi_client_proof_keys(item) == {"public_key": "vendorA key"}
+
+
+def _set_legacy_wopi_configuration():
+    """Cache a configuration in the format used before the per client tables."""
+    cache.set(
+        LEGACY_WOPI_CONFIGURATION_CACHE_KEY,
+        {
+            "mimetypes": {DOCX_MIMETYPE: VENDOR_A_DOCX},
+            "extensions": {"docx": VENDOR_A_DOCX},
+            "vendorA": {"proof_keys": {"public_key": "vendorA key"}},
+            "vendorB": {"proof_keys": {"public_key": "vendorB key"}},
+        },
+    )
+
+
+def test_get_wopi_configuration_legacy_format():
+    """Until the new configuration is cached, the legacy one is read, converted."""
+    _set_legacy_wopi_configuration()
+
+    assert get_wopi_configuration() == {
+        "default": {
+            "extensions": {"docx": VENDOR_A_DOCX},
+            "mimetypes": {DOCX_MIMETYPE: VENDOR_A_DOCX},
+        },
+        "clients": {
+            "vendorA": {
+                "proof_keys": {"public_key": "vendorA key"},
+                "extensions": {},
+                "mimetypes": {},
+            },
+            "vendorB": {
+                "proof_keys": {"public_key": "vendorB key"},
+                "extensions": {},
+                "mimetypes": {},
+            },
+        },
+    }
+
+
+def test_get_wopi_configuration_prefers_new_format():
+    """The legacy configuration is ignored once the new one is cached."""
+    _set_legacy_wopi_configuration()
+    _set_wopi_configuration_with_two_clients()
+
+    assert get_wopi_configuration() == cache.get(WOPI_CONFIGURATION_CACHE_KEY)
+
+
+def test_get_wopi_client_proof_keys_legacy_format():
+    """The proof keys of the legacy configuration verify the session requests."""
+    _set_legacy_wopi_configuration()
+    item = ItemFactory(type=models.ItemTypeChoices.FILE, filename="test.docx")
+
+    assert get_wopi_client_proof_keys(item) == {"public_key": "vendorA key"}
 
 
 def test_get_wopi_client_proof_keys_no_configuration():
@@ -614,6 +771,14 @@ def test_get_wopi_client_proof_keys_no_configuration():
 
     with pytest.raises(WopiRequestSignatureError, match="WOPI is not configured"):
         get_wopi_client_proof_keys(item)
+
+
+def test_get_wopi_client_proof_keys_item_not_supported():
+    """A configured WOPI without a client for the item has no proof keys to check."""
+    _set_wopi_configuration_with_two_clients()
+    item = ItemFactory(type=models.ItemTypeChoices.FILE, filename="test.pdf")
+
+    assert get_wopi_client_proof_keys(item) is None
 
 
 def test_compute_wopi_launch_url(settings):

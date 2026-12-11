@@ -6,6 +6,7 @@ import pytest
 import responses
 
 from wopi.tasks.configure_wopi import (
+    LEGACY_WOPI_CONFIGURATION_CACHE_KEY,
     WOPI_CONFIGURATION_CACHE_KEY,
     WOPI_DEFAULT_CONFIGURATION,
     configure_wopi_clients,
@@ -48,20 +49,36 @@ def test_configure_wopi_clients(settings):
 
     # pylint: disable=line-too-long
     assert cache.get(WOPI_CONFIGURATION_CACHE_KEY) == {
-        "mimetypes": {
-            "application/vnd.oasis.opendocument.text": {
-                "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
-                "client": "vendorA",
+        "default": {
+            "mimetypes": {
+                "application/vnd.oasis.opendocument.text": {
+                    "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
+                    "client": "vendorA",
+                },
+            },
+            "extensions": {
+                "odt": {
+                    "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
+                    "client": "vendorA",
+                },
             },
         },
-        "extensions": {
-            "odt": {
-                "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
-                "client": "vendorA",
+        "clients": {
+            "vendorA": {
+                "proof_keys": {},
+                "mimetypes": {
+                    "application/vnd.oasis.opendocument.text": {
+                        "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "odt": {
+                        "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
+                        "client": "vendorA",
+                    },
+                },
             },
-        },
-        "vendorA": {
-            "proof_keys": {},
         },
     }
 
@@ -109,37 +126,55 @@ def test_configure_wopi_clients_with_proof_keys(settings):
 
     # pylint: disable=line-too-long
     assert cache.get(WOPI_CONFIGURATION_CACHE_KEY) == {
-        "mimetypes": {
-            "application/vnd.oasis.opendocument.text": {
-                "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
-                "client": "vendorA",
+        "default": {
+            "mimetypes": {
+                "application/vnd.oasis.opendocument.text": {
+                    "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
+                    "client": "vendorA",
+                },
+            },
+            "extensions": {
+                "odt": {
+                    "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
+                    "client": "vendorA",
+                },
             },
         },
-        "extensions": {
-            "odt": {
-                "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
-                "client": "vendorA",
-            },
-        },
-        "vendorA": {
-            "proof_keys": {
-                "old_public_key": b"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA04SCCYR0PEvAAVGxNyua\neYwNQ9gOsnbQaC4jQF0CEPSkW9Aj/y8y6rwEoHRBJmGeoiemd+0XEWi1LPFeCo+7\nC98VsPqWS4kPPx4mVJWTGSR8Do9/CMm4Ezs/bxj2Y/aNIuEwMOdVTSlR8woDt73D\nkwOTDbpSOrOk5ras63yCNu4tLk5xexW6I8vkykRXjJtU59BCzrQzBwwSAlHUTkiZ\nyXW8tqtELEkRoMWMSaOE5y89v+SsJbmNpKqI8uIKXKgaY6vtjYpS+TjcED5M40J6\nJDjy50uc8zXTAy0UqUI+G5hho70fKSTgs4D+oljG2T1amUoFNyKCnVW8q1O6IeLm\n+wIDAQAB\n-----END PUBLIC KEY-----\n",
-                "public_key": b"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA04SCCYR0PEvAAVGxNyua\neYwNQ9gOsnbQaC4jQF0CEPSkW9Aj/y8y6rwEoHRBJmGeoiemd+0XEWi1LPFeCo+7\nC98VsPqWS4kPPx4mVJWTGSR8Do9/CMm4Ezs/bxj2Y/aNIuEwMOdVTSlR8woDt73D\nkwOTDbpSOrOk5ras63yCNu4tLk5xexW6I8vkykRXjJtU59BCzrQzBwwSAlHUTkiZ\nyXW8tqtELEkRoMWMSaOE5y89v+SsJbmNpKqI8uIKXKgaY6vtjYpS+TjcED5M40J6\nJDjy50uc8zXTAy0UqUI+G5hho70fKSTgs4D+oljG2T1amUoFNyKCnVW8q1O6IeLm\n+wIDAQAB\n-----END PUBLIC KEY-----\n",
+        "clients": {
+            "vendorA": {
+                "proof_keys": {
+                    "old_public_key": b"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA04SCCYR0PEvAAVGxNyua\neYwNQ9gOsnbQaC4jQF0CEPSkW9Aj/y8y6rwEoHRBJmGeoiemd+0XEWi1LPFeCo+7\nC98VsPqWS4kPPx4mVJWTGSR8Do9/CMm4Ezs/bxj2Y/aNIuEwMOdVTSlR8woDt73D\nkwOTDbpSOrOk5ras63yCNu4tLk5xexW6I8vkykRXjJtU59BCzrQzBwwSAlHUTkiZ\nyXW8tqtELEkRoMWMSaOE5y89v+SsJbmNpKqI8uIKXKgaY6vtjYpS+TjcED5M40J6\nJDjy50uc8zXTAy0UqUI+G5hho70fKSTgs4D+oljG2T1amUoFNyKCnVW8q1O6IeLm\n+wIDAQAB\n-----END PUBLIC KEY-----\n",
+                    "public_key": b"-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA04SCCYR0PEvAAVGxNyua\neYwNQ9gOsnbQaC4jQF0CEPSkW9Aj/y8y6rwEoHRBJmGeoiemd+0XEWi1LPFeCo+7\nC98VsPqWS4kPPx4mVJWTGSR8Do9/CMm4Ezs/bxj2Y/aNIuEwMOdVTSlR8woDt73D\nkwOTDbpSOrOk5ras63yCNu4tLk5xexW6I8vkykRXjJtU59BCzrQzBwwSAlHUTkiZ\nyXW8tqtELEkRoMWMSaOE5y89v+SsJbmNpKqI8uIKXKgaY6vtjYpS+TjcED5M40J6\nJDjy50uc8zXTAy0UqUI+G5hho70fKSTgs4D+oljG2T1amUoFNyKCnVW8q1O6IeLm\n+wIDAQAB\n-----END PUBLIC KEY-----\n",
+                },
+                "mimetypes": {
+                    "application/vnd.oasis.opendocument.text": {
+                        "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
+                        "client": "vendorA",
+                    },
+                },
+                "extensions": {
+                    "odt": {
+                        "launch_url": "http://localhost:9980/browser/0968141f2c/cool.html?",
+                        "client": "vendorA",
+                    },
+                },
             },
         },
     }
 
 
 def test_configure_wopi_clients_no_clients_configured(settings):
-    """Without any client, the cached configuration is removed."""
+    """Without any client, the cached configurations are removed, the legacy one included."""
 
     settings.WOPI_CLIENTS = []
     settings.WOPI_CLIENTS_CONFIGURATION = {}
-    cache.set(WOPI_CONFIGURATION_CACHE_KEY, {"extensions": {}, "mimetypes": {}})
+    cache.set(WOPI_CONFIGURATION_CACHE_KEY, {"default": {}, "clients": {}})
+    cache.set(LEGACY_WOPI_CONFIGURATION_CACHE_KEY, {"extensions": {}, "mimetypes": {}})
 
     configure_wopi_clients()
 
     assert cache.get(WOPI_CONFIGURATION_CACHE_KEY) is None
+    assert cache.get(LEGACY_WOPI_CONFIGURATION_CACHE_KEY) is None
 
 
 @responses.activate
@@ -166,15 +201,70 @@ def test_configure_wopi_clients_request_failing(settings):
         configure_wopi_clients()
 
 
-ODT_DISCOVERY = """
+@responses.activate
+def test_configure_wopi_clients_several_clients(settings):
+    """
+    When several clients support the same extension, the last one is the default
+    client for it, but every client keeps its own extensions and mimetypes.
+    """
+
+    settings.WOPI_CLIENTS = ["vendorA", "vendorB"]
+    settings.WOPI_CLIENTS_CONFIGURATION = {
+        "vendorA": {"discovery_url": "https://vendorA.com/hosting/discovery"},
+        "vendorB": {"discovery_url": "https://vendorB.com/hosting/discovery"},
+    }
+
+    responses.add(
+        responses.GET,
+        "https://vendorA.com/hosting/discovery",
+        body="""
 <wopi-discovery>
     <net-zone name="external-http">
         <app name="writer">
             <action ext="odt" name="edit" urlsrc="https://vendorA.com/edit?"/>
+            <action ext="rtf" name="edit" urlsrc="https://vendorA.com/edit?"/>
         </app>
     </net-zone>
 </wopi-discovery>
-"""
+""",
+    )
+    responses.add(
+        responses.GET,
+        "https://vendorB.com/hosting/discovery",
+        body="""
+<wopi-discovery>
+    <net-zone name="external-http">
+        <app name="writer">
+            <action ext="odt" name="edit" urlsrc="https://vendorB.com/edit?"/>
+        </app>
+    </net-zone>
+</wopi-discovery>
+""",
+    )
+
+    configure_wopi_clients()
+
+    vendor_a_odt = {"launch_url": "https://vendorA.com/edit?", "client": "vendorA"}
+    vendor_a_rtf = {"launch_url": "https://vendorA.com/edit?", "client": "vendorA"}
+    vendor_b_odt = {"launch_url": "https://vendorB.com/edit?", "client": "vendorB"}
+    assert cache.get(WOPI_CONFIGURATION_CACHE_KEY) == {
+        "default": {
+            "mimetypes": {},
+            "extensions": {"odt": vendor_b_odt, "rtf": vendor_a_rtf},
+        },
+        "clients": {
+            "vendorA": {
+                "proof_keys": {},
+                "mimetypes": {},
+                "extensions": {"odt": vendor_a_odt, "rtf": vendor_a_rtf},
+            },
+            "vendorB": {
+                "proof_keys": {},
+                "mimetypes": {},
+                "extensions": {"odt": vendor_b_odt},
+            },
+        },
+    }
 
 
 @responses.activate
@@ -189,13 +279,24 @@ def test_configure_wopi_clients_keeps_configuration_on_failure(settings):
         "vendorB": {"discovery_url": "https://vendorB.com/hosting/discovery"},
     }
     previous_configuration = {
-        "mimetypes": {},
-        "extensions": {"odt": {"launch_url": "old", "client": "vendorA"}},
-        "vendorA": {"proof_keys": {}},
+        "default": {"extensions": {"odt": {"launch_url": "old", "client": "vendorA"}}},
+        "clients": {"vendorA": {"proof_keys": {}}},
     }
     cache.set(WOPI_CONFIGURATION_CACHE_KEY, previous_configuration)
 
-    responses.add(responses.GET, "https://vendorA.com/hosting/discovery", body=ODT_DISCOVERY)
+    responses.add(
+        responses.GET,
+        "https://vendorA.com/hosting/discovery",
+        body="""
+<wopi-discovery>
+    <net-zone name="external-http">
+        <app name="writer">
+            <action ext="odt" name="edit" urlsrc="https://vendorA.com/edit?"/>
+        </app>
+    </net-zone>
+</wopi-discovery>
+""",
+    )
     responses.add(responses.GET, "https://vendorB.com/hosting/discovery", status=500)
 
     with pytest.raises(RuntimeError, match="wopi client vendorB is invalid"):
@@ -211,8 +312,23 @@ def test_configure_wopi_clients_does_not_change_default_configuration(settings):
     settings.WOPI_CLIENTS_CONFIGURATION = {
         "vendorA": {"discovery_url": "https://vendorA.com/hosting/discovery"},
     }
-    responses.add(responses.GET, "https://vendorA.com/hosting/discovery", body=ODT_DISCOVERY)
+    responses.add(
+        responses.GET,
+        "https://vendorA.com/hosting/discovery",
+        body="""
+<wopi-discovery>
+    <net-zone name="external-http">
+        <app name="writer">
+            <action ext="odt" name="edit" urlsrc="https://vendorA.com/edit?"/>
+        </app>
+    </net-zone>
+</wopi-discovery>
+""",
+    )
 
     configure_wopi_clients()
 
-    assert WOPI_DEFAULT_CONFIGURATION == {"mimetypes": {}, "extensions": {}}
+    assert WOPI_DEFAULT_CONFIGURATION == {
+        "default": {"mimetypes": {}, "extensions": {}},
+        "clients": {},
+    }

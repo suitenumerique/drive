@@ -15,10 +15,19 @@ from defusedxml.ElementTree import fromstring
 
 from drive.celery_app import app as celery_app
 
-WOPI_CONFIGURATION_CACHE_KEY = "wopi_configuration"
+# Versioned, so a deploy never reads a configuration cached in a previous format.
+WOPI_CONFIGURATION_CACHE_KEY = "wopi_configuration_v2"
+# Read, converted, until the configuration is cached under the new key after a deploy.
+LEGACY_WOPI_CONFIGURATION_CACHE_KEY = "wopi_configuration"
+# "default" maps each extension and mimetype to the last client in WOPI_CLIENTS
+# supporting it. "clients" keeps the full configuration of every client, so the
+# formats a given client supports can be looked up.
 WOPI_DEFAULT_CONFIGURATION = {
-    "mimetypes": {},
-    "extensions": {},
+    "default": {
+        "mimetypes": {},
+        "extensions": {},
+    },
+    "clients": {},
 }
 
 
@@ -41,10 +50,11 @@ def setup_periodic_tasks(sender: Celery, **kwargs):
 @celery_app.task
 def configure_wopi_clients():
     """Configure wopi clients from discovery url."""
-    # Without any client, WOPI is disabled: the cached configuration is removed, so no
-    # item is offered to an editor anymore and the WOPI requests are rejected.
+    # Without any client, WOPI is disabled: the cached configurations are removed, the
+    # legacy one included as it is read meanwhile, so no item is offered to an editor
+    # anymore and the WOPI requests are rejected.
     if not settings.WOPI_CLIENTS:
-        cache.delete(WOPI_CONFIGURATION_CACHE_KEY)
+        cache.delete_many([WOPI_CONFIGURATION_CACHE_KEY, LEGACY_WOPI_CONFIGURATION_CACHE_KEY])
         return
 
     # Built in full before being cached: the configuration in use stays whole while
@@ -96,15 +106,18 @@ def _configure_wopi_client_from_discovery(wopi_configuration, client, discovery_
     if net_zone is None:
         raise RuntimeError(f"net-zone element not found in discovery url for wopi client {client}")
 
-    wopi_configuration[client] = {
+    default_configuration = wopi_configuration["default"]
+    client_configuration = {
         "proof_keys": _parse_proof_keys(root),
+        "mimetypes": {},
+        "extensions": {},
     }
+    wopi_configuration["clients"][client] = client_configuration
 
     for table, key, launch_url in _iter_edit_actions(net_zone):
-        wopi_configuration[table][key] = {
-            "launch_url": launch_url,
-            "client": client,
-        }
+        entry = {"launch_url": launch_url, "client": client}
+        default_configuration[table][key] = entry
+        client_configuration[table][key] = entry
 
 
 def _parse_proof_keys(root):
