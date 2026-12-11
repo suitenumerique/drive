@@ -38,6 +38,45 @@ import { useItemActionMenuItems } from "../../hooks/useItemActionMenuItems";
 import { useAppRestrictionUpdated } from "../app-view/useAppRestrictionUpdated";
 import { useSelectionStore } from "../../stores/selectionStore";
 
+const onExplorerTreeRowKeyDown = (
+  event: React.KeyboardEvent<HTMLDivElement>,
+) => {
+  // The tree captures Tab to leave the widget. Tab from a row goes to its
+  // action button, and Shift+Tab from that button goes back to the row.
+  const inActions = !!(event.target as Element).closest(
+    ".explorer__tree__item__actions",
+  );
+
+  if (event.key === "Tab") {
+    const hasActionButton = !!event.currentTarget.querySelector(
+      ".explorer__tree__item__actions button",
+    );
+    if (!event.shiftKey && !inActions && hasActionButton) {
+      event.stopPropagation();
+      return;
+    }
+    // The row has tabIndex -1, so the browser's Shift+Tab would land on the
+    // tree container instead of the row.
+    if (event.shiftKey && inActions) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.currentTarget.focus();
+    }
+    return;
+  }
+
+  if (inActions) {
+    event.stopPropagation();
+    return;
+  }
+
+  if (event.key === "Enter" && event.target === event.currentTarget) {
+    event.currentTarget
+      .querySelector<HTMLElement>(".explorer__tree__item__content")
+      ?.click();
+  }
+};
+
 export const ExplorerTree = () => {
   const move = useMoveItems();
   const moveConfirmationModal = useModal();
@@ -53,6 +92,7 @@ export const ExplorerTree = () => {
     OpenMap | undefined
   >(undefined);
 
+  const { t } = useTranslation();
   const { itemId, treeIsInitialized } = useGlobalExplorer();
   const selectionStore = useSelectionStore();
   const updateAppAfterRestriction = useAppRestrictionUpdated();
@@ -136,76 +176,82 @@ export const ExplorerTree = () => {
     <div className="explorer__tree">
       <ExplorerTreeActions />
       <HorizontalSeparator withPadding={false} />
-      <ExplorerTreeNavDefault />
+      <nav
+        className="explorer__tree__locations"
+        aria-label={t("explorer.tree.locations")}
+      >
+        <ExplorerTreeNavDefault />
 
-      {initialOpenState && (
-        <TreeView
-          selectedNodeId={defaultSelectedNodeId}
-          afterMove={handleMove}
-          beforeMove={(moveResult, moveCallback) => {
-            // TODO: this comes from the tree in the ui-kit, it needs to be explained in the documentation
-            if (!moveResult.newParentId || !moveResult.oldParentId) {
-              return;
-            }
+        {initialOpenState && (
+          <TreeView
+            rowProps={{ onKeyDown: onExplorerTreeRowKeyDown }}
+            selectedNodeId={defaultSelectedNodeId}
+            afterMove={handleMove}
+            beforeMove={(moveResult, moveCallback) => {
+              // TODO: this comes from the tree in the ui-kit, it needs to be explained in the documentation
+              if (!moveResult.newParentId || !moveResult.oldParentId) {
+                return;
+              }
 
-            const parentEntry = treeContext?.treeData.getNode(
-              moveResult.newParentId,
-            ) as Item | undefined;
-            const parent = parentEntry
-              ? getDropTarget(parentEntry)
-              : undefined;
-            const oldParent = treeContext?.treeData.getNode(
-              moveResult.oldParentId,
-            ) as Item | undefined;
+              const parentEntry = treeContext?.treeData.getNode(
+                moveResult.newParentId,
+              ) as Item | undefined;
+              const parent = parentEntry
+                ? getDropTarget(parentEntry)
+                : undefined;
+              const oldParent = treeContext?.treeData.getNode(
+                moveResult.oldParentId,
+              ) as Item | undefined;
 
-            if (!parent || !oldParent) {
-              return;
-            }
+              if (!parent || !oldParent) {
+                return;
+              }
 
-            const oldParentPath = oldParent.path.split(".");
-            const parentPath = parent.path.split(".");
+              const oldParentPath = oldParent.path.split(".");
+              const parentPath = parent.path.split(".");
 
-            // If the workspace is the same as the old workspace, we don't need to confirm the move
-            if (parentPath[0] === oldParentPath[0]) {
-              moveCallback();
-              return;
-            }
+              // If the workspace is the same as the old workspace, we don't need to confirm the move
+              if (parentPath[0] === oldParentPath[0]) {
+                moveCallback();
+                return;
+              }
 
-            setMoveState({
-              moveCallback,
-              sourceItem: oldParent,
-              targetItem: parent,
-            });
-            moveConfirmationModal.open();
-          }}
-          canDrag={(args) => {
-            const item = args.value as TreeItem;
-            if (item.nodeType !== TreeViewNodeTypeEnum.NODE) {
-              return false;
-            }
+              setMoveState({
+                moveCallback,
+                sourceItem: oldParent,
+                targetItem: parent,
+              });
+              moveConfirmationModal.open();
+            }}
+            canDrag={(args) => {
+              const item = args.value as TreeItem;
+              if (item.nodeType !== TreeViewNodeTypeEnum.NODE) {
+                return false;
+              }
 
-            return item.abilities?.move ?? false;
-          }}
-          paddingTop={0}
-          canDrop={(args) => {
-            const parent = args.parentNode?.data.value as Item | undefined;
-            const activeItem = args.dragNodes[0].data.value as Item;
-            const canDropResult = parent ? canDrop(activeItem, parent) : true;
+              return item.abilities?.move ?? false;
+            }}
+            paddingTop={0}
+            canDrop={(args) => {
+              const parent = args.parentNode?.data.value as Item | undefined;
+              const activeItem = args.dragNodes[0].data.value as Item;
+              const canDropResult = parent ? canDrop(activeItem, parent) : true;
 
-            const result =
-              args.index === 0 &&
-              args.parentNode?.willReceiveDrop === true &&
-              canDropResult;
+              const result =
+                args.index === 0 &&
+                args.parentNode?.willReceiveDrop === true &&
+                canDropResult;
 
-            return result;
-          }}
-          renderNode={(props) => (
-            <ExplorerTreeItem {...props} getMenuItems={getMenuItems} />
-          )}
-          rootNodeId={"root"}
-        />
-      )}
-      <ExplorerTreeNav />
+              return result;
+            }}
+            renderNode={(props) => (
+              <ExplorerTreeItem {...props} getMenuItems={getMenuItems} />
+            )}
+            rootNodeId={"root"}
+          />
+        )}
+        <ExplorerTreeNav />
+      </nav>
       {actionModals}
       {moveState && moveConfirmationModal.isOpen && (
         <ExplorerTreeMoveConfirmationModal
@@ -259,15 +305,15 @@ export const ExplorerTreeNavDefault = () => {
     initTree();
   }, [initTree]);
 
-  if (!nodes) {
+  if (nodes.length === 0) {
     return null;
   }
 
   return (
-    <div className="explorer__tree__nav">
+    <ul className="explorer__tree__nav">
       {nodes.map((node) => (
         <ExplorerTreeNavItem key={node.id} {...node} />
       ))}
-    </div>
+    </ul>
   );
 };

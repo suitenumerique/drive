@@ -14,6 +14,7 @@ and this project adheres to
 
 ### Fixed
 
+- ♿️(frontend) expose file locations as links and mark the current page
 - 🐛(frontend) remove leading dot from file extension in File type column
 - 🔒️(wopi) keep WOPI access tokens in their own cache namespace
 - ♿️(frontend) give the search filters a heading and named reset rows

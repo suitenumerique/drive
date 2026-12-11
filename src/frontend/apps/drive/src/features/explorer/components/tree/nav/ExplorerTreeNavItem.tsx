@@ -2,6 +2,7 @@ import { TreeItem } from "@/features/drivers/types";
 import { useTreeContext } from "@gouvfr-lasuite/ui-components";
 import { useRouter } from "next/router";
 import { useGlobalExplorer } from "../../GlobalExplorerContext";
+import { isUnmodifiedPrimaryClick } from "../explorerTreeItemActivation";
 
 type ExplorerTreeNavItemProps = {
   icon: React.ReactNode;
@@ -19,21 +20,31 @@ export const ExplorerTreeNavItem = ({
   const router = useRouter();
   const isActive = router.pathname === route;
 
-  const handleClick = () => {
+  // Ctrl, Cmd or Shift click keeps the native link behavior (new tab or
+  // window). Only a plain click navigates inside the app.
+  const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isUnmodifiedPrimaryClick(event)) {
+      return;
+    }
+    event.preventDefault();
     router.push(route);
     treeContext?.treeData?.setSelectedNode(undefined);
     setIsLeftPanelOpen(false);
   };
 
   return (
-    <div
-      className={`explorer__tree__nav__item ${isActive ? "active" : ""}`}
-      onClick={handleClick}
-      aria-label={label}
-      role="link"
-    >
-      <div className="explorer__tree__nav__item__icon">{icon}</div>
-      <div className="explorer__tree__nav__item__label">{label}</div>
-    </div>
+    <li>
+      <a
+        href={route}
+        className={`explorer__tree__nav__item ${isActive ? "active" : ""}`}
+        aria-current={isActive ? "page" : undefined}
+        onClick={handleClick}
+      >
+        <span className="explorer__tree__nav__item__icon" aria-hidden="true">
+          {icon}
+        </span>
+        <span className="explorer__tree__nav__item__label">{label}</span>
+      </a>
+    </li>
   );
 };
