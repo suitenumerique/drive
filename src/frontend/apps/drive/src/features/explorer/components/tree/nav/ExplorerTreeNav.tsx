@@ -17,11 +17,11 @@ export const ExplorerTreeNav = () => {
   return (
     <div className="explorer__tree__nav__container">
       <HorizontalSeparator withPadding={false} />
-      <div className="explorer__tree__nav">
+      <ul className="explorer__tree__nav">
         {navItems.map((item) => (
           <ExplorerTreeNavItem key={item.label} {...item} />
         ))}
-      </div>
+      </ul>
     </div>
   );
 };

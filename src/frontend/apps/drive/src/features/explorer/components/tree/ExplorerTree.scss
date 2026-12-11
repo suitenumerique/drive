@@ -44,9 +44,26 @@ $tablet: map.get($themes, "default", "globals", "breakpoints", "tablet");
     align-items: center;
     gap: var(--c--globals--spacings--xs);
     flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  &__icon {
+    display: flex;
+    align-items: center;
+    gap: var(--c--globals--spacings--xs);
+    flex-shrink: 0;
   }
 
   &__actions {
@@ -64,12 +81,31 @@ $tablet: map.get($themes, "default", "globals", "breakpoints", "tablet");
       display: flex;
     }
 
+    // The row clips anything drawn outside the button. The offset is set at
+    // rest so the button transition does not animate the outline inward.
+    &__button-more {
+      outline-offset: -2px;
+
+      &:focus-visible {
+        outline: 2px solid
+          var(--c--contextuals--border--semantic--brand--primary);
+        box-shadow: none;
+      }
+    }
+
     &__button-add {
       width: 18px !important;
       height: 18px !important;
       padding: 0;
       border-radius: 2px;
     }
+  }
+}
+
+.c__tree-view--row:focus,
+.c__tree-view--row:focus-within {
+  .explorer__tree__item__actions {
+    display: flex;
   }
 }
 
@@ -81,12 +117,15 @@ $tablet: map.get($themes, "default", "globals", "breakpoints", "tablet");
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-top: 0.75rem;
+  margin: 0.75rem 0 0;
   padding: 0 12px;
+  list-style: none;
 
   &__item {
     cursor: pointer;
     display: flex;
+    width: 100%;
+    box-sizing: border-box;
     border-radius: 4px;
     align-items: center;
     gap: var(--c--globals--spacings--xs);
@@ -95,6 +134,7 @@ $tablet: map.get($themes, "default", "globals", "breakpoints", "tablet");
     font-size: var(--c--globals--font--sizes--sm);
     color: var(--c--contextuals--content--semantic--neutral--primary);
     font-weight: 500;
+    text-decoration: none;
 
     &.active {
       background-color: var(
@@ -107,6 +147,12 @@ $tablet: map.get($themes, "default", "globals", "breakpoints", "tablet");
       background-color: var(
         --c--contextuals--background--semantic--contextual--primary
       );
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 2px
+        var(--c--contextuals--border--semantic--brand--primary);
     }
 
     &__icon {
@@ -122,6 +168,13 @@ $tablet: map.get($themes, "default", "globals", "breakpoints", "tablet");
   display: flex;
   flex-direction: column;
   height: 100%;
+
+  &__locations {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
 
   &__nav {
     padding: 0 12px;
