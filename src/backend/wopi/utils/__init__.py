@@ -56,16 +56,25 @@ def get_wopi_client_config(item, user, wopi_configuration=None):
     return _find_wopi_client_config(item, wopi_configuration)
 
 
-def get_wopi_client_proof_keys(item):
+def get_wopi_client_proof_keys(item, wopi_client=None):
     """
-    Get the proof keys of the WOPI client handling the item, whatever its upload state.
+    Get the proof keys of the WOPI client a session was opened with. Without a client,
+    use the client handling the item, whatever its upload state.
 
-    Requests cannot be verified without the WOPI configuration, so they are rejected.
-    Only a configured client without proof keys lets requests through unverified.
+    Requests cannot be verified without the WOPI configuration, or when the client of
+    the session is not configured anymore, so they are rejected. Only a configured
+    client without proof keys lets requests through unverified.
     """
     wopi_configuration = _load_wopi_configuration()
     if wopi_configuration is None:
         raise WopiRequestSignatureError("WOPI is not configured, request rejected")
+
+    if wopi_client:
+        if wopi_client not in wopi_configuration["clients"]:
+            raise WopiRequestSignatureError(
+                f"WOPI client {wopi_client} of the session is not configured, request rejected"
+            )
+        return wopi_configuration["clients"][wopi_client]["proof_keys"]
 
     wopi_client_config = _find_wopi_client_config(item, wopi_configuration)
     if not wopi_client_config:

@@ -54,6 +54,9 @@ class AccessUserItem:
 
     item: Item
     user: AbstractUser
+    # The WOPI client the session was opened with, so the client handling the item can
+    # change without breaking the sessions already open. None when not opened by an editor.
+    wopi_client: str | None = None
 
     def to_dict(self):
         """Convert the access user item to a dictionary"""
@@ -61,6 +64,7 @@ class AccessUserItem:
             "item": str(self.item.id),
             "user": str(self.user.id) if not self.user.is_anonymous else None,
             "unlocked_link_items": sorted(getattr(self.user, "unlocked_link_items", ())),
+            "wopi_client": self.wopi_client,
         }
 
     @classmethod
@@ -69,7 +73,11 @@ class AccessUserItem:
         try:
             user = User.objects.get(id=UUID(data["user"])) if data["user"] else AnonymousUser()
             user.unlocked_link_items = set(data.get("unlocked_link_items", []))
-            return cls(item=Item.objects.get(id=UUID(data["item"])), user=user)
+            return cls(
+                item=Item.objects.get(id=UUID(data["item"])),
+                user=user,
+                wopi_client=data.get("wopi_client"),
+            )
         except (Item.DoesNotExist, User.DoesNotExist) as error:
             raise AccessUserItemNotFoundError("Resource not found") from error
         except (KeyError, ValueError) as error:
@@ -85,7 +93,11 @@ class AccessUserItemService:
         return token_urlsafe()
 
     def insert_new_access(
-        self, item: Item, user: AbstractUser, ttl: int | None = None
+        self,
+        item: Item,
+        user: AbstractUser,
+        ttl: int | None = None,
+        wopi_client: str | None = None,
     ) -> tuple[str, int]:
         """
         Insert a new access token for the user and item. Return an access_token and access_token_ttl
@@ -93,6 +105,9 @@ class AccessUserItemService:
 
         ttl overrides the default WOPI_ACCESS_TOKEN_TIMEOUT lifetime. Pass a short
         ttl for one-shot uses (server-to-server conversion source download, etc.).
+
+        wopi_client is the WOPI client opening the session: its proof keys verify the
+        requests of the whole session, whatever client handles the item later.
         """
         abilities = item.get_abilities(user)
         if not abilities["retrieve"]:
@@ -100,7 +115,7 @@ class AccessUserItemService:
 
         effective_ttl = ttl if ttl is not None else settings.WOPI_ACCESS_TOKEN_TIMEOUT
         token = self.generate_token()
-        access_user_item = AccessUserItem(item=item, user=user)
+        access_user_item = AccessUserItem(item=item, user=user, wopi_client=wopi_client)
         token_eol = timezone.now() + timedelta(seconds=effective_ttl)
         cache.set(
             f"{ACCESS_CACHE_KEY_PREFIX}{token}",

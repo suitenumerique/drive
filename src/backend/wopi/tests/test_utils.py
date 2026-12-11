@@ -763,14 +763,31 @@ def test_get_wopi_client_proof_keys_legacy_format():
     item = ItemFactory(type=models.ItemTypeChoices.FILE, filename="test.docx")
 
     assert get_wopi_client_proof_keys(item) == {"public_key": "vendorA key"}
+    assert get_wopi_client_proof_keys(item, wopi_client="vendorB") == {"public_key": "vendorB key"}
 
 
-def test_get_wopi_client_proof_keys_no_configuration():
+@pytest.mark.parametrize("wopi_client", [None, "vendorA"])
+def test_get_wopi_client_proof_keys_no_configuration(wopi_client):
     """Requests cannot be verified, and are rejected, when WOPI is not configured."""
     item = ItemFactory(type=models.ItemTypeChoices.FILE, filename="test.docx")
 
     with pytest.raises(WopiRequestSignatureError, match="WOPI is not configured"):
-        get_wopi_client_proof_keys(item)
+        get_wopi_client_proof_keys(item, wopi_client=wopi_client)
+
+
+@pytest.mark.parametrize(
+    "wopi_client,expected",
+    [
+        (None, {"public_key": "vendorA key"}),
+        ("vendorB", {"public_key": "vendorB key"}),
+    ],
+)
+def test_get_wopi_client_proof_keys_session_client(wopi_client, expected):
+    """The proof keys are the ones of the client the session was opened with."""
+    _set_wopi_configuration_with_two_clients()
+    item = ItemFactory(type=models.ItemTypeChoices.FILE, filename="test.docx")
+
+    assert get_wopi_client_proof_keys(item, wopi_client=wopi_client) == expected
 
 
 def test_get_wopi_client_proof_keys_item_not_supported():

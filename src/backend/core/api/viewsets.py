@@ -2254,7 +2254,9 @@ class ItemViewSet(
             )
 
         service = access_service.AccessUserItemService()
-        access_token, access_token_ttl = service.insert_new_access(item, request.user)
+        access_token, access_token_ttl = service.insert_new_access(
+            item, request.user, wopi_client=wopi_client["client"]
+        )
 
         get_file_info = reverse("files-detail", kwargs={"pk": item.id})
         language = (

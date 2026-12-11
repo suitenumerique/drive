@@ -27,6 +27,7 @@ and this project adheres to
 - ⚡️(backend) speed up nb_accesses cache invalidation on large subtrees
 - 🐛(wopi) keep the WOPI configuration whole while it is refreshed
 - 🔒️(wopi) reject the WOPI requests when WOPI is not configured
+- 🐛(wopi) keep the client of a session for its whole duration
 
 ## [v1.2.0] - 2026-12-02
 

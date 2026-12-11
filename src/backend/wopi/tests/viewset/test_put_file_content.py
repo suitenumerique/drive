@@ -503,3 +503,39 @@ def test_put_file_content_posthog_event(settings):
 
     assert response.status_code == 200
     mock_capture.assert_called_once_with("item_edited", user, {"wopi_client": "vendorA"}, item=item)
+
+
+@pytest.mark.usefixtures("configure_wopi_clients")
+def test_put_file_content_posthog_event_session_wopi_client(settings):
+    """The 'item_edited' event names the client the session was opened with."""
+    settings.POSTHOG_KEY = "fake-key"
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        filename="wopi_test.txt",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        size=0,
+    )
+    user = factories.UserFactory()
+    factories.UserItemAccessFactory(item=item, user=user, role=models.RoleChoices.EDITOR)
+    access_token, _ = AccessUserItemService().insert_new_access(item, user, wopi_client="vendorB")
+    LockService(item).lock("1234567890")
+
+    client = APIClient()
+    with (
+        mock.patch.object(malware_detection, "analyse_file"),
+        mock.patch("wopi.viewsets.WopiViewSet._verify_request_signature"),
+        mock.patch("wopi.viewsets.posthog_capture") as mock_capture,
+    ):
+        response = client.post(
+            f"/api/v1.0/wopi/files/{item.id}/contents/",
+            data=b"new content",
+            content_type="text/plain",
+            HTTP_AUTHORIZATION=f"Bearer {access_token}",
+            headers={
+                "X-WOPI-Override": "PUT",
+                "X-WOPI-Lock": "1234567890",
+            },
+        )
+
+    assert response.status_code == 200
+    mock_capture.assert_called_once_with("item_edited", user, {"wopi_client": "vendorB"}, item=item)
