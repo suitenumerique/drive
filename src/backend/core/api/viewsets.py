@@ -2181,6 +2181,46 @@ class ItemViewSet(
             headers={"Location": redirect_url},
         )
 
+    @drf.decorators.action(detail=False, methods=["post"], url_path="downloads")
+    def bulk_download(self, request, *args, **kwargs):
+        """
+        Bulk download in order to download n items.
+        """
+        serializer = serializers.ItemBulkDownloadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        item_ids = serializer.validated_data["ids"]
+        items = models.Item.objects.filter(id__in=item_ids)
+        entries = []
+
+        for item in items:
+            abilities = item.get_abilities(request.user)
+            download_ability = abilities.get("download", False)
+
+            if download_ability:
+                if (
+                    item.type == models.ItemTypeChoices.FILE
+                    and item.upload_state == models.ItemUploadStateChoices.READY
+                ):
+                    entries.append((item.file_key, item.filename))
+
+                if item.type == models.ItemTypeChoices.FOLDER:
+                    prefix = f"{item.title}/"
+                    entries.append((None, prefix))
+
+                    for file_key, relative_path in export_descendants(item):
+                        entries.append((file_key, f"{prefix}{relative_path}"))
+
+        if not entries:
+            raise drf.exceptions.NotFound()
+
+        zip_stream = build_zip_stream(entries)
+
+        return StreamingHttpResponse(
+            zip_stream,
+            content_type="application/zip",
+            headers={"Content-Disposition": "attachment; filename*=UTF-8''selection.zip"},
+        )
+
     @drf.decorators.action(detail=True, methods=["get"], url_path="export")
     def export(self, request, *args, **kwargs):
         """
