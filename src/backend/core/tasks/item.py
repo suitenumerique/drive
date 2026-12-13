@@ -150,6 +150,10 @@ def update_suspicious_item_file_hash(item_id):
     if item.upload_state != ItemUploadStateChoices.SUSPICIOUS:
         logger.error("updating suspicious item file hash: Item %s is not suspicious", item_id)
         return
+    if item.blob_id is not None:
+        # The diagnostic of a blob has the hash already. A save here could put back a
+        # diagnostic that a later verdict replaced.
+        return
     with default_storage.open(item.file_key, "rb") as file:
         file_hash = hashlib.file_digest(file, "sha256").hexdigest()
 

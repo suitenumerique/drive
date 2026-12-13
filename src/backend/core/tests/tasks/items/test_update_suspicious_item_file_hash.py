@@ -6,7 +6,7 @@ from django.core.files.storage import default_storage
 
 import pytest
 
-from core.factories import ItemFactory
+from core.factories import BlobFactory, ItemFactory
 from core.models import ItemTypeChoices, ItemUploadStateChoices
 from core.tasks.item import update_suspicious_item_file_hash
 
@@ -44,3 +44,18 @@ def test_update_suspicious_item_file_hash_item_suspicious():
     update_suspicious_item_file_hash(item.id)
     item.refresh_from_db()
     assert item.malware_detection_info["file_hash"] is not None
+
+
+def test_update_suspicious_item_file_hash_item_with_blob():
+    """The task should not change the diagnostic of a file on a blob: the blob gives it."""
+    item = ItemFactory(
+        update_upload_state=ItemUploadStateChoices.SUSPICIOUS,
+        type=ItemTypeChoices.FILE,
+        blob=BlobFactory(upload_state=ItemUploadStateChoices.SUSPICIOUS),
+    )
+
+    # The blob has no object: a read of the content would fail.
+    update_suspicious_item_file_hash(item.id)
+
+    item.refresh_from_db()
+    assert item.malware_detection_info == {}

@@ -19,7 +19,7 @@ from django.core.validators import FileExtensionValidator, validate_email
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Subquery, UUIDField
 from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Cast, Coalesce
+from django.db.models.functions import Cast, Coalesce, Substr
 from django.http import Http404
 from django.shortcuts import redirect
 from django.template.loader import render_to_string
@@ -36,6 +36,7 @@ from lasuite.malware_detection.models import MalwareDetection
 
 from core import models
 from core.entitlements import get_entitlements_backend
+from core.services import blobs
 from core.storage import get_storage_compute_backend
 from core.storage.cache import invalidate_storage_used_cache
 from core.tasks.user_reconciliation import user_reconciliation_csv_import_job
@@ -788,6 +789,17 @@ class TransferItemsForm(forms.Form):
         return cleaned_data
 
 
+def force_blob_verdicts(blob_queryset, upload_state):
+    """Force the verdict of blobs and of all their files. Return the number of files."""
+    files = 0
+    for blob_id in set(blob_queryset.values_list("pk", flat=True)):
+        with blobs.locked(models.Blob.objects.filter(pk=blob_id)) as blob:
+            # The verdict ends the analysis of the blob: a late result does not replace it.
+            blobs.set_verdict(blob, upload_state)
+            files += blob.items.count()
+    return files
+
+
 @admin.register(models.Item)
 class ItemAdmin(admin.ModelAdmin):
     """item admin interface declaration."""
@@ -939,22 +951,47 @@ class ItemAdmin(admin.ModelAdmin):
         invitations = obj.invitations.select_related("issuer").order_by("created_at")
         return render_to_string("core/admin/item_invitations.html", {"invitations": invitations})
 
+    def get_readonly_fields(self, request, obj=None):
+        """Make the upload state of a file on a blob read-only."""
+        readonly_fields = super().get_readonly_fields(request, obj)
+        if obj is not None and obj.blob_id is not None:
+            # The state follows the verdict of the blob, that the actions change.
+            return (*readonly_fields, "upload_state")
+        return readonly_fields
+
     @admin.action(permissions=["change"])
     def trigger_file_analysis(self, request, queryset):
         """Reanalyse the file of the items."""
-
+        blob_ids = set()
         for item in queryset:
-            if item.type == models.ItemTypeChoices.FILE:
+            if item.type != models.ItemTypeChoices.FILE:
+                continue
+            if item.blob_id is not None:
+                # The files of a blob share one analysis.
+                blob_ids.add(item.blob_id)
+            else:
                 malware_detection.analyse_file(item.file_key, item_id=item.id)
+
+        for blob_id in blob_ids:
+            with blobs.locked(models.Blob.objects.filter(pk=blob_id)) as blob:
+                blobs.reanalyse(blob)
 
         self.message_user(request, "The files have been scheduled for a new analysis.")
 
     def _force_upload_state(self, request, queryset, upload_state):
         """Force the upload state of the selected file items and drop their detections."""
-        items = queryset.filter(type=models.ItemTypeChoices.FILE)
+        # A concurrent save must not redirect the verdict to a different blob.
+        items = list(queryset.filter(type=models.ItemTypeChoices.FILE).select_related("blob"))
         paths = [item.file_key for item in items]
+        blob_ids = {item.blob_id for item in items if item.blob_id is not None}
+        if blob_ids and not request.user.has_perm("core.change_blob"):
+            raise PermissionDenied
+        legacy_ids = [item.pk for item in items if item.blob_id is None]
         deleted, _details = MalwareDetection.objects.filter(path__in=paths).delete()
-        updated = items.update(upload_state=upload_state)
+        updated = force_blob_verdicts(models.Blob.objects.filter(pk__in=blob_ids), upload_state)
+        updated += models.Item.objects.filter(pk__in=legacy_ids, blob__isnull=True).update(
+            upload_state=upload_state
+        )
         self.message_user(
             request,
             f"{updated} items marked as {upload_state}, {deleted} detections deleted.",
@@ -1158,11 +1195,23 @@ class MalwareDetectionAdmin(BaseMalwareDetectionAdmin):
 
     def _abandon_analyses(self, request, queryset, upload_state):
         """Delete the selected detections and force the upload state of their items."""
-        item_ids = [
-            item_id for item_id in queryset.values_list("parameters__item_id", flat=True) if item_id
-        ]
-        updated = models.Item.objects.filter(id__in=item_ids).update(upload_state=upload_state)
-        deleted, _details = queryset.delete()
+        # Check the whole selection before changing any verdict or deleting any detection.
+        detections = list(queryset.values_list("pk", "path", "parameters__item_id"))
+        blob_hashes = {
+            path.removeprefix("blobs/") for _, path, _ in detections if path.startswith("blobs/")
+        }
+        if blob_hashes and not request.user.has_perm("core.change_blob"):
+            raise PermissionDenied
+        item_ids = [item_id for _, _, item_id in detections if item_id]
+        updated = models.Item.objects.filter(pk__in=item_ids, blob__isnull=True).update(
+            upload_state=upload_state
+        )
+        updated += force_blob_verdicts(
+            models.Blob.objects.filter(hash__in=blob_hashes), upload_state
+        )
+        deleted, _details = MalwareDetection.objects.filter(
+            pk__in=[pk for pk, _, _ in detections]
+        ).delete()
         self.message_user(
             request,
             f"{deleted} detections deleted, {updated} items marked as {upload_state}.",
@@ -1191,12 +1240,18 @@ class MalwareDetectionAdmin(BaseMalwareDetectionAdmin):
                 output_field=UUIDField(),
             )
         )
+        # The detection of a blob has no item: the files of the blob and its size replace them.
+        blob_hash = Substr(OuterRef("path"), len("blobs/") + 1)
         return (
             super()
             .get_queryset(request)
             .annotate(
-                item_exists=Exists(related_items),
-                item_size=Subquery(related_items.values("size")[:1]),
+                item_exists=Exists(related_items)
+                | Exists(models.Item.objects.filter(blob__hash=blob_hash)),
+                item_size=Coalesce(
+                    Subquery(related_items.values("size")[:1]),
+                    Subquery(models.Blob.objects.filter(hash=blob_hash).values("size")[:1]),
+                ),
             )
         )
 

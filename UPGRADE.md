@@ -40,6 +40,9 @@ the following command inside your docker container:
 - The default quota calculation includes previous versions.
   Check [how Drive counts file contents](docs/entitlements.md#local-backend)
   before you import existing files.
+  To override a shared verdict, staff need the usual file or malware detection
+  permission and the additional `core.change_blob` permission.
+  This applies to the entire selection if it includes a shared verdict.
 - Give Drive read, write and delete access to `blobs/`.
   On versioned buckets, use a [separate rule for blobs](docs/architecture/blobs.md#expire-noncurrent-blob-versions)
   to expire only noncurrent versions under `blobs/`.

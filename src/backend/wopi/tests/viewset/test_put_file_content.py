@@ -508,7 +508,55 @@ def test_put_file_content_posthog_event(settings):
     mock_capture.assert_called_once_with("item_edited", user, {"wopi_client": "vendorA"}, item=item)
 
 
-def test_put_file_content_item_with_blob():
+@pytest.mark.usefixtures("configure_wopi_clients")
+def test_put_file_content_known_too_large_blob(django_capture_on_commit_callbacks):
+    """An editor should retain access after saving a previous content too large to scan."""
+    content = secrets.token_bytes(32)
+    too_large = models.ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE
+    previous = factories.BlobFactory(
+        hash=hashlib.sha256(content).hexdigest(), size=len(content), upload_state=too_large
+    )
+    default_storage.save(previous.file_key, BytesIO(content))
+    user = factories.UserFactory()
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        filename="report.txt",
+        mimetype="text/plain",
+        blob=factories.BlobFactory(upload_state=models.ItemUploadStateChoices.READY),
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        users=[(user, "editor")],
+    )
+    models.ItemVersion.add(item, previous, item.creator)
+    models.ItemVersion.add(item, item.blob, user)
+    token, _ = AccessUserItemService().insert_new_access(item, user)
+    LockService(item).lock("edit")
+
+    with (
+        mock.patch.object(malware_detection, "analyse_file") as analyse_file,
+        mock.patch("wopi.viewsets.WopiViewSet._verify_request_signature"),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        response = APIClient().post(
+            f"/api/v1.0/wopi/files/{item.pk}/contents/",
+            data=content,
+            content_type="text/plain",
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+            headers={"X-WOPI-Override": "PUT", "X-WOPI-Lock": "edit"},
+        )
+
+    assert response.status_code == 200
+    analyse_file.assert_not_called()
+    item.refresh_from_db()
+    assert item.blob == previous
+    assert item.blob.upload_state == too_large
+    assert item.upload_state == models.ItemUploadStateChoices.READY
+    assert item.versions.first().rank == 2
+    client = APIClient()
+    client.force_login(user)
+    assert client.get(f"/api/v1.0/items/{item.pk}/wopi/").status_code == 200
+
+
+def test_put_file_content_item_with_blob(django_capture_on_commit_callbacks):
     """Putting the content of a file attached to a blob should write a new blob."""
     # The workers share the storage: no other test must use these contents.
     initial_content = secrets.token_bytes(32)
@@ -529,23 +577,26 @@ def test_put_file_content_item_with_blob():
     LockService(item).lock("1234567890")
 
     with mock.patch.object(malware_detection, "analyse_file") as mock_analyse_file:
-        response = APIClient().post(
-            f"/api/v1.0/wopi/files/{item.id}/contents/",
-            data=new_content,
-            content_type="text/plain",
-            HTTP_AUTHORIZATION=f"Bearer {access_token}",
-            headers={
-                "X-WOPI-Override": "PUT",
-                "X-WOPI-Lock": "1234567890",
-            },
-        )
+        with django_capture_on_commit_callbacks(execute=True):
+            response = APIClient().post(
+                f"/api/v1.0/wopi/files/{item.id}/contents/",
+                data=new_content,
+                content_type="text/plain",
+                HTTP_AUTHORIZATION=f"Bearer {access_token}",
+                headers={
+                    "X-WOPI-Override": "PUT",
+                    "X-WOPI-Lock": "1234567890",
+                },
+            )
 
     assert response.status_code == 200
     item.refresh_from_db()
     assert item.blob.hash == hashlib.sha256(new_content).hexdigest()
     assert item.size == len(new_content)
     assert item.upload_state == models.ItemUploadStateChoices.READY
-    mock_analyse_file.assert_called_once_with(item.file_key, item_id=item.id)
+    # The result of the analysis belongs to the blob, not to the item.
+    mock_analyse_file.assert_called_once_with(item.file_key, analysis_id=str(item.blob.analysis_id))
+    assert item.blob.upload_state == models.ItemUploadStateChoices.ANALYZING
 
     s3_client = default_storage.connection.meta.client
     file = s3_client.get_object(Bucket=default_storage.bucket_name, Key=item.file_key)

@@ -2,22 +2,27 @@
 
 import hashlib
 import secrets
+import uuid
 from datetime import timedelta
 from unittest import mock
 
 from django.conf import settings
 from django.contrib import admin
 from django.contrib.admin.models import CHANGE, LogEntry
+from django.contrib.auth.models import Permission
+from django.core.exceptions import PermissionDenied
 from django.db import connection
 from django.test import RequestFactory, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 import pytest
+from lasuite.malware_detection.enums import ReportStatus
 from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionStatus
 
 from core import factories, models
 from core.admin import ItemAdmin, TransferItemsForm
+from core.malware_detection import malware_detection_callback
 from core.services import blobs
 
 pytestmark = pytest.mark.django_db
@@ -71,6 +76,154 @@ def test_admin_items_mark_items_file_too_large():
     message_user.assert_called_once_with(
         request, "1 items marked as file_too_large_to_analyze, 1 detections deleted."
     )
+
+
+def _create_blob_with_files():
+    """Create a blob that expects an analysis, two files attached to it and its detection."""
+    blob = factories.BlobFactory(
+        upload_state=models.ItemUploadStateChoices.ANALYZING, analysis_id=uuid.uuid4()
+    )
+    files = [
+        factories.ItemFactory(
+            type=models.ItemTypeChoices.FILE,
+            blob=blob,
+            update_upload_state=models.ItemUploadStateChoices.ANALYZING,
+        )
+        for _ in range(2)
+    ]
+    MalwareDetection.objects.create(
+        path=blob.file_key,
+        status=MalwareDetectionStatus.PROCESSING,
+        parameters={"analysis_id": str(blob.analysis_id)},
+    )
+    return blob, files
+
+
+def test_admin_items_mixed_selection_requires_blob_permission():
+    """An item editor cannot force a shared verdict, even in a mixed selection."""
+    blob, (selected, other) = _create_blob_with_files()
+    legacy = _create_analyzing_item()
+    request = RequestFactory().post("/")
+    request.user = factories.UserFactory(is_staff=True)
+    request.user.user_permissions.add(Permission.objects.get(codename="change_item"))
+    item_admin = ItemAdmin(models.Item, admin.site)
+    assert item_admin.has_change_permission(request)
+
+    with pytest.raises(PermissionDenied):
+        item_admin.mark_items_ready(
+            request, models.Item.objects.filter(pk__in=[selected.pk, legacy.pk])
+        )
+
+    assert MalwareDetection.objects.count() == 2
+    for instance in (blob, selected, other, legacy):
+        instance.refresh_from_db()
+        assert instance.upload_state == models.ItemUploadStateChoices.ANALYZING
+
+
+@pytest.mark.parametrize(
+    "action,state",
+    [
+        ("mark_items_ready", models.ItemUploadStateChoices.READY),
+        ("mark_items_file_too_large", models.ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE),
+    ],
+)
+def test_admin_items_mark_items_on_a_blob(action, state):
+    """The action on a file should give the verdict to all the files of its blob.
+    A late result of the analysis should not replace it."""
+    blob, (selected, other) = _create_blob_with_files()
+    analysis_id = str(blob.analysis_id)
+    admin_instance = ItemAdmin(models.Item, admin.site)
+    request = RequestFactory().post("/")
+    request.user = factories.UserFactory(is_staff=True)
+    request.user.user_permissions.add(
+        *Permission.objects.filter(codename__in=["change_item", "change_blob"])
+    )
+
+    with mock.patch.object(ItemAdmin, "message_user") as message_user:
+        getattr(admin_instance, action)(request, models.Item.objects.filter(pk=selected.pk))
+
+    message_user.assert_called_once_with(
+        request, f"2 items marked as {state}, 1 detections deleted."
+    )
+    assert not MalwareDetection.objects.exists()
+    malware_detection_callback(
+        blob.file_key, ReportStatus.UNSAFE, {"error": "virus"}, analysis_id=analysis_id
+    )
+    for instance in (blob, selected, other):
+        instance.refresh_from_db()
+        assert instance.upload_state == state
+    assert blob.analysis_id is None
+
+
+def test_admin_items_manual_verdict_stays_on_selected_content():
+    """A save during the action must not approve the new content."""
+    original, (item, other) = _create_blob_with_files()
+    successor, _ = _create_blob_with_files()
+    filter_detections = MalwareDetection.objects.filter
+    request = RequestFactory().post("/")
+    request.user = factories.UserFactory(is_superuser=True)
+
+    def save_before_cancellation(**kwargs):
+        models.Item.objects.filter(pk=item.pk).update(blob=successor)
+        return filter_detections(**kwargs)
+
+    with (
+        mock.patch.object(ItemAdmin, "message_user"),
+        mock.patch.object(MalwareDetection.objects, "filter", save_before_cancellation),
+    ):
+        ItemAdmin(models.Item, admin.site).mark_items_ready(
+            request, models.Item.objects.filter(pk=item.pk)
+        )
+
+    for instance in (original, other):
+        instance.refresh_from_db()
+        assert instance.upload_state == models.ItemUploadStateChoices.READY
+    for instance in (successor, item):
+        instance.refresh_from_db()
+        assert instance.upload_state == models.ItemUploadStateChoices.ANALYZING
+    assert MalwareDetection.objects.get().path == successor.file_key
+
+
+def test_admin_items_trigger_file_analysis_on_a_blob(django_capture_on_commit_callbacks):
+    """The action on files of a blob should start one analysis of this blob."""
+    blob = factories.BlobFactory(upload_state=models.ItemUploadStateChoices.SUSPICIOUS)
+    files = [
+        factories.ItemFactory(
+            type=models.ItemTypeChoices.FILE,
+            blob=blob,
+            update_upload_state=models.ItemUploadStateChoices.SUSPICIOUS,
+        )
+        for _ in range(2)
+    ]
+    admin_instance = ItemAdmin(models.Item, admin.site)
+    request = RequestFactory().post("/")
+
+    with (
+        mock.patch.object(ItemAdmin, "message_user"),
+        mock.patch.object(blobs.malware_detection, "analyse_file") as mock_analyse_file,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        admin_instance.trigger_file_analysis(
+            request, models.Item.objects.filter(pk__in=[item.pk for item in files])
+        )
+
+    blob.refresh_from_db()
+    # The blob keeps its verdict until the result of the new analysis.
+    assert blob.upload_state == models.ItemUploadStateChoices.SUSPICIOUS
+    mock_analyse_file.assert_called_once_with(blob.file_key, analysis_id=str(blob.analysis_id))
+
+
+def test_admin_items_upload_state_of_a_file_on_a_blob_is_read_only():
+    """The state of a file on a blob should not be editable: it follows the blob."""
+    admin_instance = ItemAdmin(models.Item, admin.site)
+    request = RequestFactory().get("/")
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE)
+    blob_item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE, blob=factories.BlobFactory()
+    )
+
+    assert "upload_state" not in admin_instance.get_readonly_fields(request, item)
+    assert "upload_state" in admin_instance.get_readonly_fields(request, blob_item)
 
 
 def _create_tree(quota_excluded=False):
