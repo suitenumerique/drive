@@ -26,6 +26,16 @@ from wopi import utils as wopi_utils
 logger = logging.getLogger(__name__)
 
 
+def save_item_fields(item, values, *other_fields):
+    """Set values on an item and save these fields only."""
+    # A save of all the fields puts back the content that the item had when the request
+    # read it, if an editor or a restoration changed this content in the meantime.
+    for field, value in values.items():
+        setattr(item, field, value)
+    item.save(update_fields=[*values, *other_fields, "updated_at"])
+    return item
+
+
 class UserSerializer(serializers.ModelSerializer):
     """Serialize users."""
 
@@ -653,7 +663,10 @@ class ItemSerializer(ListItemSerializer):
                         code="item_update_file_extension_not_allowed",
                     )
 
-        return super().update(instance, validated_data)
+        save_item_fields(instance, validated_data)
+        # The response must describe the content that the item has now.
+        instance.refresh_from_db()
+        return instance
 
 
 class CreateItemSerializer(ItemSerializer):
@@ -962,9 +975,11 @@ class LinkItemSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         """Hash the link password instead of storing it as is."""
+        password_fields = []
         if "link_password" in validated_data:
             instance.set_link_password(validated_data.pop("link_password"))
-        return super().update(instance, validated_data)
+            password_fields = ["link_password"]
+        return save_item_fields(instance, validated_data, *password_fields)
 
 
 class LinkPasswordSerializer(serializers.Serializer):

@@ -1046,7 +1046,14 @@ class ItemAdmin(admin.ModelAdmin):
 
     def save_model(self, request, obj, form, change):
         """Propagate a quota_excluded change to the descendants of the item."""
-        super().save_model(request, obj, form, change)
+        if change:
+            # A save of all the fields puts back the content that the item had when the
+            # request read it, if an editor or a restoration changed it in the meantime.
+            concrete_fields = models.Item._meta.concrete_fields  # noqa: SLF001
+            changed_fields = {field.name for field in concrete_fields} & set(form.changed_data)
+            obj.save(update_fields=[*changed_fields, "updated_at"])
+        else:
+            super().save_model(request, obj, form, change)
         if "quota_excluded" in form.changed_data:
             obj.set_quota_excluded(obj.quota_excluded)
 

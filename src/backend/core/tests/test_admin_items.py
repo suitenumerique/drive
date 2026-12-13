@@ -1,5 +1,7 @@
 """Tests for the item admin class."""
 
+import hashlib
+import secrets
 from datetime import timedelta
 from unittest import mock
 
@@ -16,6 +18,7 @@ from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionS
 
 from core import factories, models
 from core.admin import ItemAdmin, TransferItemsForm
+from core.services import blobs
 
 pytestmark = pytest.mark.django_db
 
@@ -477,3 +480,45 @@ def test_admin_items_changelist_facets_on_demand(client):
 
     assert response.status_code == 200
     assert [query for query in queries if "FILTER (WHERE" in query["sql"]]
+
+
+@override_settings(
+    STORAGES={
+        **settings.STORAGES,
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+)
+def test_admin_items_change_keeps_a_content_saved_during_the_request(client):
+    """A change in the admin should not put back the content that the file had when the
+    request read it."""
+    # The workers share the storage: no other test must use these contents.
+    first_content = secrets.token_bytes(32)
+    new_content = secrets.token_bytes(48)
+    with blobs.stored_blob(first_content) as blob:
+        item = factories.ItemFactory(
+            type=models.ItemTypeChoices.FILE,
+            blob=blob,
+            size=len(first_content),
+            update_upload_state=models.ItemUploadStateChoices.READY,
+        )
+    client.force_login(factories.UserFactory(is_staff=True, is_superuser=True))
+    url = f"/admin/core/item/{item.pk}/change/"
+    form_data = {**_change_form_data(client.get(url)), "title": "Renamed"}
+    save_model = ItemAdmin.save_model
+
+    def save_content_then_model(model_admin, request, obj, form, change):
+        """Save a new content, as an editor does, after the POST read the item."""
+        blobs.write_item_content(models.Item.objects.get(pk=item.pk), new_content)
+        return save_model(model_admin, request, obj, form, change)
+
+    with mock.patch.object(
+        ItemAdmin, "save_model", autospec=True, side_effect=save_content_then_model
+    ):
+        response = client.post(url, form_data)
+
+    assert response.status_code == 302
+    item.refresh_from_db()
+    assert item.title == "Renamed"
+    assert item.blob.hash == hashlib.sha256(new_content).hexdigest()
+    assert item.size == len(new_content)
+    assert item.versions.first().blob == item.blob

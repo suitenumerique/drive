@@ -369,3 +369,34 @@ def test_rename_file_storage_error():
     item.refresh_from_db()
     assert item.filename == "wopi_test.txt"  # Original filename unchanged
     assert item.title == "wopi_test"  # Original title unchanged
+
+
+def test_rename_file_item_with_blob():
+    """Renaming a file attached to a blob should keep the object of the blob."""
+    blob = factories.BlobFactory()
+    default_storage.save(blob.file_key, BytesIO(b"my prose"))
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        filename="wopi_test.txt",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        blob=blob,
+    )
+    user = factories.UserFactory()
+    factories.UserItemAccessFactory(item=item, user=user, role=models.RoleChoices.EDITOR)
+    access_token, _ = AccessUserItemService().insert_new_access(item, user)
+
+    response = APIClient().post(
+        f"/api/v1.0/wopi/files/{item.id}/",
+        HTTP_AUTHORIZATION=f"Bearer {access_token}",
+        headers={
+            "X-WOPI-Override": "RENAME_FILE",
+            "X-WOPI-RequestedName": "new_name",
+        },
+    )
+
+    assert response.status_code == 200
+    item.refresh_from_db()
+    assert item.filename == "new_name.txt"
+    assert item.title == "new_name"
+    assert item.file_key == blob.file_key
+    assert default_storage.exists(blob.file_key)

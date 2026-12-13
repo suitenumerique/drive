@@ -112,6 +112,10 @@ def rename_file(item_id, new_title):
     item.filename = new_filename
     item.save(update_fields=["filename", "updated_at"])
 
+    if item.blob_id is not None:
+        # The key of a blob has no filename: nothing moves in the storage.
+        return
+
     to_file_key = item.file_key
 
     s3_client = default_storage.connection.meta.client
