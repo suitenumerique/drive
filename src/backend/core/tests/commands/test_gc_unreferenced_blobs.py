@@ -63,6 +63,30 @@ def test_gc_unreferenced_blobs_unmarks_blob_referenced_again():
     assert blob.unreferenced_at is None
 
 
+def test_gc_unreferenced_blobs_keeps_blob_of_a_version():
+    """A blob that only a version references should not be marked."""
+    blob = factories.BlobFactory()
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, blob=factories.BlobFactory())
+    models.ItemVersion.objects.create(item=item, blob=blob)
+
+    call_command("gc_unreferenced_blobs")
+
+    blob.refresh_from_db()
+    assert blob.unreferenced_at is None
+
+
+def test_gc_unreferenced_blobs_unmarks_blob_of_a_version():
+    """A marked blob that a version uses again should be unmarked."""
+    blob = factories.BlobFactory(unreferenced_at=timezone.now() - timedelta(hours=1))
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, blob=factories.BlobFactory())
+    models.ItemVersion.objects.create(item=item, blob=blob)
+
+    call_command("gc_unreferenced_blobs")
+
+    blob.refresh_from_db()
+    assert blob.unreferenced_at is None
+
+
 def test_gc_unreferenced_blobs_keeps_blob_referenced_during_the_run():
     """An expired blob that an item takes during the run should be kept and unmarked."""
     now = timezone.now()

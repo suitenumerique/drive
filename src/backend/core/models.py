@@ -2370,6 +2370,31 @@ class Item(TreeModel, BaseModel):
         return item
 
 
+class ItemVersion(BaseModel):
+    """Keep a content that an item has or had."""
+
+    item = models.ForeignKey(Item, on_delete=models.CASCADE, related_name="versions")
+    blob = models.ForeignKey(Blob, on_delete=models.PROTECT, related_name="versions")
+    filename = models.CharField(max_length=255, null=True, blank=True)
+    mimetype = models.CharField(max_length=255, null=True, blank=True)
+    author = models.ForeignKey(
+        User,
+        on_delete=models.RESTRICT,
+        related_name="item_versions",
+        blank=True,
+        null=True,
+    )
+
+    class Meta:
+        db_table = "drive_item_version"
+        verbose_name = _("Item version")
+        verbose_name_plural = _("Item versions")
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return f"{self.item_id!s} at {self.created_at}"
+
+
 class MirrorItemTask(BaseModel):
     """Model managing a status for a mirroring task."""
 
