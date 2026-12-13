@@ -2,7 +2,10 @@
 Tests for items API endpoint in drive's core app: create children from template
 """
 
+import hashlib
 from unittest import mock
+
+from django.core.files.storage import default_storage
 
 import pytest
 from rest_framework.test import APIClient
@@ -103,6 +106,36 @@ def test_api_items_children_from_template_authenticated_success(role):
     assert child.upload_state == ItemUploadStateChoices.READY
     assert child.size > 0
     assert child.mimetype is not None
+
+
+def test_api_items_children_from_template_blob_storage_enabled(settings):
+    """With the blob storage enabled, the files of one template should share one blob."""
+    settings.BLOB_STORAGE_ENABLED = True
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    item = factories.ItemFactory(users=[(user, "owner")], type=ItemTypeChoices.FOLDER)
+
+    children = []
+    for title in ("first", "second"):
+        response = client.post(
+            f"/api/v1.0/items/{item.id!s}/children/",
+            {"title": title, "extension": "odt", "type": "file"},
+        )
+        assert response.status_code == 201
+        children.append(Item.objects.get(id=response.json()["id"]))
+
+    first, second = children
+    assert first.blob is not None
+    assert first.blob == second.blob
+    assert first.blob.size == first.size
+    # The content of a template needs no analysis.
+    assert first.blob.upload_state == ItemUploadStateChoices.READY
+    assert first.upload_state == ItemUploadStateChoices.READY
+    assert first.file_key == f"blobs/{first.blob.hash}"
+    with default_storage.open(first.file_key, "rb") as file:
+        assert hashlib.sha256(file.read()).hexdigest() == first.blob.hash
+    assert not default_storage.exists(f"{first.key_base}/{first.filename}")
 
 
 @pytest.mark.parametrize("extension", ["odt", "ods", "odp"])

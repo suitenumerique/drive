@@ -673,7 +673,10 @@ class ItemViewSet(
             ) from e
 
         try:
-            default_storage.save(item.file_key, BytesIO(template_content))
+            if settings.BLOB_STORAGE_ENABLED:
+                blobs.attach_trusted_content(item, template_content)
+            else:
+                default_storage.save(item.file_key, BytesIO(template_content))
         except Exception as e:  # pylint: disable=broad-exception-caught
             logger.error(
                 "Error uploading template file to storage for item %s: %s",

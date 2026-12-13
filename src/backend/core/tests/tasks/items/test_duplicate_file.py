@@ -101,6 +101,34 @@ def test_duplicate_file():
     assert default_storage.exists(duplicated_item.file_key)
 
 
+def test_duplicate_file_item_with_blob():
+    """The duplicate of a file attached to a blob should take the same blob, without a copy."""
+    blob = factories.BlobFactory()
+    item_to_duplicate = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        filename="my_file.txt",
+        blob=blob,
+    )
+    duplicated_item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.DUPLICATING,
+        filename="my_file.txt",
+    )
+    legacy_key = duplicated_item.file_key
+
+    # The blob has no object: a copy would fail.
+    duplicate_file(
+        item_to_duplicate_id=item_to_duplicate.id,
+        duplicated_item_id=duplicated_item.id,
+    )
+
+    duplicated_item.refresh_from_db()
+    assert duplicated_item.blob == blob
+    assert duplicated_item.upload_state == models.ItemUploadStateChoices.READY
+    assert not default_storage.exists(legacy_key)
+
+
 def test_duplicate_file_retry(caplog):
     """Test duplicating file should retry if a botocore exception is raised."""
 

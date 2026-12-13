@@ -79,6 +79,16 @@ def uploaded_blob(key, blob_hash, head):
         raise ContentMismatch() from error
 
 
+def attach_trusted_content(item, content):
+    """Attach a new item to the blob of a content that needs no analysis."""
+    with stored_blob(content) as blob:
+        if blob.upload_state is None:
+            blob.upload_state = models.ItemUploadStateChoices.READY
+            blob.save(update_fields=["upload_state"])
+        item.blob = blob
+        item.save(update_fields=["blob"])
+
+
 def analyse(blob):
     """Start the analysis of a locked blob that has no result."""
     if blob.upload_state is not None:

@@ -1,8 +1,10 @@
 """Tests for the conversion service."""
 
+import hashlib
 from unittest import mock
 
 from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.db import DatabaseError
 
 import pytest
@@ -288,6 +290,46 @@ def test_perform_conversion_removes_saved_file_when_database_save_fails(settings
             services.perform_conversion(item, placeholder, user)
 
     assert deleted_keys == saved_keys
+
+
+def test_perform_conversion_blob_storage_enabled(settings):
+    """With the blob storage enabled, the converted file should be attached to a blob."""
+    _configure_wopi(settings)
+    settings.BLOB_STORAGE_ENABLED = True
+    user = factories.UserFactory()
+    item = _file(user)
+
+    converted = services.convert_item(item, user)
+
+    converted.refresh_from_db()
+    assert converted.blob.hash == hashlib.sha256(b"converted").hexdigest()
+    assert converted.blob.upload_state == models.ItemUploadStateChoices.READY
+    assert converted.upload_state == models.ItemUploadStateChoices.READY
+    assert converted.size == len(b"converted")
+    with default_storage.open(converted.file_key, "rb") as file:
+        assert file.read() == b"converted"
+
+
+def test_perform_conversion_keeps_the_blob_when_database_save_fails(settings):
+    """Other files can use the object of a blob: a failed save must not delete it."""
+    _configure_wopi(settings)
+    settings.BLOB_STORAGE_ENABLED = True
+    user = factories.UserFactory()
+    item = _file(user)
+    placeholder = services.prepare_conversion(item, user)
+    original_save = models.Item.save
+
+    def fail_ready_save(instance, *args, **kwargs):
+        """Raise when a save changes the upload state, pass otherwise."""
+        if "upload_state" in (kwargs.get("update_fields") or []):
+            raise DatabaseError("database write failed")
+        return original_save(instance, *args, **kwargs)
+
+    with mock.patch.object(models.Item, "save", fail_ready_save):
+        with pytest.raises(DatabaseError, match="database write failed"):
+            services.perform_conversion(item, placeholder, user)
+
+    assert default_storage.exists(f"blobs/{hashlib.sha256(b'converted').hexdigest()}")
 
 
 def test_resolve_backend_builds_onlyoffice_backend(settings):

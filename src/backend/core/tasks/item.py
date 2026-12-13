@@ -186,6 +186,13 @@ def duplicate_file(self, item_to_duplicate_id, duplicated_item_id):
         )
         return
 
+    if item_to_duplicate.blob_id is not None:
+        # Files with the same content share the object of a blob: nothing to copy.
+        duplicated_item.blob_id = item_to_duplicate.blob_id
+        duplicated_item.upload_state = ItemUploadStateChoices.READY
+        duplicated_item.save(update_fields=["blob", "upload_state", "updated_at"])
+        return
+
     s3_client = default_storage.connection.meta.client
 
     try:
