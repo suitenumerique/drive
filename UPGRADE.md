@@ -45,6 +45,12 @@ the following command inside your docker container:
   templates and conversions. Keep this release. Uploads that already have a
   hash still finish on blobs. Copies and office saves of files that already
   use blobs also continue to use them.
+  The browser sends the `x-amz-checksum-sha256` request header with each
+  upload. Before you set `BLOB_STORAGE_ENABLED`, make sure that the CORS
+  configuration of the bucket allows this header.
+  The browser uses WebAssembly to compute the hash.
+  If the frontend has a Content Security Policy, allow `'wasm-unsafe-eval'`
+  in `script-src` and test an upload before enabling blob storage.
   The default quota calculation includes previous versions.
   Check [how Drive counts file contents](docs/entitlements.md#local-backend)
   before you import existing files.

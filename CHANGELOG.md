@@ -17,6 +17,8 @@ and this project adheres to
 - ✨(backend) isolate temporary uploads under `blob-uploads/` for expiration
 - ✨(backend) store an uploaded file as a blob when the client sends its hash
 - ✨(backend) store the templates, conversions and duplicates as blobs
+- ✨(frontend) send the hash of an uploaded file with the blob storage
+- ✨(frontend) show progress while computing the upload hash for blob storage
 - ✨(backend) count distinct file contents in the creator's storage quota
 
 ### Changed

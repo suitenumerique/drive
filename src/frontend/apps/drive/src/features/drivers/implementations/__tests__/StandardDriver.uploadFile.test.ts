@@ -57,4 +57,38 @@ describe("uploadFile", () => {
       "X-amz-acl",
     );
   });
+
+  // SHA-256 of "content", in hexadecimal and in base64.
+  const hash =
+    "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73";
+  const checksum = "7XACtDnprIRfIjV9giusFERzD722AW0+yUMil7nsn3M=";
+  const signedUrl =
+    "https://example.com/upload?X-Amz-SignedHeaders=content-length%3Bhost%3Bx-amz-checksum-sha256";
+
+  it("sends the checksum of the file when the policy signs it", () => {
+    uploadFile(signedUrl, file, undefined, jest.fn(), hash);
+    expect(
+      FakeXMLHttpRequest.instances[0].headers["x-amz-checksum-sha256"],
+    ).toBe(checksum);
+  });
+
+  it("does not send a checksum when the policy does not sign it", () => {
+    uploadFile(
+      "https://example.com/upload?X-Amz-SignedHeaders=content-length%3Bhost",
+      file,
+      undefined,
+      jest.fn(),
+      hash,
+    );
+    expect(FakeXMLHttpRequest.instances[0].headers).not.toHaveProperty(
+      "x-amz-checksum-sha256",
+    );
+  });
+
+  it("does not send a checksum without the hash of the file", () => {
+    uploadFile(signedUrl, file, undefined, jest.fn());
+    expect(FakeXMLHttpRequest.instances[0].headers).not.toHaveProperty(
+      "x-amz-checksum-sha256",
+    );
+  });
 });

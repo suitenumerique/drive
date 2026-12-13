@@ -183,6 +183,7 @@ export abstract class Driver {
     filename: string;
     file: File;
     uploadAcl?: string;
+    hashContent?: boolean;
     progressHandler?: (progress: number) => void;
   }): { promise: Promise<Item>; abort: () => Promise<void> };
   abstract createFileFromTemplate(data: {
