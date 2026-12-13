@@ -46,7 +46,16 @@ ENTITLEMENTS_BACKEND_PARAMETERS = {
 
 ### Local Backend
 
-The `LocalEntitlementsBackend` enforces a per-user storage quota computed from local data, without relying on any external service. Every user gets a default limit (10 GiB unless configured otherwise), and the usage is computed by the configured storage compute backend (by default, the sum of the sizes of the items the user created — files count against their creator).
+The `LocalEntitlementsBackend` enforces a per-user storage quota from local data.
+The default limit is 10 GiB per user.
+The default storage compute backend charges each file to its creator.
+For files without blobs, it uses the file size.
+For files with blobs, it counts each distinct blob once per file across the current content and all previous versions.
+For example, saving A, then B, then restoring A counts A and B once each.
+A copy of A in another file counts again.
+Deleting a version frees quota only when the file no longer references that content.
+Files in the trash still count until hard deletion.
+Quota exclusions apply to the entire file history.
 
 **Configuration:**
 
@@ -62,7 +71,9 @@ ENTITLEMENTS_BACKEND_PARAMETERS = {
 }
 ```
 
-**Caching:** the storage used by each user is cached (`storage_used:user:<id>` key) and invalidated whenever an item write changes it (upload, collaborative save, conversion, duplication, hard delete, creator reassignment). The `cache_timeout` expiry is only a safety net: a value primed concurrently with a write can stay stale for up to that duration.
+Drive caches storage usage under `storage_used:user:<id>`.
+Drive invalidates the cache after a change to the file or its history commits.
+A concurrent read can cache the old value for up to `cache_timeout` seconds.
 
 **Per-user override:** the limit can be overridden for each user through the `storage_limit_override` field, editable in the Django admin. Leave it empty to apply the configured default limit, set it to `0` for unlimited storage, or set any positive number of bytes. The override always takes precedence over the `exempt_users_created_before` cutoff.
 

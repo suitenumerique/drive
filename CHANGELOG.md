@@ -13,6 +13,7 @@ and this project adheres to
 - ✨(backend) allow the resource server to create unknown users
 - ✨(backend) add the blob model and its garbage collector
 - ✨(backend) serve the files attached to a blob through the media proxy
+- ✨(backend) count distinct file contents in the creator's storage quota
 
 ### Changed
 

@@ -37,6 +37,19 @@ the following command inside your docker container:
     This also works during a rolling upgrade when older backends omit `X-Content-Type`.
     With ingress-nginx, disable `auth-keepalive` on both media routes or
     configure a compatible relay for the media headers.
+- The default quota calculation includes previous versions.
+  Check [how Drive counts file contents](docs/entitlements.md#local-backend)
+  before you import existing files.
+- Give Drive read, write and delete access to `blobs/`.
+  On versioned buckets, use a [separate rule for blobs](docs/architecture/blobs.md#expire-noncurrent-blob-versions)
+  to expire only noncurrent versions under `blobs/`.
+  Never expire current blobs or include `item/` in this rule.
+- Schedule `gc_unreferenced_blobs` with Celery Beat
+  (`BLOB_GC_SCHEDULE="15 2 * * *"`, for example) or a cron job.
+  By default, the command has no schedule.
+  It marks blobs that no file or version references.
+  A later run deletes them if they still have no references after
+  `BLOB_GC_GRACE_HOURS` (168 by default).
 
 ## [v1.2.0] - 2026-12-02
 

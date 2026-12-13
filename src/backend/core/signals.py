@@ -14,6 +14,8 @@ from django.dispatch import receiver
 
 from django_structlog import signals as structlog_signals
 
+from core.storage.cache import invalidate_storage_used_cache
+
 from . import models
 from .tasks.search import trigger_batch_file_indexer
 
@@ -45,6 +47,17 @@ def create_support_groups(sender, using, **kwargs):  # pylint: disable=unused-ar
                 content_type__app_label__in=("core", "admin"), codename__in=codenames
             )
         )
+
+
+@receiver(signals.post_save, sender=models.ItemVersion)
+@receiver(signals.post_delete, sender=models.ItemVersion)
+def version_storage_changed(instance, origin=None, **kwargs):
+    """Invalidate the creator's quota when a version changes the file history."""
+    # A purge already accounts for the whole item, including all its versions.
+    if origin is not None and getattr(origin, "model", type(origin)) is not models.ItemVersion:
+        return
+    creator_id = instance.item.creator_id
+    transaction.on_commit(partial(invalidate_storage_used_cache, [creator_id]))
 
 
 @receiver(signals.post_save, sender=models.Item)

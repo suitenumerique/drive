@@ -1,4 +1,4 @@
-"""Delete the blobs that no item references."""
+"""Delete the blobs that no item or version references."""
 
 from datetime import timedelta
 
@@ -6,7 +6,7 @@ from django.conf import settings
 from django.core.files.storage import default_storage
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from django.db.models import ProtectedError
+from django.db.models import ProtectedError, Q
 from django.utils import timezone
 
 from lasuite.malware_detection.models import MalwareDetection
@@ -17,7 +17,7 @@ from core.models import Blob
 class Command(BaseCommand):
     """Mark the blobs without a reference, then delete them after the grace period."""
 
-    help = "Delete the blobs that no item references"
+    help = "Delete the blobs that no item or version references"
 
     def _delete(self, blob_id, cutoff):
         """Delete a blob and its object. Return False when the blob stays."""
@@ -34,7 +34,7 @@ class Command(BaseCommand):
             try:
                 blob.delete()
             except ProtectedError:
-                # An item references the blob again.
+                # An item or a version references the blob again.
                 blob.unreferenced_at = None
                 blob.save(update_fields=["unreferenced_at", "updated_at"])
                 return False
@@ -48,13 +48,13 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         """Mark the blobs without a reference and delete the expired ones."""
         now = timezone.now()
-        # The references are counted here, not where an item takes or leaves a blob.
-        Blob.objects.filter(unreferenced_at__isnull=False, items__isnull=False).update(
-            unreferenced_at=None
-        )
-        Blob.objects.filter(unreferenced_at__isnull=True, items__isnull=True).update(
-            unreferenced_at=now
-        )
+        # The references are counted here, not where an item or a version takes or leaves a blob.
+        Blob.objects.filter(unreferenced_at__isnull=False).filter(
+            Q(items__isnull=False) | Q(versions__isnull=False)
+        ).update(unreferenced_at=None)
+        Blob.objects.filter(
+            unreferenced_at__isnull=True, items__isnull=True, versions__isnull=True
+        ).update(unreferenced_at=now)
 
         cutoff = now - timedelta(hours=settings.BLOB_GC_GRACE_HOURS)
         expired = Blob.objects.filter(unreferenced_at__lte=cutoff).values_list("id", flat=True)
