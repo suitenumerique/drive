@@ -145,6 +145,50 @@ def test_services_blobs_write_item_content_with_versions():
     assert item.versions.order_by("created_at").last().blob == item.blob
 
 
+def test_services_blobs_write_item_content_starts_the_analysis(django_capture_on_commit_callbacks):
+    """A new content should start the analysis of its blob."""
+    with blobs.stored_blob(_content()) as blob:
+        item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, blob=blob)
+
+    with mock.patch.object(blobs.malware_detection, "analyse_file") as mock_analyse_file:
+        with django_capture_on_commit_callbacks(execute=True):
+            blobs.write_item_content(item, _content())
+
+    assert item.blob.upload_state == models.ItemUploadStateChoices.ANALYZING
+    mock_analyse_file.assert_called_once_with(item.blob.file_key)
+
+
+def test_services_blobs_analyse(django_capture_on_commit_callbacks):
+    """A blob without a result should start its analysis one time only."""
+    blob = factories.BlobFactory()
+
+    with mock.patch.object(blobs.malware_detection, "analyse_file") as mock_analyse_file:
+        with django_capture_on_commit_callbacks(execute=True):
+            blobs.analyse(blob)
+            blobs.analyse(blob)
+
+    blob.refresh_from_db()
+    assert blob.upload_state == models.ItemUploadStateChoices.ANALYZING
+    mock_analyse_file.assert_called_once_with(blob.file_key)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [models.ItemUploadStateChoices.READY, models.ItemUploadStateChoices.SUSPICIOUS],
+)
+def test_services_blobs_analyse_blob_with_a_result(state, django_capture_on_commit_callbacks):
+    """A blob that has a result should keep it."""
+    blob = factories.BlobFactory(upload_state=state)
+
+    with mock.patch.object(blobs.malware_detection, "analyse_file") as mock_analyse_file:
+        with django_capture_on_commit_callbacks(execute=True):
+            blobs.analyse(blob)
+
+    blob.refresh_from_db()
+    assert blob.upload_state == state
+    mock_analyse_file.assert_not_called()
+
+
 def test_services_blobs_write_item_content_same_content():
     """The content that the item has already should change nothing."""
     content = _content()

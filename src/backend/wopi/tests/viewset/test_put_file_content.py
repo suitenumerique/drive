@@ -508,7 +508,7 @@ def test_put_file_content_posthog_event(settings):
     mock_capture.assert_called_once_with("item_edited", user, {"wopi_client": "vendorA"}, item=item)
 
 
-def test_put_file_content_item_with_blob():
+def test_put_file_content_item_with_blob(django_capture_on_commit_callbacks):
     """Putting the content of a file attached to a blob should write a new blob."""
     # The workers share the storage: no other test must use these contents.
     initial_content = secrets.token_bytes(32)
@@ -529,23 +529,26 @@ def test_put_file_content_item_with_blob():
     LockService(item).lock("1234567890")
 
     with mock.patch.object(malware_detection, "analyse_file") as mock_analyse_file:
-        response = APIClient().post(
-            f"/api/v1.0/wopi/files/{item.id}/contents/",
-            data=new_content,
-            content_type="text/plain",
-            HTTP_AUTHORIZATION=f"Bearer {access_token}",
-            headers={
-                "X-WOPI-Override": "PUT",
-                "X-WOPI-Lock": "1234567890",
-            },
-        )
+        with django_capture_on_commit_callbacks(execute=True):
+            response = APIClient().post(
+                f"/api/v1.0/wopi/files/{item.id}/contents/",
+                data=new_content,
+                content_type="text/plain",
+                HTTP_AUTHORIZATION=f"Bearer {access_token}",
+                headers={
+                    "X-WOPI-Override": "PUT",
+                    "X-WOPI-Lock": "1234567890",
+                },
+            )
 
     assert response.status_code == 200
     item.refresh_from_db()
     assert item.blob.hash == hashlib.sha256(new_content).hexdigest()
     assert item.size == len(new_content)
     assert item.upload_state == models.ItemUploadStateChoices.READY
-    mock_analyse_file.assert_called_once_with(item.file_key, item_id=item.id)
+    # The result of the analysis belongs to the blob, not to the item.
+    mock_analyse_file.assert_called_once_with(item.file_key)
+    assert item.blob.upload_state == models.ItemUploadStateChoices.ANALYZING
 
     s3_client = default_storage.connection.meta.client
     file = s3_client.get_object(Bucket=default_storage.bucket_name, Key=item.file_key)

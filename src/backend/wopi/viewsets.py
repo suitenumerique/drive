@@ -270,6 +270,7 @@ class WopiViewSet(viewsets.ViewSet):
         # non-READY files in WOPI.
         if item.blob_id is not None:
             # Other items and versions can use the object of a blob: never write to it.
+            # The service starts the analysis: its result belongs to the blob.
             blobs.write_item_content(
                 item, request.body, request.user if request.user.is_authenticated else None
             )
@@ -277,8 +278,7 @@ class WopiViewSet(viewsets.ViewSet):
             default_storage.save(item.file_key, file)
             item.size = file.size
             item.save(update_fields=["size", "updated_at"])
-
-        malware_detection.analyse_file(item.file_key, item_id=item.id)
+            malware_detection.analyse_file(item.file_key, item_id=item.id)
 
         wopi_client_config = get_wopi_client_config(item, request.user)
         posthog_capture(

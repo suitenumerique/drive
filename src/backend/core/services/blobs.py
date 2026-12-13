@@ -7,6 +7,8 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
 
+from lasuite.malware_detection import malware_detection
+
 from core import models
 
 
@@ -27,6 +29,16 @@ def stored_blob(content):
         if not default_storage.exists(blob.file_key):
             default_storage.save(blob.file_key, ContentFile(content))
         yield blob
+
+
+def analyse(blob):
+    """Start the analysis of a locked blob that has no result."""
+    if blob.upload_state is not None:
+        return
+
+    blob.upload_state = models.ItemUploadStateChoices.ANALYZING
+    blob.save(update_fields=["upload_state"])
+    transaction.on_commit(lambda: malware_detection.analyse_file(blob.file_key))
 
 
 def write_item_content(item, content, author=None):
@@ -56,3 +68,4 @@ def write_item_content(item, content, author=None):
         item.blob = blob
         item.size = len(content)
         item.save(update_fields=["blob", "size", "updated_at"])
+        analyse(blob)
