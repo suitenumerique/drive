@@ -1,6 +1,9 @@
 """Test related to item upload ended API."""
 
+import base64
+import hashlib
 import logging
+import secrets
 from io import BytesIO
 from unittest import mock
 
@@ -608,3 +611,163 @@ def test_api_upload_ended_file_size_exceeded_posthog_event(settings, posthog_cap
             "size": 8,
         },
     )
+
+
+def _upload_with_hash(user, content, upload_hash=None, checksum=True):
+    """Create a file with a hash and put its content in the storage, as a client does."""
+    digest = hashlib.sha256(content).digest()
+    item = factories.ItemFactory(
+        type=ItemTypeChoices.FILE,
+        filename="my_file.txt",
+        size=len(content),
+        upload_hash=upload_hash or digest.hex(),
+        source=models.ItemSourceChoices.UPLOAD,
+    )
+    factories.UserItemAccessFactory(item=item, user=user, role="owner")
+    default_storage.connection.meta.client.put_object(
+        Bucket=default_storage.bucket_name,
+        Key=item.file_key,
+        Body=content,
+        **({"ChecksumSHA256": base64.b64encode(digest).decode()} if checksum else {}),
+    )
+    return item
+
+
+def _unique_content():
+    """Return a text that no other test uses: the workers share the storage."""
+    return secrets.token_hex(16).encode()
+
+
+@pytest.mark.parametrize("checksum", [True, False])
+def test_api_item_upload_ended_with_hash(checksum, django_capture_on_commit_callbacks):
+    """A file uploaded with its hash should move to a new blob, with or without a checksum
+    from the storage."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    content = _unique_content()
+    item = _upload_with_hash(user, content, checksum=checksum)
+    upload_key = item.file_key
+
+    with mock.patch.object(malware_detection, "analyse_file") as mock_analyse_file:
+        with django_capture_on_commit_callbacks(execute=True):
+            response = client.post(f"/api/v1.0/items/{item.id!s}/upload-ended/")
+
+    assert response.status_code == 200
+    item.refresh_from_db()
+    assert item.blob.hash == hashlib.sha256(content).hexdigest()
+    assert item.blob.size == len(content)
+    assert item.blob.upload_state == ItemUploadStateChoices.ANALYZING
+    assert item.upload_state == ItemUploadStateChoices.ANALYZING
+    assert item.mimetype == "text/plain"
+    assert item.size == len(content)
+    # The result of the analysis belongs to the blob, not to the item.
+    mock_analyse_file.assert_called_once_with(item.blob.file_key)
+
+    with default_storage.open(item.blob.file_key, "rb") as file:
+        assert file.read() == content
+    assert not default_storage.exists(upload_key)
+
+
+def test_api_item_upload_ended_with_hash_reads_the_checksum_of_the_storage():
+    """The checksum of the storage should make a second read of the object unnecessary."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    item = _upload_with_hash(user, _unique_content())
+
+    with mock.patch("core.services.blobs.hashlib.file_digest") as mock_file_digest:
+        response = client.post(f"/api/v1.0/items/{item.id!s}/upload-ended/")
+
+    assert response.status_code == 200
+    mock_file_digest.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        ItemUploadStateChoices.READY,
+        ItemUploadStateChoices.SUSPICIOUS,
+        ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE,
+    ],
+)
+def test_api_item_upload_ended_with_hash_known_blob(state, django_capture_on_commit_callbacks):
+    """A file with the content of a known blob should take the blob and its analysis result."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    content = _unique_content()
+    blob = factories.BlobFactory(
+        hash=hashlib.sha256(content).hexdigest(), size=len(content), upload_state=state
+    )
+    default_storage.save(blob.file_key, BytesIO(content))
+    item = _upload_with_hash(user, content)
+    upload_key = item.file_key
+
+    with mock.patch.object(malware_detection, "analyse_file") as mock_analyse_file:
+        with django_capture_on_commit_callbacks(execute=True):
+            response = client.post(f"/api/v1.0/items/{item.id!s}/upload-ended/")
+
+    assert response.status_code == 200
+    assert response.json()["upload_state"] == state
+    item.refresh_from_db()
+    assert item.blob == blob
+    assert item.upload_state == state
+    mock_analyse_file.assert_not_called()
+    assert not default_storage.exists(upload_key)
+
+
+@pytest.mark.parametrize("checksum", [True, False])
+def test_api_item_upload_ended_with_hash_mismatch(checksum, posthog_capture_mock):
+    """A content that does not have the announced hash should be refused and deleted."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    content = _unique_content()
+    announced_hash = hashlib.sha256(_unique_content()).hexdigest()
+    item = _upload_with_hash(user, content, upload_hash=announced_hash, checksum=checksum)
+
+    response = client.post(f"/api/v1.0/items/{item.id!s}/upload-ended/")
+
+    assert response.status_code == 400
+    assert response.json()["errors"][0]["code"] == "file_hash_mismatch"
+    assert not models.Item.objects.filter(id=item.id).exists()
+    assert not default_storage.exists(item.file_key)
+    assert not models.Blob.objects.filter(hash=announced_hash).exists()
+    assert not default_storage.exists(f"blobs/{announced_hash}")
+    posthog_capture_mock.assert_called_once_with(
+        "item_upload_rejected",
+        distinct_id=user.email,
+        properties={
+            "item_id": item.id,
+            "reason": "file_hash_mismatch",
+            "source": "drive_upload",
+            "mimetype": "text/plain",
+            "size": len(content),
+        },
+    )
+
+
+def test_api_item_upload_ended_with_hash_object_changed_after_the_head():
+    """A content that changes between its check and its copy should be refused."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    content = _unique_content()
+    item = _upload_with_hash(user, content)
+    s3_client = default_storage.connection.meta.client
+    head_object = s3_client.head_object
+
+    def head_then_rewrite(**kwargs):
+        """Return the head of the object, then replace its content."""
+        head = head_object(**kwargs)
+        s3_client.put_object(Bucket=kwargs["Bucket"], Key=kwargs["Key"], Body=b"other content")
+        return head
+
+    with mock.patch.object(s3_client, "head_object", side_effect=head_then_rewrite):
+        response = client.post(f"/api/v1.0/items/{item.id!s}/upload-ended/")
+
+    assert response.status_code == 400
+    assert response.json()["errors"][0]["code"] == "file_hash_mismatch"
+    assert not models.Item.objects.filter(id=item.id).exists()
+    assert not default_storage.exists(f"blobs/{hashlib.sha256(content).hexdigest()}")

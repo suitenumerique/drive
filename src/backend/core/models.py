@@ -1417,6 +1417,12 @@ class Item(TreeModel, BaseModel):
         default=dict,
         help_text=_("Malware detection info when the analysis status is unsafe."),
     )
+    upload_hash = models.CharField(
+        max_length=64,
+        null=True,
+        blank=True,
+        help_text=_("SHA-256 hash that the client gives for the content to upload."),
+    )
     source = models.CharField(
         max_length=255,
         null=True,

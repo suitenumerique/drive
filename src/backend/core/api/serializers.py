@@ -673,6 +673,10 @@ class CreateItemSerializer(ItemSerializer):
         default=None,
         write_only=True,
     )
+    # SHA-256 of the content, in lowercase hexadecimal: the key of a blob uses this form.
+    upload_hash = serializers.RegexField(
+        r"^[0-9a-f]{64}$", required=False, allow_null=True, write_only=True
+    )
 
     class Meta:
         model = models.Item
@@ -709,6 +713,7 @@ class CreateItemSerializer(ItemSerializer):
             "description",
             "hard_delete_at",
             "extension",
+            "upload_hash",
         ]
         read_only_fields = [
             "abilities",

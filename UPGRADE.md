@@ -30,6 +30,11 @@ the following command inside your docker container:
   No item uses a blob at this time. During the upgrade, the Helm chart
   sends no `Content-Type` when a backend of the previous version answers
   media-auth.
+- ⚠️ `BLOB_STORAGE_ENABLED` is off by default. Set it in a second step, when
+  all the instances (web, celery) and the media proxy run this release. After
+  the first blob, do not go back to an earlier release: it cannot read a blob,
+  and it deletes or replaces objects that many files share. To stop the
+  creation of blobs, set `BLOB_STORAGE_ENABLED` to off and keep this release.
 
 ## [v1.2.0] - 2026-12-02
 

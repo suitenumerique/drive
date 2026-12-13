@@ -2368,6 +2368,13 @@
                                 "$ref": "#/components/schemas/NullEnum"
                             }
                         ]
+                    },
+                    "upload_hash": {
+                        "type": "string",
+                        "writeOnly": true,
+                        "nullable": true,
+                        "minLength": 1,
+                        "pattern": "^[0-9a-f]{64}$"
                     }
                 }
             },

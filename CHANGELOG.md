@@ -14,6 +14,7 @@ and this project adheres to
 - ✨(backend) add the blob model and its garbage collector
 - ✨(backend) serve the files attached to a blob through the media proxy
 - ✨(backend) keep the versions of a file attached to a blob
+- ✨(backend) store an uploaded file as a blob when the client sends its hash
 
 ### Fixed
 

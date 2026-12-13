@@ -696,3 +696,82 @@ def test_api_items_create_file_from_template_posthog_event(posthog_capture_mock)
     )
     properties = posthog_capture_mock.call_args.kwargs["properties"]
     assert properties.items() >= {"extension": "odt", "item_id": item.id}.items()
+
+
+def test_api_items_create_file_with_upload_hash(settings):
+    """With the blob storage enabled, the policy should sign the hash that the client sends."""
+    settings.BLOB_STORAGE_ENABLED = True
+    client = APIClient()
+    client.force_login(factories.UserFactory())
+    upload_hash = "0123456789abcdef" * 4
+
+    response = client.post(
+        "/api/v1.0/items/",
+        {
+            "size": 8,
+            "type": ItemTypeChoices.FILE,
+            "filename": "file.txt",
+            "upload_hash": upload_hash,
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201
+    assert "upload_hash" not in response.json()
+    item = Item.objects.get()
+    assert item.upload_hash == upload_hash
+    assert item.blob is None
+
+    # The upload goes to the key of the item, not to the key of the blob.
+    policy_parsed = urlparse(response.json()["policy"])
+    assert policy_parsed.path == f"/drive-media-storage/item/{item.id!s}/file.txt"
+    signed_headers = parse_qs(policy_parsed.query)["X-Amz-SignedHeaders"][0]
+    assert "x-amz-checksum-sha256" in signed_headers.split(";")
+
+
+def test_api_items_create_file_with_upload_hash_blob_storage_disabled():
+    """With the blob storage disabled, the hash that the client sends should be ignored."""
+    client = APIClient()
+    client.force_login(factories.UserFactory())
+
+    response = client.post(
+        "/api/v1.0/items/",
+        {
+            "size": 8,
+            "type": ItemTypeChoices.FILE,
+            "filename": "file.txt",
+            "upload_hash": "0123456789abcdef" * 4,
+        },
+        format="json",
+    )
+
+    assert response.status_code == 201
+    assert Item.objects.get().upload_hash is None
+    policy_parsed = urlparse(response.json()["policy"])
+    signed_headers = parse_qs(policy_parsed.query)["X-Amz-SignedHeaders"][0]
+    assert "x-amz-checksum-sha256" not in signed_headers.split(";")
+
+
+@pytest.mark.parametrize(
+    "upload_hash",
+    ["0123456789ABCDEF" * 4, "0123456789abcdef" * 3, "0123456789abcdeg" * 4],
+)
+def test_api_items_create_file_with_invalid_upload_hash(upload_hash, settings):
+    """A hash that is not a SHA-256 in lowercase hexadecimal should be refused."""
+    settings.BLOB_STORAGE_ENABLED = True
+    client = APIClient()
+    client.force_login(factories.UserFactory())
+
+    response = client.post(
+        "/api/v1.0/items/",
+        {
+            "size": 8,
+            "type": ItemTypeChoices.FILE,
+            "filename": "file.txt",
+            "upload_hash": upload_hash,
+        },
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert not Item.objects.exists()
