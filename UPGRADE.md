@@ -35,6 +35,9 @@ the following command inside your docker container:
   the first blob, do not go back to an earlier release: it cannot read a blob,
   and it deletes or replaces objects that many files share. To stop the
   creation of blobs, set `BLOB_STORAGE_ENABLED` to off and keep this release.
+  The browser sends the `x-amz-checksum-sha256` request header with each
+  upload. Before you set `BLOB_STORAGE_ENABLED`, make sure that the CORS
+  configuration of the bucket allows this header.
 
 ## [v1.2.0] - 2026-12-02
 

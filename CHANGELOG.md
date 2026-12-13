@@ -16,6 +16,7 @@ and this project adheres to
 - ✨(backend) keep the versions of a file attached to a blob
 - ✨(backend) store an uploaded file as a blob when the client sends its hash
 - ✨(backend) store the templates, conversions and duplicates as blobs
+- ✨(frontend) send the hash of an uploaded file with the blob storage
 
 ### Fixed
 

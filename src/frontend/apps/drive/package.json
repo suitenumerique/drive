@@ -23,6 +23,7 @@
     "@tanstack/react-table": "8.21.3",
     "@viselect/react": "3.10.1",
     "clsx": "2.1.1",
+    "hash-wasm": "4.13.0",
     "i18next": "27.2.10",
     "i18next-browser-languagedetector": "8.3.1",
     "next": "15.5.29",
