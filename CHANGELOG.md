@@ -13,6 +13,7 @@ and this project adheres to
 - 🤖(agents) add AGENTS.md and AI skills
 - ✨(backend) add the blob model and its garbage collector
 - ✨(backend) serve the files attached to a blob through the media proxy
+- ✨(backend) keep the versions of a file attached to a blob
 
 ### Fixed
 

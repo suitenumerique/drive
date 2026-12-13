@@ -150,3 +150,23 @@ def test_rename_file_new_title_is_none(caplog):
     item.refresh_from_db()
     assert item.filename == "old_title.txt"
     assert "New title is empty, skipping rename file" in caplog.text
+
+
+def test_rename_file_item_with_blob():
+    """Renaming a file attached to a blob should keep the object of the blob."""
+    blob = factories.BlobFactory()
+    default_storage.save(blob.file_key, BytesIO(b"my prose"))
+    item = factories.ItemFactory(
+        title="new_title",
+        type=models.ItemTypeChoices.FILE,
+        filename="old_title.txt",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        blob=blob,
+    )
+
+    rename_file(item.id, "new_title")
+
+    item.refresh_from_db()
+    assert item.filename == "new_title.txt"
+    assert item.file_key == blob.file_key
+    assert default_storage.exists(blob.file_key)
