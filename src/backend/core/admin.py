@@ -952,10 +952,9 @@ class ItemAdmin(admin.ModelAdmin):
         return render_to_string("core/admin/item_invitations.html", {"invitations": invitations})
 
     def get_readonly_fields(self, request, obj=None):
-        """Make the upload state of a file on a blob read-only."""
+        """Only legacy files have an editable upload state."""
         readonly_fields = super().get_readonly_fields(request, obj)
-        if obj is not None and obj.blob_id is not None:
-            # The state follows the verdict of the blob, that the actions change.
+        if obj is not None and (obj.blob_id is not None or obj.upload_hash):
             return (*readonly_fields, "upload_state")
         return readonly_fields
 
@@ -969,7 +968,7 @@ class ItemAdmin(admin.ModelAdmin):
             if item.blob_id is not None:
                 # The files of a blob share one analysis.
                 blob_ids.add(item.blob_id)
-            else:
+            elif not item.upload_hash:
                 malware_detection.analyse_file(item.file_key, item_id=item.id)
 
         for blob_id in blob_ids:
@@ -981,7 +980,12 @@ class ItemAdmin(admin.ModelAdmin):
     def _force_upload_state(self, request, queryset, upload_state):
         """Force the upload state of the selected file items and drop their detections."""
         # A concurrent save must not redirect the verdict to a different blob.
-        items = list(queryset.filter(type=models.ItemTypeChoices.FILE).select_related("blob"))
+        # A temporary upload must go through confirmation before it can become ready.
+        items = list(
+            queryset.filter(type=models.ItemTypeChoices.FILE)
+            .exclude(blob__isnull=True, upload_hash__isnull=False)
+            .select_related("blob")
+        )
         paths = [item.file_key for item in items]
         blob_ids = {item.blob_id for item in items if item.blob_id is not None}
         if blob_ids and not request.user.has_perm("core.change_blob"):
@@ -1203,9 +1207,9 @@ class MalwareDetectionAdmin(BaseMalwareDetectionAdmin):
         if blob_hashes and not request.user.has_perm("core.change_blob"):
             raise PermissionDenied
         item_ids = [item_id for _, _, item_id in detections if item_id]
-        updated = models.Item.objects.filter(pk__in=item_ids, blob__isnull=True).update(
-            upload_state=upload_state
-        )
+        updated = models.Item.objects.filter(
+            pk__in=item_ids, blob__isnull=True, upload_hash__isnull=True
+        ).update(upload_state=upload_state)
         updated += force_blob_verdicts(
             models.Blob.objects.filter(hash__in=blob_hashes), upload_state
         )

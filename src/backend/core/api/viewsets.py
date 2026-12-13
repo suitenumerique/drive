@@ -1,6 +1,7 @@
 """API endpoints"""
 # pylint: disable=too-many-lines
 
+import contextlib
 import json
 import logging
 import os
@@ -54,6 +55,7 @@ from rest_framework_api_key.permissions import HasAPIKey
 
 from core import enums, models
 from core.entitlements import get_entitlements_backend
+from core.services import blobs
 from core.services.accesses import (
     batch_share_process_rows,
     synchronize_descendants_accesses,
@@ -730,6 +732,13 @@ class ItemViewSet(
         """Use the same admission check for root, child and external API uploads."""
         data = serializer.validated_data.copy()
         extension = data.pop("extension", None)
+        if (
+            not settings.BLOB_STORAGE_ENABLED
+            or extension
+            or data["type"] != models.ItemTypeChoices.FILE
+        ):
+            # Without a hash, the uploaded content stays under the key of the item.
+            data.pop("upload_hash", None)
         attributes = self.get_create_extra_attributes()
         if extension:
             source = models.ItemSourceChoices.TEMPLATE
@@ -956,6 +965,45 @@ class ItemViewSet(
 
         return self.get_response_for_queryset(queryset, with_ancestors_link_definition=True)
 
+    def _save_upload(self, item, upload_key, head_response, mimetype):
+        """Save a checked upload on its item, and move a content that has a hash to its blob."""
+        file_size = head_response["ContentLength"]
+        blob_context = (
+            blobs.uploaded_blob(upload_key, item.upload_hash, head_response)
+            if item.upload_hash
+            else contextlib.nullcontext()
+        )
+        try:
+            with blob_context as blob, transaction.atomic():
+                item = models.Item.objects.select_for_update().get(pk=item.pk)
+                if item.hard_deleted_at or item.ancestors_deleted_at:
+                    raise drf.exceptions.PermissionDenied()
+                if item.upload_state != models.ItemUploadStateChoices.PENDING:
+                    raise drf.exceptions.ValidationError(
+                        {"item": "This action is only available for items in PENDING state."},
+                        code="item_upload_state_not_pending",
+                    )
+                item.upload_state = models.ItemUploadStateChoices.ANALYZING
+                item.mimetype = mimetype
+                item.size = file_size
+                if blob:
+                    # A known content has its analysis result already.
+                    blobs.attach(item, blob, mimetype=mimetype, size=file_size)
+                    transaction.on_commit(lambda: default_storage.delete(upload_key), robust=True)
+                else:
+                    transaction.on_commit(
+                        lambda: malware_detection.analyse_file(item.file_key, item_id=item.id)
+                    )
+                    item.save(update_fields=["upload_state", "mimetype", "size"])
+        except blobs.ContentMismatch as error:
+            self._reject_upload(item, "file_hash_mismatch", mimetype=mimetype, size=file_size)
+            raise drf.exceptions.ValidationError(
+                detail="The file content does not match its hash.",
+                code="file_hash_mismatch",
+            ) from error
+
+        return item
+
     @drf.decorators.action(detail=True, methods=["post"], url_path="upload-ended")
     def upload_ended(self, request, *args, **kwargs):
         """
@@ -987,7 +1035,13 @@ class ItemViewSet(
 
         s3_client = default_storage.connection.meta.client
 
-        head_response = s3_client.head_object(Bucket=default_storage.bucket_name, Key=item.file_key)
+        # An item with a hash moves to a blob: the uploaded object is temporary.
+        upload_key = item.file_key
+        head_response = s3_client.head_object(
+            Bucket=default_storage.bucket_name,
+            Key=upload_key,
+            **({"ChecksumMode": "ENABLED"} if item.upload_hash else {}),
+        )
         file_size = head_response["ContentLength"]
 
         self._validate_uploaded_size(item, file_size)
@@ -1020,7 +1074,8 @@ class ItemViewSet(
                 code="file_type_not_allowed",
             )
 
-        if head_response["ContentType"] != mimetype:
+        # The proxy sends the mimetype of the item for a blob, not the one of the object.
+        if not item.upload_hash and head_response["ContentType"] != mimetype:
             logger.info(
                 "upload_ended: content type mismatch between object storage and item,"
                 " updating from %s to %s",
@@ -1049,22 +1104,7 @@ class ItemViewSet(
                     error.response["Error"]["Message"],
                 )
 
-        with transaction.atomic():
-            item = models.Item.objects.select_for_update().get(pk=item.pk)
-            if item.hard_deleted_at or item.ancestors_deleted_at:
-                raise drf.exceptions.PermissionDenied()
-            if item.upload_state != models.ItemUploadStateChoices.PENDING:
-                raise drf.exceptions.ValidationError(
-                    {"item": "This action is only available for items in PENDING state."},
-                    code="item_upload_state_not_pending",
-                )
-            item.upload_state = models.ItemUploadStateChoices.ANALYZING
-            item.mimetype = mimetype
-            item.size = file_size
-            item.save(update_fields=["upload_state", "mimetype", "size"])
-            transaction.on_commit(
-                lambda: malware_detection.analyse_file(item.file_key, item_id=item.id)
-            )
+        item = self._save_upload(item, upload_key, head_response, mimetype)
 
         serializer = self.get_serializer(item)
 

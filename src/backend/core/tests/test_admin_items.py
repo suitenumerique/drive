@@ -226,6 +226,27 @@ def test_admin_items_upload_state_of_a_file_on_a_blob_is_read_only():
     assert "upload_state" in admin_instance.get_readonly_fields(request, blob_item)
 
 
+def test_admin_items_temporary_upload_cannot_be_marked_ready():
+    """Only upload confirmation can move a temporary object to permanent storage."""
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, upload_hash="a" * 64)
+    item_admin = ItemAdmin(models.Item, admin.site)
+    request = RequestFactory().post("/")
+    request.user = factories.UserFactory(is_superuser=True)
+    selection = models.Item.objects.filter(pk=item.pk)
+
+    assert "upload_state" in item_admin.get_readonly_fields(request, item)
+    with (
+        mock.patch.object(ItemAdmin, "message_user"),
+        mock.patch.object(blobs.malware_detection, "analyse_file") as analyse,
+    ):
+        item_admin.trigger_file_analysis(request, selection)
+        item_admin.mark_items_ready(request, selection)
+
+    analyse.assert_not_called()
+    item.refresh_from_db()
+    assert item.upload_state == models.ItemUploadStateChoices.PENDING
+
+
 def _create_tree(quota_excluded=False):
     """Create a folder with a subfolder and a file created by two users."""
     alice, bob = factories.UserFactory.create_batch(2)

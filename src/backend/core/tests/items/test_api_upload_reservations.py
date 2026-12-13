@@ -175,6 +175,14 @@ def test_api_upload_reservations_policy_requires_a_reservation():
         generate_upload_policy(item)
 
 
+def test_api_upload_reservations_policy_refuses_shared_blob():
+    """The client must never receive a write grant to a shared object."""
+    item = factories.ItemFactory(type="file", size=8, blob=factories.BlobFactory(size=8))
+
+    with pytest.raises(ValueError, match="shared blob"):
+        generate_upload_policy(item)
+
+
 def test_api_upload_reservations_policy_requires_signature_v4(settings):
     """
     A signature version that cannot sign the content length should be refused, as it

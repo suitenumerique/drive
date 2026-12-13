@@ -1,5 +1,6 @@
 """Util to generate S3 authorization headers for object storage access control"""
 
+import base64
 import logging
 import mimetypes
 import re
@@ -112,8 +113,8 @@ def generate_upload_policy(item):
     if item.size is None:
         raise ValueError("An upload authorization requires a storage reservation.")
 
-    # Generate a unique key for the item
-    key = f"{item.key_base}/{item.filename}"
+    if item.blob_id is not None:
+        raise ValueError("An upload authorization cannot target a shared blob.")
 
     # This settings should be used if the backend application and the frontend application
     # can't connect to the object storage with the same domain. This is the case in the
@@ -138,9 +139,12 @@ def generate_upload_policy(item):
 
     params = {
         "Bucket": default_storage.bucket_name,
-        "Key": key,
+        "Key": item.file_key,
         "ContentLength": item.size,
     }
+    if item.upload_hash:
+        # The storage refuses a content that does not have this hash, and keeps the checksum.
+        params["ChecksumSHA256"] = base64.b64encode(bytes.fromhex(item.upload_hash)).decode()
     if settings.AWS_S3_UPLOAD_ACL and settings.AWS_S3_UPLOAD_ACL != "default":
         params["ACL"] = settings.AWS_S3_UPLOAD_ACL
 

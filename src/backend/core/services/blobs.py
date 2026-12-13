@@ -1,14 +1,17 @@
 """Store contents as blobs and attach them to items."""
 
+import base64
 import hashlib
 import uuid
 from contextlib import contextmanager
 
+from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.utils import timezone
 
+from botocore.exceptions import ClientError
 from lasuite.malware_detection import malware_detection
 from lasuite.malware_detection.enums import ReportStatus
 from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionStatus
@@ -16,23 +19,80 @@ from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionS
 from core import models
 
 
+class ContentMismatch(Exception):
+    """An uploaded object does not have the content that its hash announces."""
+
+
+@contextmanager
+def _locked_blob(blob_hash, size):
+    """Give the blob of a hash, locked until the end of the block."""
+
+    def get_or_create_row():
+        """Return the row of the hash, without a mark of the garbage collector."""
+        return models.Blob.objects.update_or_create(
+            hash=blob_hash,
+            defaults={"unreferenced_at": None},
+            create_defaults={"size": size},
+        )[0]
+
+    # The row comes first: if a later step fails, the garbage collector finds the blob.
+    try:
+        blob = get_or_create_row()
+    except ValidationError:
+        # Another request created the row after the lookup: the validation of the model
+        # refuses a second row, and the database has no part in it. The row exists now.
+        blob = get_or_create_row()
+
+    with transaction.atomic():
+        # The garbage collector cannot delete the blob during this lock.
+        # With a grace period of 0, it can delete the row before this lock: the caller fails.
+        # Other requests can reference the blob: two files can exchange their contents.
+        yield models.Blob.objects.select_for_update(no_key=True).get(pk=blob.pk)
+
+
 @contextmanager
 def stored_blob(content):
     """Give the blob of a content, locked until the end of the block."""
-    # The row comes first: if a later step fails, the garbage collector finds the blob.
-    blob, _ = models.Blob.objects.update_or_create(
-        hash=hashlib.sha256(content).hexdigest(),
-        defaults={"unreferenced_at": None},
-        create_defaults={"size": len(content)},
-    )
-
-    with transaction.atomic():
-        # The garbage collector takes the same lock before it deletes a blob.
-        # With a grace period of 0, it can delete the row before this lock: the caller fails.
-        blob = models.Blob.objects.select_for_update().get(pk=blob.pk)
+    with _locked_blob(hashlib.sha256(content).hexdigest(), len(content)) as blob:
         if not default_storage.exists(blob.file_key):
             default_storage.save(blob.file_key, ContentFile(content))
         yield blob
+
+
+def _object_hash(s3_client, source, head):
+    """Return the SHA-256 hash of an object, from the storage when it keeps one."""
+    checksum = head.get("ChecksumSHA256", "")
+    # The checksum of a multipart upload is not the hash of the content.
+    if checksum and "-" not in checksum:
+        return base64.b64decode(checksum).hex()
+
+    body = s3_client.get_object(**source, IfMatch=head["ETag"])["Body"]
+    return hashlib.file_digest(body, "sha256").hexdigest()
+
+
+@contextmanager
+def uploaded_blob(key, blob_hash, head):
+    """Give the blob of an uploaded object, locked until the end of the block."""
+    s3_client = default_storage.connection.meta.client
+    source = {"Bucket": default_storage.bucket_name, "Key": key}
+    try:
+        if _object_hash(s3_client, source, head) != blob_hash:
+            raise ContentMismatch()
+
+        with _locked_blob(blob_hash, head["ContentLength"]) as blob:
+            if not default_storage.exists(blob.file_key):
+                s3_client.copy_object(
+                    Bucket=default_storage.bucket_name,
+                    Key=blob.file_key,
+                    CopySource=source,
+                    CopySourceIfMatch=head["ETag"],
+                )
+            yield blob
+    except ClientError as error:
+        # The object changed after the head that gave its hash and its ETag.
+        if error.response["Error"]["Code"] != "PreconditionFailed":
+            raise
+        raise ContentMismatch() from error
 
 
 def analyse(blob):
