@@ -1,13 +1,16 @@
 """Tests for the conversion service."""
 
+import hashlib
 from unittest import mock
 
 from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.db import DatabaseError
 
 import pytest
 
 from core import factories, models
+from core.services import blobs
 from wopi.conversion import exceptions, services
 from wopi.conversion.backends.onlyoffice import OnlyOfficeConversionBackend
 
@@ -288,6 +291,75 @@ def test_perform_conversion_removes_saved_file_when_database_save_fails(settings
             services.perform_conversion(item, placeholder, user)
 
     assert deleted_keys == saved_keys
+
+
+def test_perform_conversion_blob_storage_enabled(settings, django_capture_on_commit_callbacks):
+    """A conversion must not give other files a clean verdict without a scan."""
+    _configure_wopi(settings)
+    settings.BLOB_STORAGE_ENABLED = True
+    user = factories.UserFactory()
+    item = _file(user)
+
+    with (
+        mock.patch.object(blobs.malware_detection, "analyse_file") as submit,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        converted = services.convert_item(item, user)
+
+    converted.refresh_from_db()
+    assert converted.blob.hash == hashlib.sha256(b"converted").hexdigest()
+    assert converted.blob.upload_state == models.ItemUploadStateChoices.ANALYZING
+    assert converted.upload_state == models.ItemUploadStateChoices.ANALYZING
+    submit.assert_called_once_with(converted.file_key, analysis_id=str(converted.blob.analysis_id))
+    assert converted.size == len(b"converted")
+    with default_storage.open(converted.file_key, "rb") as file:
+        assert file.read() == b"converted"
+    # The converted content is the first version of the file.
+    (version,) = converted.versions.all()
+    assert (version.rank, version.blob, version.author) == (0, converted.blob, user)
+
+
+def test_perform_conversion_blob_storage_enabled_suspicious_content(settings):
+    """A converted file should take the verdict that its content has already."""
+    _configure_wopi(settings)
+    settings.BLOB_STORAGE_ENABLED = True
+    user = factories.UserFactory()
+    item = _file(user)
+    blob = factories.BlobFactory(
+        hash=hashlib.sha256(b"converted").hexdigest(),
+        size=len(b"converted"),
+        upload_state=models.ItemUploadStateChoices.SUSPICIOUS,
+        malware_detection_info={"error": "virus"},
+    )
+
+    converted = services.convert_item(item, user)
+
+    converted.refresh_from_db()
+    assert converted.blob == blob
+    assert converted.upload_state == models.ItemUploadStateChoices.SUSPICIOUS
+    assert converted.malware_detection_info == {"error": "virus"}
+
+
+def test_perform_conversion_keeps_the_blob_when_database_save_fails(settings):
+    """Other files can use the object of a blob: a failed save must not delete it."""
+    _configure_wopi(settings)
+    settings.BLOB_STORAGE_ENABLED = True
+    user = factories.UserFactory()
+    item = _file(user)
+    placeholder = services.prepare_conversion(item, user)
+    original_save = models.Item.save
+
+    def fail_ready_save(instance, *args, **kwargs):
+        """Raise when a save changes the upload state, pass otherwise."""
+        if "upload_state" in (kwargs.get("update_fields") or []):
+            raise DatabaseError("database write failed")
+        return original_save(instance, *args, **kwargs)
+
+    with mock.patch.object(models.Item, "save", fail_ready_save):
+        with pytest.raises(DatabaseError, match="database write failed"):
+            services.perform_conversion(item, placeholder, user)
+
+    assert default_storage.exists(f"blobs/{hashlib.sha256(b'converted').hexdigest()}")
 
 
 def test_resolve_backend_builds_onlyoffice_backend(settings):

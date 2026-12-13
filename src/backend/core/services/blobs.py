@@ -252,6 +252,20 @@ def attach(item, blob, **values):
     )
 
 
+def attach_generated_content(item, content, *, from_template=False, **values):
+    """Attach generated content and trust only built-in templates without a scan."""
+    with stored_blob(content) as blob:
+        # Two executions of a task can give a content to the same item: the first one wins.
+        # The second one stops without an error: an error would delete the item.
+        item.refresh_from_db(from_queryset=models.Item.objects.select_for_update())
+        if item.blob_id is not None:
+            return
+
+        if from_template and blob.upload_state is None:
+            set_verdict(blob, models.ItemUploadStateChoices.READY)
+        attach(item, blob, size=len(content), **values)
+
+
 def write_item_content(item, content, author=None):
     """Attach an item to the blob of a new content and keep its versions."""
     with stored_blob(content) as blob:

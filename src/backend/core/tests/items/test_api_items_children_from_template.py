@@ -2,13 +2,16 @@
 Tests for items API endpoint in drive's core app: create children from template
 """
 
+import hashlib
 from unittest import mock
+
+from django.core.files.storage import default_storage
 
 import pytest
 from rest_framework.test import APIClient
 
 from core import factories
-from core.models import Item, ItemTypeChoices, ItemUploadStateChoices
+from core.models import Blob, Item, ItemTypeChoices, ItemUploadStateChoices
 
 pytestmark = pytest.mark.django_db
 
@@ -103,6 +106,65 @@ def test_api_items_children_from_template_authenticated_success(role):
     assert child.upload_state == ItemUploadStateChoices.READY
     assert child.size > 0
     assert child.mimetype is not None
+
+
+def test_api_items_children_from_template_blob_storage_enabled(settings):
+    """With the blob storage enabled, the files of one template should share one blob."""
+    settings.BLOB_STORAGE_ENABLED = True
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    item = factories.ItemFactory(users=[(user, "owner")], type=ItemTypeChoices.FOLDER)
+
+    children = []
+    for title in ("first", "second"):
+        response = client.post(
+            f"/api/v1.0/items/{item.id!s}/children/",
+            {"title": title, "extension": "odt", "type": "file"},
+        )
+        assert response.status_code == 201
+        children.append(Item.objects.get(id=response.json()["id"]))
+
+    first, second = children[0], children[1]
+    assert first.blob is not None
+    assert first.blob == second.blob
+    assert first.blob.size == first.size
+    # The content of a template needs no analysis.
+    assert first.blob.upload_state == ItemUploadStateChoices.READY
+    assert first.upload_state == ItemUploadStateChoices.READY
+    assert first.file_key == f"blobs/{first.blob.hash}"
+    with default_storage.open(first.file_key, "rb") as file:
+        assert hashlib.sha256(file.read()).hexdigest() == first.blob.hash
+    assert not default_storage.exists(f"{first.key_base}/{first.filename}")
+    # The content of the template is the first version of each file.
+    for child in children:
+        (version,) = child.versions.all()
+        assert (version.rank, version.blob, version.author) == (0, child.blob, user)
+
+
+def test_api_items_children_from_template_blob_storage_enabled_suspicious_content(settings):
+    """A file from a template should take the verdict that the content of the template has."""
+    settings.BLOB_STORAGE_ENABLED = True
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    item = factories.ItemFactory(users=[(user, "owner")], type=ItemTypeChoices.FOLDER)
+    data = {"extension": "odt", "type": "file"}
+    response = client.post(f"/api/v1.0/items/{item.id!s}/children/", {"title": "first", **data})
+    blob = Item.objects.get(id=response.json()["id"]).blob
+    Blob.objects.filter(pk=blob.pk).update(
+        upload_state=ItemUploadStateChoices.SUSPICIOUS, malware_detection_info={"error": "virus"}
+    )
+
+    response = client.post(f"/api/v1.0/items/{item.id!s}/children/", {"title": "second", **data})
+
+    assert response.status_code == 201
+    # The file has its content: the response gives no policy to upload one.
+    assert response.json()["policy"] is None
+    child = Item.objects.get(id=response.json()["id"])
+    assert child.blob == blob
+    assert child.upload_state == ItemUploadStateChoices.SUSPICIOUS
+    assert child.malware_detection_info == {"error": "virus"}
 
 
 @pytest.mark.parametrize("extension", ["odt", "ods", "odp"])

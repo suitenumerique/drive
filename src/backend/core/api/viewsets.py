@@ -676,8 +676,15 @@ class ItemViewSet(
                 code="template_file_read_error",
             ) from e
 
+        mimetype = utils.detect_mimetype(template_content, item.filename)
         try:
-            default_storage.save(item.file_key, BytesIO(template_content))
+            if settings.BLOB_STORAGE_ENABLED:
+                # The blob gives the state of the item: a known content has its verdict.
+                blobs.attach_generated_content(
+                    item, template_content, from_template=True, mimetype=mimetype
+                )
+            else:
+                default_storage.save(item.file_key, BytesIO(template_content))
         except Exception as e:  # pylint: disable=broad-exception-caught
             logger.error(
                 "Error uploading template file to storage for item %s: %s",
@@ -691,10 +698,11 @@ class ItemViewSet(
                 code="storage_upload_error",
             ) from e
 
-        item.upload_state = models.ItemUploadStateChoices.READY
-        item.mimetype = utils.detect_mimetype(template_content, item.filename)
-        item.size = len(template_content)
-        item.save(update_fields=["upload_state", "mimetype", "size", "updated_at"])
+        if item.blob_id is None:
+            item.upload_state = models.ItemUploadStateChoices.READY
+            item.mimetype = mimetype
+            item.size = len(template_content)
+            item.save(update_fields=["upload_state", "mimetype", "size", "updated_at"])
 
         posthog_capture(
             "item_created_from_template",
@@ -2409,7 +2417,13 @@ class ItemViewSet(
             # If the user cannot create files in the parent folder, then the
             # duplicated item must be created at the user's root
             parent = None
-        with transaction.atomic():
+        # The blob comes first, then the items: the result of an analysis locks in this order.
+        blob_context = (
+            blobs.locked(models.Blob.objects.filter(pk=item_to_duplicate.blob_id))
+            if item_to_duplicate.blob_id is not None
+            else contextlib.nullcontext()
+        )
+        with blob_context as blob, transaction.atomic():
             duplicated_item = models.Item.objects.create_child(
                 creator=user,
                 link_reach=None if parent else LinkReachChoices.RESTRICTED,
@@ -2433,11 +2447,18 @@ class ItemViewSet(
                     role=models.RoleChoices.OWNER,
                 )
 
-        # Then duplicate the file in async way
-        duplicate_file.delay(
-            item_to_duplicate_id=item_to_duplicate.id,
-            duplicated_item_id=duplicated_item.id,
-        )
+            if item_to_duplicate.blob_id is not None:
+                # Files with the same content share the object of a blob: nothing to copy.
+                # The copy takes now the content that the request read, with its size and
+                # its type: an editor can save another content at any time.
+                blobs.attach(duplicated_item, blob)
+
+        if item_to_duplicate.blob_id is None:
+            # Then duplicate the file in async way
+            duplicate_file.delay(
+                item_to_duplicate_id=item_to_duplicate.id,
+                duplicated_item_id=duplicated_item.id,
+            )
 
         posthog_capture("item_duplicate", user, {}, item=duplicated_item)
 

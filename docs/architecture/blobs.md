@@ -19,6 +19,9 @@ After the transaction commits, Drive tries to delete the temporary object.
 A blob owns the scan result.
 The file's `upload_state` controls access to the current file and can differ from the state of its blob.
 
+- A new upload or conversion reuses a known verdict or starts a scan.
+  A second file can join a scan in progress.
+  Only built-in templates can give a new blob a clean verdict without a scan.
 - A ready file stays usable while Drive scans an office save.
 - A suspicious or partial result blocks the files that still use that blob, subject to the creator's access to suspicious files.
   A clean result clears the warning on those files.

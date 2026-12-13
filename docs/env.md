@@ -174,7 +174,7 @@ This document lists all configurable environment variables for the Drive applica
 | `PURGE_GRACE_DAYS` | Number of days before items and their associated file can be permanently purged from storage and database after the trashbin cutoff period | `7` |
 | `CLEAN_PENDING_ITEMS_SCHEDULE` | Schedule `clean_pending_items` with celery beat: a crontab expression (m h dom mon dow) followed by the command arguments, e.g. `30 0 * * * --hours=48`. Do not set it if the command already runs as a cron job (the Helm chart does), it would run twice. An invalid value stops the application at startup | |
 | `PURGE_DELETED_ITEMS_SCHEDULE` | Schedule `purge_deleted_items` with celery beat, same format, e.g. `45 0 * * *`. Do not set it if the command already runs as a cron job (the Helm chart does), it would run twice | |
-| `BLOB_STORAGE_ENABLED` | Store the content of a new file as a blob when the client sends the SHA-256 hash of this content: files with the same content share one object. Set it only when all the instances and the media proxy run a release that knows the blobs. A file attached to a blob stays attached when the setting is off again | `False` |
+| `BLOB_STORAGE_ENABLED` | Use shared blobs for uploads with a SHA-256 hash, templates and conversions (see [upgrade instructions](../UPGRADE.md)) | `False` |
 | `BLOB_GC_SCHEDULE` | Schedule `gc_unreferenced_blobs` with Celery Beat, e.g. `15 1 * * *` | |
 | `BLOB_GC_GRACE_HOURS` | Hours between marking an unreferenced blob and deleting it | `168` |
 | `USER_RECONCILIATION_FORM_URL` | URL of a third-party form for user reconciliation requests, used in the email sent when a request fails | `None` |

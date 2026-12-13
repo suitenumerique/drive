@@ -853,7 +853,8 @@ class CreateItemSerializer(ItemSerializer):
         if item.type != models.ItemTypeChoices.FILE:
             return None
 
-        if item.upload_state == models.ItemUploadStateChoices.READY:
+        # A file from a template has its content, in any state that its blob gives it.
+        if item.upload_state != models.ItemUploadStateChoices.PENDING:
             return None
 
         return utils.generate_upload_policy(item)
