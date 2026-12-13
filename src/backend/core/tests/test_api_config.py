@@ -20,6 +20,7 @@ pytestmark = pytest.mark.django_db
 @override_settings(
     ALLOW_SHARE_IMPORT_FILE=True,
     AWS_S3_UPLOAD_ACL="private",
+    BLOB_STORAGE_ENABLED=True,
     CRISP_WEBSITE_ID="123",
     DATA_UPLOAD_MAX_MEMORY_SIZE=2048,
     FRONTEND_THEME="test-theme",
@@ -65,6 +66,7 @@ def test_api_config(is_authenticated):
     assert response.json() == {
         "ALLOW_SHARE_IMPORT_FILE": True,
         "AWS_S3_UPLOAD_ACL": "private",
+        "BLOB_STORAGE_ENABLED": True,
         "CRISP_WEBSITE_ID": "123",
         "DATA_UPLOAD_MAX_MEMORY_SIZE": 2048,
         "ENVIRONMENT": "test",

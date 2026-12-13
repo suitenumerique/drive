@@ -2938,6 +2938,7 @@ class ConfigView(drf.views.APIView):
         array_settings = [
             "ALLOW_SHARE_IMPORT_FILE",
             "AWS_S3_UPLOAD_ACL",
+            "BLOB_STORAGE_ENABLED",
             "CRISP_WEBSITE_ID",
             "DATA_UPLOAD_MAX_MEMORY_SIZE",
             "ENVIRONMENT",
