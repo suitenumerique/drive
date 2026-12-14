@@ -248,17 +248,10 @@ class WopiViewSet(viewsets.ViewSet):
         if not abilities["update"]:
             return Response(status=401)
 
-        lock_value = request.META.get(HTTP_X_WOPI_LOCK)
-        if lock_value:
-            lock_service = LockService(item)
-            current_lock_value = lock_service.get_lock(default="")
-            if current_lock_value != lock_value:
-                return Response(status=409, headers={X_WOPI_LOCK: current_lock_value})
-        else:
-            # Check if the body is 0 bytes
-            body_size = item.size or 0
-            if body_size > 0:
-                return Response(status=409, headers={X_WOPI_LOCK: ""})
+        lock_value = request.META.get(HTTP_X_WOPI_LOCK) or ""
+        current_lock = LockService(item).get_lock(default="") if lock_value else ""
+        if current_lock != lock_value or (not lock_value and item.size):
+            return Response(status=409, headers={X_WOPI_LOCK: current_lock})
 
         try:
             file = ContentFile(request.body)
@@ -271,9 +264,15 @@ class WopiViewSet(viewsets.ViewSet):
         if item.blob_id is not None:
             # Other items and versions can use the object of a blob: never write to it.
             # The service starts the analysis: its result belongs to the blob.
-            blobs.write_item_content(
-                item, request.body, request.user if request.user.is_authenticated else None
-            )
+            try:
+                blobs.write_item_content(
+                    item,
+                    request.body,
+                    request.user if request.user.is_authenticated else None,
+                    wopi_lock=lock_value,
+                )
+            except blobs.ItemLocked as error:
+                return Response(status=409, headers={X_WOPI_LOCK: error.current_lock})
         else:
             default_storage.save(item.file_key, file)
             item.size = file.size
@@ -320,6 +319,7 @@ class WopiViewSet(viewsets.ViewSet):
         post_action = self.detail_post_actions[request.META.get(HTTP_X_WOPI_OVERRIDE)]
         return getattr(self, post_action)(request, pk)
 
+    @transaction.atomic
     def _lock(self, request, pk=None):
         """
         Acquire a lock on the file
@@ -331,10 +331,14 @@ class WopiViewSet(viewsets.ViewSet):
         if not lock_value:
             return Response(status=400)
 
+        # Restoration holds the same row lock from its WOPI check until commit.
+        item = request.auth.item
+        if not Item.objects.select_for_update(no_key=True).filter(pk=item.pk).exists():
+            return Response(status=404)
+
         if request.META.get(HTTP_X_WOPI_OLD_LOCK, False):
             return self._unlock_and_relock(request, pk)
 
-        item = request.auth.item
         lock_service = LockService(item)
 
         if not lock_service.is_locked():

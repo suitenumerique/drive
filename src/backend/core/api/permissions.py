@@ -119,6 +119,20 @@ class ItemAccessPermission(CreateWithPriviliegedRolesMixin, IsAuthenticated):
         return abilities.get(view.action, False)
 
 
+class ItemVersionPermission(IsAuthenticated):
+    """Permission class for the ItemVersionViewSet."""
+
+    def has_permission(self, request, view):
+        """Check the ability of the user on the item of the versions."""
+        if not super().has_permission(request, view):
+            return False
+
+        abilities = view.item.get_abilities(request.user)
+        if view.action in ("list", "metadata", None):
+            return abilities["versions_view"]
+        return abilities.get(f"versions_{view.action}", False)
+
+
 class ItemPermission(permissions.BasePermission):
     """Subclass to handle soft deletion specificities."""
 

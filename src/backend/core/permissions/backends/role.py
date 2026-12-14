@@ -96,6 +96,11 @@ class ItemAbilities:  # pylint: disable=too-many-public-methods,too-many-instanc
         # cannot see item accesses or versions
         return bool(self.access_role) and not self.is_deleted
 
+    def can_restore_versions(self) -> bool:
+        """Return whether the user can restore a version of the item."""
+        # Based on accesses only, as has_access_role: the role of a link does not count.
+        return self.has_access_role() and self.access_role != RoleChoices.READER
+
     def link_select_options(self) -> dict[str, list[str]]:
         """Return the link reach and role options selectable on the item."""
         if not self.has_access_role():
@@ -237,6 +242,9 @@ class ItemAbilities:  # pylint: disable=too-many-public-methods,too-many-instanc
             "partial_update": self.can_update(),
             "update": self.can_update(),
             "upload_ended": self.can_upload_ended(),
+            "versions_destroy": self.can_manage(),
+            "versions_restore": self.can_restore_versions(),
+            "versions_view": self.has_access_role(),
             "wopi": self.can_get(),
             "convert": self.can_convert(),
         }

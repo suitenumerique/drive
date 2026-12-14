@@ -409,6 +409,18 @@ msgstr "Einladung zum Dokument"
 msgid "Item invitations"
 msgstr "Dokumenteinladungen"
 
+#: core/api/viewsets.py:2793
+msgid "The current version cannot be deleted."
+msgstr "Die aktuelle Version kann nicht gelöscht werden."
+
+#: core/api/viewsets.py:2814
+msgid "The content of the version is suspicious."
+msgstr "Der Inhalt dieser Version ist verdächtig."
+
+#: core/api/viewsets.py:2819
+msgid "This version has no scan result yet."
+msgstr "Für diese Version liegt noch kein Scanergebnis vor."
+
 #: drive/settings.py:250
 msgid "English"
 msgstr "Englisch"

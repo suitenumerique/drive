@@ -13,6 +13,7 @@ from lasuite.malware_detection import malware_detection
 from rest_framework.test import APIClient
 
 from core import factories, models
+from core.services import blobs
 from wopi.services.access import AccessUserItemService
 from wopi.services.lock import LockService
 
@@ -554,6 +555,54 @@ def test_put_file_content_known_too_large_blob(django_capture_on_commit_callback
     client = APIClient()
     client.force_login(user)
     assert client.get(f"/api/v1.0/items/{item.pk}/wopi/").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "initial_lock, current_lock", [("old", "new"), ("old", ""), ("", ""), ("", "new")]
+)
+def test_put_file_content_stale_blob_write(initial_lock, current_lock, monkeypatch):
+    """A save must still be valid after the request reads the body."""
+    user = factories.UserFactory()
+    item = factories.ItemFactory(
+        type="file",
+        filename="report.txt",
+        update_upload_state="ready",
+        users=[(user, "editor")],
+        blob=factories.BlobFactory(size=0),
+        size=0,
+    )
+    first = models.ItemVersion.add(item, item.blob, user)
+    token, _ = AccessUserItemService().insert_new_access(item, user)
+    lock = LockService(item)
+    headers = {"X-WOPI-Override": "PUT"}
+    if initial_lock:
+        lock.lock(initial_lock)
+        headers["X-WOPI-Lock"] = initial_lock
+    write = blobs.write_item_content
+
+    def change_before_write(*args, **kwargs):
+        if current_lock:
+            lock.lock(current_lock)
+        elif initial_lock:
+            lock.unlock()
+        else:
+            models.Item.objects.filter(pk=item.pk).update(size=10)
+        return write(*args, **kwargs)
+
+    monkeypatch.setattr(blobs, "write_item_content", change_before_write)
+    response = APIClient().post(
+        f"/api/v1.0/wopi/files/{item.id}/contents/",
+        data=secrets.token_bytes(32),
+        content_type="text/plain",
+        HTTP_AUTHORIZATION=f"Bearer {token}",
+        headers=headers,
+    )
+
+    assert response.status_code == 409
+    assert response["X-WOPI-Lock"] == current_lock
+    item.refresh_from_db()
+    assert item.blob == first.blob
+    assert list(item.versions.all()) == [first]
 
 
 def test_put_file_content_item_with_blob(django_capture_on_commit_callbacks):

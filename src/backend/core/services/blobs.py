@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import logging
 import uuid
 from contextlib import contextmanager
 
@@ -17,10 +18,29 @@ from lasuite.malware_detection.enums import ReportStatus
 from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionStatus
 
 from core import models
+from wopi.services.lock import LockService
+
+logger = logging.getLogger(__name__)
 
 
 class ContentMismatch(Exception):
     """An uploaded object does not have the content that its hash announces."""
+
+
+class ItemLocked(Exception):
+    """The WOPI lock or the current file size prevents the write."""
+
+    def __init__(self, current_lock=""):
+        super().__init__()
+        self.current_lock = current_lock
+
+
+class SuspiciousContent(Exception):
+    """The content of a version has a suspicious verdict."""
+
+
+class VersionNotReady(Exception):
+    """The scanner has no verdict for this version."""
 
 
 @contextmanager
@@ -289,17 +309,47 @@ def attach_generated_content(item, content, *, from_template=False, **values):
         attach(item, blob, size=len(content), **values)
 
 
-def write_item_content(item, content, author=None):
+def write_item_content(item, content, author=None, *, wopi_lock=None):
     """Attach an item to the blob of a new content and keep its versions."""
     with stored_blob(content) as blob:
         item.refresh_from_db(from_queryset=models.Item.objects.select_for_update())
+        if wopi_lock is not None:
+            # The editor can lose its lock while the request reads or stores the body.
+            current_lock = LockService(item).get_lock(default="")
+            if current_lock != wopi_lock or (not wopi_lock and item.size):
+                raise ItemLocked(current_lock)
+
+        if not item.versions.exists():
+            # Each file gets its first version with its first content. This one did not:
+            # without this version, the garbage collector can delete its content.
+            logger.warning("Item %s had no version for its content", item.pk)
+            models.ItemVersion.add(item, item.blob, item.creator)
         if item.blob_id == blob.pk:
             return
 
-        if not item.versions.exists():
-            # The content that the item had before its first write.
-            models.ItemVersion.add(item, item.blob, item.creator)
         models.ItemVersion.add(item, blob, author)
 
         attach(item, blob, size=len(content))
-        analyse(blob)
+
+
+def restore_version(item, version, author):
+    """Attach an item to the blob of one of its versions again, as a new version."""
+    # The blob comes first, then the item: the result of an analysis locks them in this order.
+    with locked(models.Blob.objects.filter(pk=version.blob_id)) as blob:
+        item.refresh_from_db(from_queryset=models.Item.objects.select_for_update())
+        # A delete can win the item lock after the API looked up the version.
+        version = item.versions.get(pk=version.pk, blob=blob)
+        if item.ancestors_deleted_at or item.hard_deleted_at:
+            raise models.ItemVersion.DoesNotExist
+        if LockService(item).is_locked():
+            raise ItemLocked()
+        if item.blob_id == blob.pk:
+            return
+        if blob.upload_state == models.ItemUploadStateChoices.SUSPICIOUS:
+            raise SuspiciousContent()
+        if blob.upload_state not in USABLE_STATES:
+            raise VersionNotReady()
+
+        # The item keeps its name. The mimetype follows the content.
+        models.ItemVersion.add(item, blob, author, mimetype=version.mimetype, restored_from=version)
+        attach(item, blob, size=blob.size, mimetype=version.mimetype)

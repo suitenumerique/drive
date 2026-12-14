@@ -60,6 +60,8 @@ def test_models_item_versions_next_rank_after_a_deletion():
     item.versions.get(rank=1).delete()
 
     assert models.ItemVersion.next_rank(item) == 3
+    # The factory of the tests gives the same rank.
+    assert factories.ItemVersionFactory(item=item).rank == 3
 
 
 def test_models_item_versions_next_rank_with_negative_ranks():

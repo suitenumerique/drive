@@ -2226,8 +2226,6 @@ class ItemViewSet(
 
         try:
             url_params = match.groupdict()
-            if blob_hash := url_params.get("blob_hash"):
-                url_params["blob_key"] = f"blobs/{blob_hash}"
         except (ValueError, AttributeError) as exc:
             logger.debug("Failed to extract parameters from subrequest URL: %s", exc)
             raise drf.exceptions.PermissionDenied() from exc
@@ -2238,10 +2236,8 @@ class ItemViewSet(
             raise drf.exceptions.PermissionDenied()
 
         # Fetch the item and check if the user has access
-        queryset = models.Item.objects.select_related("blob")
-        queryset = self._filter_suspicious_items(queryset, request.user)
         try:
-            item = queryset.get(pk=pk)
+            item = models.Item.objects.select_related("blob").get(pk=pk)
         except models.Item.DoesNotExist as exc:
             logger.debug("item with ID '%s' does not exist", pk)
             raise drf.exceptions.PermissionDenied() from exc
@@ -2297,6 +2293,18 @@ class ItemViewSet(
             headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}"},
         )
 
+    def _get_readable_version(self, item, blob_hash, abilities):
+        """Return the version of the item that has this blob, if the user can read it."""
+        # A share link alone gives the current content only.
+        if not blob_hash or not abilities["versions_view"]:
+            return None
+
+        return (
+            item.versions.select_related("blob")
+            .filter(blob__hash=blob_hash, blob__upload_state__in=blobs.USABLE_STATES)
+            .first()
+        )
+
     @drf.decorators.action(detail=False, methods=["get"], url_path="media-auth")
     def media_auth(self, request, *args, **kwargs):
         """
@@ -2313,7 +2321,9 @@ class ItemViewSet(
         the mimetype of the item in X-Content-Type, which the proxy sends as the
         Content-Type of the client response.
         """
-        url_params, _, _, item = self._authorize_subrequest(request, MEDIA_STORAGE_URL_PATTERN)
+        url_params, abilities, _, item = self._authorize_subrequest(
+            request, MEDIA_STORAGE_URL_PATTERN
+        )
         if item.type != models.ItemTypeChoices.FILE:
             logger.debug("Item '%s' is not a file", item.id)
             raise drf.exceptions.PermissionDenied()
@@ -2322,29 +2332,37 @@ class ItemViewSet(
             logger.debug("Item '%s' is not ready", item.id)
             raise drf.exceptions.PermissionDenied()
 
-        if url_params.get("preview") and not utils.is_previewable_item(item):
-            logger.debug("Item '%s' is not previewable", item.id)
+        # An item gives access to its own blob, and to the blobs of its versions.
+        blob_hash = url_params["blob_hash"]
+        # The item or one of its versions: the two have a mimetype.
+        content = item
+        if blob_hash != (item.blob.hash if item.blob_id is not None else None):
+            content = self._get_readable_version(item, blob_hash, abilities)
+            if content is None:
+                logger.debug("Item '%s' is not attached to the requested blob", item.id)
+                raise drf.exceptions.PermissionDenied()
+        elif item.upload_state == models.ItemUploadStateChoices.SUSPICIOUS and (
+            not request.user.is_authenticated or request.user.pk != item.creator_id
+        ):
             raise drf.exceptions.PermissionDenied()
 
-        # An item gives access to its own blob only.
-        blob_key = item.blob.file_key if item.blob_id is not None else None
-        if url_params.get("blob_key") != blob_key:
-            logger.debug("Item '%s' is not attached to the requested blob", item.id)
+        if url_params.get("preview") and not utils.is_previewable_item(content):
+            logger.debug("Item '%s' is not previewable", item.id)
             raise drf.exceptions.PermissionDenied()
 
         # Generate S3 authorization headers using the extracted URL parameters
         authorization = utils.generate_s3_authorization_headers(
-            blob_key or f"{url_params.get('key'):s}"
+            content.blob.file_key if blob_hash else url_params["key"]
         )
 
         headers = dict(authorization.headers)
         # Other items can use the object of a blob: its stored type is not the type of the item.
-        headers["X-Content-Type"] = item.mimetype or "application/octet-stream"
+        headers["X-Content-Type"] = content.mimetype or "application/octet-stream"
         # Downloads are always attachments. A preview of active content (e.g. SVG)
         # is forced to download too, so opening the preview URL directly in a
         # browser cannot run scripts on the application origin. The in-app preview,
         # fetched as a subresource, ignores Content-Disposition and keeps working.
-        if not url_params.get("preview") or utils.is_active_content_mimetype(item.mimetype):
+        if not url_params.get("preview") or utils.is_active_content_mimetype(content.mimetype):
             headers["Content-Disposition"] = "attachment"
 
         return drf.response.Response("authorized", headers=headers, status=200)
@@ -2740,6 +2758,106 @@ class ItemAccessViewSet(
             },
             item=item,
         )
+
+
+class ItemVersionViewSet(
+    drf.mixins.DestroyModelMixin,
+    drf.mixins.ListModelMixin,
+    viewsets.GenericViewSet,
+):
+    """
+    API ViewSet for the versions of a file attached to a blob.
+
+    GET /api/v1.0/items/<resource_id>/versions/
+        Return the versions of the item, the most recent first
+
+    POST /api/v1.0/items/<resource_id>/versions/<version_id>/restore/
+        Make the content of the version the content of the item again
+
+    DELETE /api/v1.0/items/<resource_id>/versions/<version_id>/
+        Delete the version, but not the current one
+    """
+
+    permission_classes = [permissions.ItemVersionPermission]
+    queryset = models.ItemVersion.objects.select_related("blob", "author")
+    serializer_class = serializers.ItemVersionSerializer
+
+    @cached_property
+    def item(self):
+        """Get the item of the versions from the resource ID in the URL."""
+        items = models.Item.objects
+        if self.action == "restore":
+            items = items.annotate_is_favorite(self.request.user).annotate_with_numchild()
+        try:
+            return items.get(pk=self.kwargs["resource_id"])
+        except models.Item.DoesNotExist as excpt:
+            raise drf.exceptions.NotFound() from excpt
+
+    @cached_property
+    def current_version_id(self):
+        """Get the ID of the most recent version of the item."""
+        return self.item.versions.values_list("pk", flat=True).first()
+
+    def get_queryset(self):
+        """Keep the versions of the item only."""
+        versions = super().get_queryset().filter(item=self.item)
+        if self.action == "list":
+            # Use the same snapshot for the page and the latest version, even on later pages.
+            versions = versions.annotate(
+                current_version_id=db.Subquery(self.item.versions.values("pk")[:1])
+            )
+        return versions
+
+    def get_serializer_context(self):
+        """Give the item and its current version to the serializer."""
+        context = super().get_serializer_context()
+        context["item"] = self.item
+        if self.action != "list":
+            context["current_version_id"] = self.current_version_id
+        return context
+
+    @transaction.atomic
+    def perform_destroy(self, instance):
+        """Delete a version. The garbage collector deletes its blob if nothing else uses it."""
+        # Serialize deletion with restorations that record this version as their source.
+        self.item.refresh_from_db(from_queryset=models.Item.objects.select_for_update())
+        if self.item.ancestors_deleted_at or self.item.hard_deleted_at:
+            raise drf.exceptions.NotFound()
+        if instance.pk == self.current_version_id:
+            raise drf.exceptions.ValidationError(
+                {"version": _("The current version cannot be deleted.")},
+                code="version_is_current",
+            )
+        instance.delete()
+
+    @extend_schema(request=None, responses=serializers.ItemSerializer)
+    @drf.decorators.action(detail=True, methods=["post"])
+    def restore(self, request, *args, **kwargs):
+        """Make the content of a version the content of the item again."""
+        version = self.get_object()
+
+        try:
+            blobs.restore_version(self.item, version, request.user)
+        except models.ItemVersion.DoesNotExist as error:
+            raise drf.exceptions.NotFound() from error
+        except blobs.ItemLocked as error:
+            raise drf.exceptions.ValidationError(
+                {"item": _("An editor has the item open.")},
+                code="item_locked",
+            ) from error
+        except blobs.SuspiciousContent as error:
+            raise drf.exceptions.ValidationError(
+                {"version": _("The content of the version is suspicious.")},
+                code="version_suspicious",
+            ) from error
+        except blobs.VersionNotReady as error:
+            raise drf.exceptions.ValidationError(
+                {"version": _("This version has no scan result yet.")},
+                code="version_not_ready",
+            ) from error
+
+        serializer = serializers.ItemSerializer(self.item, context={"request": request})
+        return drf.response.Response(serializer.data)
 
 
 class InvitationViewset(
