@@ -6,7 +6,7 @@ import { APIError } from "./APIError";
  *
  * @returns {string|null} The CSRF token if found in the cookies, or null if not present.
  */
-function getCSRFToken() {
+export function getCSRFToken() {
   return document.cookie
     .split(";")
     .filter((cookie) => cookie.trim().startsWith("csrftoken="))
