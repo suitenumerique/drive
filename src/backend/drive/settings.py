@@ -25,6 +25,7 @@ import structlog
 from boto3.s3.transfer import TransferConfig
 from configurations import Configuration, values
 from lasuite.configuration.values import SecretFileValue
+from lasuite.future.oauth_server.conf import oauth2_provider_settings
 from sentry_sdk.integrations.django import DjangoIntegration
 from sentry_sdk.integrations.logging import ignore_logger
 
@@ -1073,6 +1074,10 @@ class Base(Configuration):
         # OIDC third party
         "mozilla_django_oidc",
         "lasuite.malware_detection",
+        # Installed even when MCP_ENABLED is false, so that their migrations always run
+        "oauth2_provider",
+        "lasuite.future.oauth_server",
+        "lasuite.future.mcp",
     ]
 
     # Cache
@@ -1613,6 +1618,78 @@ class Base(Configuration):
         environ_prefix=None,
     )
 
+    # MCP server, for AI clients such as Claude or Le Chat. Optional: when disabled,
+    # its URLs are not mounted and the frontend hides its pages. Drive is then the
+    # OAuth authorization server of these clients, through django-oauth-toolkit,
+    # configured in post_setup.
+    MCP_ENABLED = values.BooleanValue(False, environ_name="MCP_ENABLED", environ_prefix=None)
+    # Public URL of Drive, issuer of the tokens given to AI clients, e.g. https://drive.example
+    OAUTH_SERVER_ISSUER = values.Value("", environ_name="OAUTH_SERVER_ISSUER", environ_prefix=None)
+    # fnmatch patterns of the redirect URIs AI clients may register, e.g.
+    # https://claude.ai/api/mcp/auth_callback
+    OAUTH_SERVER_ALLOWED_REDIRECT_URIS = values.ListValue(
+        [], environ_name="OAUTH_SERVER_ALLOWED_REDIRECT_URIS", environ_prefix=None
+    )
+    # Hosts allowed to identify their clients with a metadata document, e.g. claude.ai
+    OAUTH_SERVER_CIMD_ALLOWED_HOSTS = values.ListValue(
+        [], environ_name="OAUTH_SERVER_CIMD_ALLOWED_HOSTS", environ_prefix=None
+    )
+    OAUTH_SERVER_DCR_ENABLED = values.BooleanValue(
+        True, environ_name="OAUTH_SERVER_DCR_ENABLED", environ_prefix=None
+    )
+    # Development only: let local clients (MCP Inspector, Claude Code) use
+    # http://localhost redirect URIs.
+    OAUTH_SERVER_ALLOW_HTTP_LOOPBACK = values.BooleanValue(
+        False, environ_name="OAUTH_SERVER_ALLOW_HTTP_LOOPBACK", environ_prefix=None
+    )
+    OAUTH_SERVER_CONSENT_URL = values.Value(
+        "/mcp/consent/{request_id}", environ_name="OAUTH_SERVER_CONSENT_URL", environ_prefix=None
+    )
+    OAUTH_SERVER_CONSENT_HANDLER = "core.services.mcp.consent.DriveConsentHandler"
+    OAUTH_SERVER_LOGIN_URL = f"/api/{API_VERSION}/authenticate/"
+    OAUTH_SERVER_LOGIN_REDIRECT_FIELD_NAME = "returnTo"
+    OAUTH_SERVER_ACCESS_TOKEN_LIFETIME = values.PositiveIntegerValue(
+        60 * 60, environ_name="OAUTH_SERVER_ACCESS_TOKEN_LIFETIME", environ_prefix=None
+    )
+    OAUTH_SERVER_REFRESH_TOKEN_LIFETIME = values.PositiveIntegerValue(
+        30 * 24 * 60 * 60, environ_name="OAUTH_SERVER_REFRESH_TOKEN_LIFETIME", environ_prefix=None
+    )
+    OAUTH_SERVER_CONSENT_LIFETIME = values.PositiveIntegerValue(
+        90 * 24 * 60 * 60, environ_name="OAUTH_SERVER_CONSENT_LIFETIME", environ_prefix=None
+    )
+    # Filled in post_setup from the settings above
+    OAUTH_SERVER_RESOURCES = []
+    OAUTH2_PROVIDER = {}
+    # django-oauth-toolkit's migrations depend on these swappable settings
+    OAUTH2_PROVIDER_APPLICATION_MODEL = "oauth2_provider.Application"
+    OAUTH2_PROVIDER_ACCESS_TOKEN_MODEL = "oauth2_provider.AccessToken"  # noqa: S105
+    OAUTH2_PROVIDER_REFRESH_TOKEN_MODEL = "oauth2_provider.RefreshToken"  # noqa: S105
+    OAUTH2_PROVIDER_ID_TOKEN_MODEL = "oauth2_provider.IDToken"  # noqa: S105
+    OAUTH2_PROVIDER_GRANT_MODEL = "oauth2_provider.Grant"
+    OAUTH2_PROVIDER_DEVICE_GRANT_MODEL = "oauth2_provider.DeviceGrant"
+    # Canonical URL of the MCP endpoint, e.g. https://drive.example/mcp
+    MCP_SERVER_RESOURCE_URL = values.Value(
+        "", environ_name="MCP_SERVER_RESOURCE_URL", environ_prefix=None
+    )
+    MCP_SERVER_NAME = "drive"
+    MCP_SERVER_TITLE = "Drive"
+    MCP_SERVER_RESOURCE_NAME = "Drive"
+    MCP_SERVER_INSTRUCTIONS = (
+        "Drive is the file storage of La Suite. You only reach the folders the user "
+        "chose to share with you: call list_granted_folders first, then browse them "
+        "with list_folder, find files with search and read them with read_file."
+    )
+    MCP_SERVER_ALLOWED_ORIGINS = values.ListValue(
+        [], environ_name="MCP_SERVER_ALLOWED_ORIGINS", environ_prefix=None
+    )
+    MCP_SERVER_THROTTLE_RATE = values.Value(
+        "120/minute", environ_name="MCP_SERVER_THROTTLE_RATE", environ_prefix=None
+    )
+    # Largest file read_file returns to the model, in bytes
+    MCP_READ_FILE_MAX_BYTES = values.PositiveIntegerValue(
+        200_000, environ_name="MCP_READ_FILE_MAX_BYTES", environ_prefix=None
+    )
+
     # SDK Relay
     SDK_ENABLED = values.BooleanValue(
         default=False, environ_name="SDK_ENABLED", environ_prefix=None
@@ -2005,6 +2082,28 @@ class Base(Configuration):
             cls.SECURE_REDIRECT_EXEMPT.append(metrics_pattern)
 
     @classmethod
+    def setup_oauth_server(cls):
+        """
+        Configure django-oauth-toolkit as the authorization server of the MCP clients,
+        with every RFC 9700 safeguard on. Mutates the settings in place, as they are
+        already exported to the settings module.
+        """
+        if cls.MCP_SERVER_RESOURCE_URL:
+            cls.OAUTH_SERVER_RESOURCES[:] = [cls.MCP_SERVER_RESOURCE_URL]
+        cls.OAUTH2_PROVIDER.update(
+            oauth2_provider_settings(
+                issuer=cls.OAUTH_SERVER_ISSUER,
+                resource=cls.MCP_SERVER_RESOURCE_URL,
+                resource_name=cls.MCP_SERVER_RESOURCE_NAME,
+                cimd_allowed_hosts=cls.OAUTH_SERVER_CIMD_ALLOWED_HOSTS,
+                access_token_lifetime=cls.OAUTH_SERVER_ACCESS_TOKEN_LIFETIME,
+                refresh_token_lifetime=cls.OAUTH_SERVER_REFRESH_TOKEN_LIFETIME,
+                allow_http_loopback=cls.OAUTH_SERVER_ALLOW_HTTP_LOOPBACK,
+                DCR_ENABLED=cls.OAUTH_SERVER_DCR_ENABLED,
+            )
+        )
+
+    @classmethod
     def post_setup(cls):
         """Post setup configuration.
         This is the place where you can configure settings that require other
@@ -2052,6 +2151,8 @@ class Base(Configuration):
             )
 
         # Mutated in place: settings module globals are already set at this point.
+        cls.setup_oauth_server()
+
         if values.BooleanValue(False, environ_name="DB_PSYCOPG_POOL_ENABLED", environ_prefix=None):
             # https://www.psycopg.org/psycopg3/docs/api/pool.html#psycopg_pool.ConnectionPool
             cls.DATABASES["default"].setdefault("OPTIONS", {})["pool"] = {
@@ -2195,6 +2296,12 @@ class Test(Base):
     SEARCH_INDEXER_CLASS = None
     OIDC_STORE_ACCESS_TOKEN = False
     OIDC_STORE_REFRESH_TOKEN = False
+
+    # Disabled whatever the development environment says: MCP tests enable it themselves.
+    MCP_ENABLED = False
+    # The MCP endpoint of the test client's host, audience of the tokens of MCP tests
+    OAUTH_SERVER_ISSUER = "http://testserver"
+    MCP_SERVER_RESOURCE_URL = "http://testserver/mcp"
 
     ENTITLEMENTS_BACKEND = "core.entitlements.backends.static.StaticEntitlementsBackend"
     ENTITLEMENTS_BACKEND_PARAMETERS = {}

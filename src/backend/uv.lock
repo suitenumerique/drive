@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.13.*"
 
 [manifest]
@@ -487,22 +487,21 @@ wheels = [
 
 [[package]]
 name = "django-lasuite"
-version = "1.0.0"
-source = { registry = "https://pypi.org/simple" }
+version = "1.3.0"
+source = { url = "https://github.com/suitenumerique/django-lasuite/archive/56a10108bbca461d9b22fa798997eb18ebd3e410.tar.gz" }
 dependencies = [
     { name = "django" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0f/cc/35335b826b039c43da68a0e624e154f60c3ac6c83f01f9b4ad6ce91faf03/django_lasuite-1.0.0.tar.gz", hash = "sha256:8921aaba5a78f1f9728cee2cc4596755478108f17146d4a2fccb393c043a05a3", size = 45815, upload-time = "2026-10-30T14:57:31.764Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/a4/6f/d1df3f2881cda711e569b8e685ad3a846ca9c71226340597cee1c09beae0/django_lasuite-1.0.0-py3-none-any.whl", hash = "sha256:23d589be9496b1f484772b49f3c4c4a81e70affd537e3c50abf15303c84d7cb0", size = 68529, upload-time = "2026-10-30T14:57:30.416Z" },
-]
+sdist = { hash = "sha256:57fc44f95483b7a942fa932f7b248db21d82ed480a165e6a43cf67f3ef6c72b8" }
 
 [package.optional-dependencies]
 all = [
     { name = "celery" },
     { name = "cryptography" },
     { name = "django-configurations" },
+    { name = "django-oauth-toolkit" },
     { name = "djangorestframework" },
+    { name = "dockerflow" },
     { name = "joserfc" },
     { name = "mozilla-django-oidc" },
     { name = "pyjwt" },
@@ -510,6 +509,35 @@ all = [
     { name = "requests" },
     { name = "requests-toolbelt" },
 ]
+
+[package.metadata]
+requires-dist = [
+    { name = "celery", marker = "extra == 'malware-detection'", specifier = ">=5.0" },
+    { name = "celery", marker = "extra == 'marketing'", specifier = ">=5.0" },
+    { name = "cryptography", marker = "extra == 'malware-detection'", specifier = ">=42.0" },
+    { name = "cryptography", marker = "extra == 'oidc-login'", specifier = ">=42.0" },
+    { name = "django", specifier = ">=5.2" },
+    { name = "django-configurations", marker = "extra == 'configuration'", specifier = ">=2.5.1" },
+    { name = "django-lasuite", extras = ["configuration", "drf", "future-audit", "future-mcp", "malware-detection", "marketing", "oidc-login", "oidc-resource-server"], marker = "extra == 'all'" },
+    { name = "django-oauth-toolkit", marker = "extra == 'future-mcp'", specifier = ">=3.4.2" },
+    { name = "djangorestframework", marker = "extra == 'drf'", specifier = ">=3.15.2" },
+    { name = "djangorestframework", marker = "extra == 'future-mcp'", specifier = ">=3.15.2" },
+    { name = "djangorestframework", marker = "extra == 'oidc-resource-server'", specifier = ">=3.15.2" },
+    { name = "dockerflow", marker = "extra == 'future-audit'", specifier = ">=2026.3.4" },
+    { name = "joserfc", marker = "extra == 'oidc-login'", specifier = ">=1.7.6" },
+    { name = "joserfc", marker = "extra == 'oidc-resource-server'", specifier = ">=1.7.6" },
+    { name = "mozilla-django-oidc", marker = "extra == 'oidc-login'", specifier = ">=4.0.1" },
+    { name = "mozilla-django-oidc", marker = "extra == 'oidc-resource-server'", specifier = ">=4.0.1" },
+    { name = "pyjwt", marker = "extra == 'malware-detection'", specifier = ">=2.9.0" },
+    { name = "pyjwt", marker = "extra == 'oidc-login'", specifier = ">=2.9.0" },
+    { name = "python-icap", marker = "extra == 'malware-detection'", specifier = ">=0.1.2" },
+    { name = "requests", marker = "extra == 'malware-detection'", specifier = ">=2.32.3" },
+    { name = "requests", marker = "extra == 'marketing'", specifier = ">=2.32.3" },
+    { name = "requests", marker = "extra == 'oidc-login'", specifier = ">=2.32.3" },
+    { name = "requests", marker = "extra == 'oidc-resource-server'", specifier = ">=2.32.3" },
+    { name = "requests-toolbelt", marker = "extra == 'malware-detection'", specifier = ">=1.0.0" },
+]
+provides-extras = ["drf", "oidc-login", "oidc-resource-server", "malware-detection", "marketing", "configuration", "future-audit", "future-mcp", "all"]
 
 [[package]]
 name = "django-ltree"
@@ -521,6 +549,22 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/3b/85/3eeac295d6aec12dbbc11f45e54c8777edd5771db00cfea4321f461940bd/django_ltree-0.6.0.tar.gz", hash = "sha256:8ed3d92eb4b1e2cc28082ec96a965cbc302c6ac9080778536d93b18861dfe122", size = 11728, upload-time = "2025-11-12T14:15:11.904Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/46/e7/871fc762dfaaedbb050f0f16b471e2270b36ca1a079a37ced8a3d66c2519/django_ltree-0.6.0-py3-none-any.whl", hash = "sha256:0eddae2400e853cb4c747e7251035c8022b2c6ed23c68e9f733a5a04ed543c1a", size = 9431, upload-time = "2025-11-12T14:15:10.819Z" },
+]
+
+[[package]]
+name = "django-oauth-toolkit"
+version = "3.4.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "django" },
+    { name = "jwcrypto" },
+    { name = "oauthlib" },
+    { name = "requests" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ea/80/4e142c6261380da27f10f58cf1ffd7d4d7fe3f21e6962315a9f883b15877/django_oauth_toolkit-3.4.2.tar.gz", hash = "sha256:045682946a954d95ac16f6bf9db8830cb4310d0dc70b808493aa7c9e2f496a37", size = 262289, upload-time = "2026-12-03T14:50:32.48Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/9b/da/86671d0833781039dc66e709fb57d15a91f4411da977bb4e7b5826fd61d1/django_oauth_toolkit-3.4.2-py3-none-any.whl", hash = "sha256:d0106f46e3c49b25a06048483eb1690665b1b728f0909181693af3fbfdb6e83f", size = 166573, upload-time = "2026-12-03T14:50:31.379Z" },
 ]
 
 [[package]]
@@ -780,7 +824,7 @@ requires-dist = [
     { name = "django-debug-toolbar", marker = "extra == 'dev'", specifier = "==8.0.0" },
     { name = "django-extensions", marker = "extra == 'dev'", specifier = "==4.1" },
     { name = "django-filter", specifier = "==26.2" },
-    { name = "django-lasuite", extras = ["all"], specifier = "==1.0.0" },
+    { name = "django-lasuite", extras = ["all"], url = "https://github.com/suitenumerique/django-lasuite/archive/56a10108bbca461d9b22fa798997eb18ebd3e410.tar.gz" },
     { name = "django-ltree", specifier = "==0.6.0" },
     { name = "django-parler", specifier = "==2.4" },
     { name = "django-prometheus", specifier = "==2.5.0" },
@@ -1072,6 +1116,19 @@ wheels = [
 ]
 
 [[package]]
+name = "jwcrypto"
+version = "1.6.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/fd/fa/92e27bc1b178bd367c304ea0eb3be4228e1c2f2651ded39ae5d7a2d07957/jwcrypto-1.6.3.tar.gz", hash = "sha256:a1e7c6bfffc40c57e2994271834eed1ba87184b1c211a1c817a28ecc88b0f569", size = 121372, upload-time = "2026-12-02T14:29:57.143Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/da/45/01e38f13323111fd99b52a21b995ea55bfbf14740111ec2ea22ea44cb915/jwcrypto-1.6.3-py3-none-any.whl", hash = "sha256:36c4e1a187a034b7f14172c88970d8c6e0cdbc411eef1adcd6bf289ec2ae7598", size = 126122, upload-time = "2026-12-02T14:29:56.049Z" },
+]
+
+[[package]]
 name = "kombu"
 version = "5.6.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1141,6 +1198,15 @@ name = "nested-multipart-parser"
 version = "1.6.0"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/b8/48/b91a6f924a2abd9e86b501347ca56989e2c2b4bf3eac86bff57f80b99b75/nested_multipart_parser-1.6.0.tar.gz", hash = "sha256:8c7a07952a4a3c2cb2b99ca16158961af215c6f8c9e04337bc13da016500c69c", size = 13159, upload-time = "2025-09-17T20:47:25.627Z" }
+
+[[package]]
+name = "oauthlib"
+version = "4.0.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/33/17/2bb072de0b990303c985f26869fd47bb179024a051f47e7f9d208eb92f8e/oauthlib-4.0.1.tar.gz", hash = "sha256:3d73febdb6faa00f277c81fb04be7b7586fb96fc3b7f0b9c772dada69a25ede7", size = 191219, upload-time = "2026-10-31T09:52:58.008Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/df/ef/3b8adde1b32a6f540758bff734d3442c621734c83708e5f02b0ba2f43b84/oauthlib-4.0.1-py3-none-any.whl", hash = "sha256:498a298876e996301950a5b053d12c31628bb7b895db03666430c69ce182eb61", size = 161934, upload-time = "2026-10-31T09:52:56.206Z" },
+]
 
 [[package]]
 name = "packaging"

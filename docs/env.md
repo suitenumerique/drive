@@ -98,8 +98,22 @@ This document lists all configurable environment variables for the Drive applica
 | `LOGGING_LEVEL_LOGGERS_APP` | Logging level for application loggers | `INFO` |
 | `LOGGING_LEVEL_LOGGERS_ROOT` | Logging level for root logger | `INFO` |
 | `MAX_PAGE_SIZE` | Limit the maximum page size the client may request | `200` |
+| `MCP_ENABLED` | Enable the MCP server (`/mcp`) and the OAuth authorization server of its AI clients (`/oauth/`, `/.well-known/`). See [mcp.md](mcp.md) | `False` |
+| `MCP_READ_FILE_MAX_BYTES` | Largest part of a file the `read_file` MCP tool returns, in bytes | `200000` |
+| `MCP_SERVER_ALLOWED_ORIGINS` | Browser origins allowed to call `/mcp`, such as MCP Inspector in development | `[]` |
+| `MCP_SERVER_RESOURCE_URL` | Public URL of the MCP endpoint, audience of its tokens, e.g. `https://drive.example/mcp`. Required when `MCP_ENABLED` | `""` |
+| `MCP_SERVER_THROTTLE_RATE` | Calls allowed per connected AI client | `120/minute` |
 | `MEDIA_ACTIVE_CONTENT_MIMETYPES` | Mimetypes served as downloads instead of inline previews on `/media/` (SVG, HTML, XML); any `+xml` mimetype is always active. PDF previews stay inline for printing by default. Comma-separated list | See in the settings.py file |
 | `MEDIA_BASE_URL` | Base URL for media files | `None` |
+| `OAUTH_SERVER_ACCESS_TOKEN_LIFETIME` | Lifetime of the access tokens of AI clients, in seconds | `3600` |
+| `OAUTH_SERVER_ALLOWED_REDIRECT_URIS` | fnmatch patterns of the redirect URIs AI clients may use, e.g. `https://claude.ai/api/mcp/auth_callback` | `[]` |
+| `OAUTH_SERVER_ALLOW_HTTP_LOOPBACK` | Development only: let local AI clients (Claude Code, MCP Inspector) use `http://localhost` redirect URIs | `False` |
+| `OAUTH_SERVER_CIMD_ALLOWED_HOSTS` | Hosts allowed to identify their AI clients with a Client ID Metadata Document, e.g. `claude.ai` | `[]` |
+| `OAUTH_SERVER_CONSENT_LIFETIME` | Time after which users must connect an AI client again, in seconds | `7776000` (90 days) |
+| `OAUTH_SERVER_CONSENT_URL` | Consent page where users pick the folders shared with an AI client | `/mcp/consent/{request_id}` |
+| `OAUTH_SERVER_DCR_ENABLED` | Allow AI clients to register dynamically (RFC 7591) | `True` |
+| `OAUTH_SERVER_ISSUER` | Public URL of Drive, issuer of the tokens of AI clients, e.g. `https://drive.example` | deduced from the request |
+| `OAUTH_SERVER_REFRESH_TOKEN_LIFETIME` | Inactivity after which an AI client must be connected again, in seconds | `2592000` (30 days) |
 | `OIDC_AUTH_REQUEST_EXTRA_PARAMS` | Extra parameters for OIDC auth requests | `{}` |
 | `OIDC_ALLOW_DUPLICATE_EMAILS` | Allow multiple users with same email | `False` |
 | `OIDC_CREATE_USER` | Automatically create users on OIDC login | `True` |

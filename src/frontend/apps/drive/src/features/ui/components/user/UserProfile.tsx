@@ -12,17 +12,36 @@ import { LanguagePickerUserMenu } from "@/features/layouts/components/header/Hea
 import { LANGUAGES } from "@/features/i18n/conf";
 import { AnonymousCTA } from "../anonymous-cta/AnonymousCTA";
 import { useTranslation } from "react-i18next";
+import { useRouter } from "next/router";
 import { useClipboard } from "@/hooks/useCopyToClipboard";
+import { useConfig } from "@/features/config/ConfigProvider";
 
 export const UserProfile = () => {
   const { user } = useAuth();
+  const { config } = useConfig();
+  const { t } = useTranslation();
+  const router = useRouter();
   return (
     <div className="user-profile">
       {user ? (
         <UserMenu
           user={user}
           logout={logout}
-          actions={<LanguagePickerUserMenu />}
+          actions={
+            <>
+              {config.MCP_ENABLED && (
+                <Button
+                  variant="tertiary"
+                  size="small"
+                  icon={<Icon name="hub" size={IconSize.SMALL} />}
+                  onClick={() => router.push("/mcp/applications")}
+                >
+                  {t("mcp.applications.title")}
+                </Button>
+              )}
+              <LanguagePickerUserMenu />
+            </>
+          }
         />
       ) : (
         <>

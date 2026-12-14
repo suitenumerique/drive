@@ -44,6 +44,9 @@
         "tabs": {
           "storage": {
             "title": "Storage"
+          },
+          "connected_applications": {
+            "title": "Connected applications"
           }
         }
       },
@@ -750,6 +753,37 @@
         "title": "User reconciliation",
         "success": "Your email address has been confirmed. To complete the merge of your accounts, please click the confirmation links sent to all the addresses you provided.",
         "error": "An error occurred during email validation."
+      },
+      "mcp": {
+        "mode": {
+          "read": "Read only",
+          "read_write": "Read and write"
+        },
+        "consent": {
+          "page_title": "Connect an application",
+          "title": "{{name}} asks to access your Drive",
+          "verified_domain": "Published by {{domain}}.",
+          "unverified_domain": "Its identity is not verified. You will be sent back to {{domain}}.",
+          "rule_folders": "It only reaches the folders you choose below, their subfolders and their future content.",
+          "rule_rights": "It can never do more than you in these folders.",
+          "rule_revoke": "You can change these folders or disconnect it at any time from the settings of Drive.",
+          "pick_folders": "Choose the folders to share",
+          "selected_zero": "No folder selected",
+          "selected_one": "{{count}} folder selected",
+          "selected_other": "{{count}} folders selected",
+          "allow": "Allow",
+          "deny": "Deny",
+          "unavailable": "This request has expired or has already been answered. Start again from the application."
+        },
+        "applications": {
+          "title": "Connected applications",
+          "description": "The AI applications you connected to your Drive, and the folders each one can reach.",
+          "empty": "No application is connected to your Drive.",
+          "connected_on": "Connected on {{date}}",
+          "last_used": "last used {{date}}",
+          "never": "never",
+          "revoke": "Disconnect"
+        }
       }
     }
   },
@@ -798,6 +832,9 @@
         "tabs": {
           "storage": {
             "title": "Stockage"
+          },
+          "connected_applications": {
+            "title": "Applications connectées"
           }
         }
       },
@@ -1504,6 +1541,37 @@
         "title": "Réconciliation de comptes",
         "success": "Votre adresse e-mail a été confirmée. Pour finaliser la fusion de vos comptes, cliquez sur les liens de confirmation envoyés à toutes les adresses que vous avez fournies.",
         "error": "Une erreur s'est produite lors de la validation de l'e-mail."
+      },
+      "mcp": {
+        "mode": {
+          "read": "Lecture seule",
+          "read_write": "Lecture et écriture"
+        },
+        "consent": {
+          "page_title": "Connecter une application",
+          "title": "{{name}} demande l’accès à votre Drive",
+          "verified_domain": "Publiée par {{domain}}.",
+          "unverified_domain": "Son identité n’est pas vérifiée. Vous serez renvoyé vers {{domain}}.",
+          "rule_folders": "Elle accède uniquement aux dossiers choisis ci-dessous, à leurs sous-dossiers et à leur contenu futur.",
+          "rule_rights": "Elle ne peut jamais faire plus que vous dans ces dossiers.",
+          "rule_revoke": "Vous pouvez changer ces dossiers ou la déconnecter à tout moment depuis les paramètres de Drive.",
+          "pick_folders": "Choisissez les dossiers à partager",
+          "selected_zero": "Aucun dossier sélectionné",
+          "selected_one": "{{count}} dossier sélectionné",
+          "selected_other": "{{count}} dossiers sélectionnés",
+          "allow": "Autoriser",
+          "deny": "Refuser",
+          "unavailable": "Cette demande a expiré ou a déjà reçu une réponse. Recommencez depuis l’application."
+        },
+        "applications": {
+          "title": "Applications connectées",
+          "description": "Les applications d’IA connectées à votre Drive, et les dossiers auxquels chacune accède.",
+          "empty": "Aucune application n’est connectée à votre Drive.",
+          "connected_on": "Connectée le {{date}}",
+          "last_used": "dernière utilisation {{date}}",
+          "never": "jamais",
+          "revoke": "Déconnecter"
+        }
       }
     }
   },
@@ -1552,6 +1620,9 @@
         "tabs": {
           "storage": {
             "title": "Opslag"
+          },
+          "connected_applications": {
+            "title": "Connected applications"
           }
         }
       },
@@ -2258,6 +2329,37 @@
         "title": "Accountreconciliatie",
         "success": "Uw e-mailadres is bevestigd. Klik op de bevestigingslinks die naar alle door u opgegeven adressen zijn verzonden om het samenvoegen van uw accounts te voltooien.",
         "error": "Er is een fout opgetreden tijdens de e-mailvalidatie."
+      },
+      "mcp": {
+        "mode": {
+          "read": "Read only",
+          "read_write": "Read and write"
+        },
+        "consent": {
+          "page_title": "Connect an application",
+          "title": "{{name}} asks to access your Drive",
+          "verified_domain": "Published by {{domain}}.",
+          "unverified_domain": "Its identity is not verified. You will be sent back to {{domain}}.",
+          "rule_folders": "It only reaches the folders you choose below, their subfolders and their future content.",
+          "rule_rights": "It can never do more than you in these folders.",
+          "rule_revoke": "You can change these folders or disconnect it at any time from the settings of Drive.",
+          "pick_folders": "Choose the folders to share",
+          "selected_zero": "No folder selected",
+          "selected_one": "{{count}} folder selected",
+          "selected_other": "{{count}} folders selected",
+          "allow": "Allow",
+          "deny": "Deny",
+          "unavailable": "This request has expired or has already been answered. Start again from the application."
+        },
+        "applications": {
+          "title": "Connected applications",
+          "description": "The AI applications you connected to your Drive, and the folders each one can reach.",
+          "empty": "No application is connected to your Drive.",
+          "connected_on": "Connected on {{date}}",
+          "last_used": "last used {{date}}",
+          "never": "never",
+          "revoke": "Disconnect"
+        }
       }
     }
   }

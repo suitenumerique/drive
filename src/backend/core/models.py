@@ -2692,3 +2692,46 @@ class Invitation(BaseModel):
             "partial_update": can_change,
             "retrieve": is_owner_or_admin,
         }
+
+
+class McpGrantModeChoices(models.TextChoices):
+    """What an AI client may do in a folder the user shared with it."""
+
+    READ = "read", _("Read")
+    READ_WRITE = "read_write", _("Read and write")
+
+
+class McpGrantItem(BaseModel):
+    """
+    A folder the user shared with an AI client when connecting it over MCP.
+
+    The client reaches the folder and everything below it, never more than what the
+    user can do there at the time of each call: the mode only caps the user's rights.
+    """
+
+    consent = models.ForeignKey(
+        "oauth_server.Consent",
+        on_delete=models.CASCADE,
+        related_name="mcp_items",
+    )
+    item = models.ForeignKey(
+        Item,
+        on_delete=models.CASCADE,
+        related_name="mcp_grants",
+    )
+    mode = models.CharField(
+        max_length=20,
+        choices=McpGrantModeChoices.choices,
+        default=McpGrantModeChoices.READ,
+    )
+
+    class Meta:
+        db_table = "drive_mcp_grant_item"
+        verbose_name = _("MCP grant item")
+        verbose_name_plural = _("MCP grant items")
+        constraints = [
+            models.UniqueConstraint(fields=["consent", "item"], name="unique_mcp_grant_item"),
+        ]
+
+    def __str__(self):
+        return f"{self.item} ({self.mode})"

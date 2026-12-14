@@ -2843,6 +2843,7 @@ class ConfigView(drf.views.APIView):
             "LANGUAGES",
             "LANGUAGE_CODE",
             "SDK_ENABLED",
+            "MCP_ENABLED",
             "SENTRY_DSN",
         ]
         dict_settings = {}
