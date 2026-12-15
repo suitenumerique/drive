@@ -53,7 +53,7 @@ EXTERNAL_API = {
 
 **Endpoints:**
 
-- `items`: Controls `/external_api/v1.0/items/`. Available actions: `list`, `retrieve`, `create`, `update`, `partial_update`, `destroy`, `children`, `upload_ended`, `move`, `restore`, `trashbin`, `hard_delete`, `tree`, `breadcrumb`, `link_configuration`, `favorite`, `media_auth`, `wopi`, `convert`, `favorite_list`, `recents`, `deletion_info`, `search`, `batch_share`, `unlock`, `restrict`, `leave`, `download`, `export`, `duplicate`
+- `items`: Controls `/external_api/v1.0/items/`. Available actions: `list`, `retrieve`, `create`, `update`, `partial_update`, `destroy`, `children`, `upload_ended`, `upload_challenge`, `move`, `restore`, `trashbin`, `hard_delete`, `tree`, `breadcrumb`, `link_configuration`, `favorite`, `media_auth`, `wopi`, `convert`, `favorite_list`, `recents`, `deletion_info`, `search`, `batch_share`, `unlock`, `restrict`, `leave`, `download`, `export`, `duplicate`
 - `item_access`: Controls `/external_api/v1.0/items/{id}/accesses/`. Available actions: `list`, `retrieve`, `create`, `update`, `partial_update`, `destroy`
 - `item_invitation`: Controls `/external_api/v1.0/items/{id}/invitations/`. Available actions: `list`, `retrieve`, `create`, `update`, `partial_update`, `destroy`
 - [`item_version`](#file-versions) controls `/external_api/v1.0/items/{id}/versions/`.
@@ -95,6 +95,37 @@ The `items` actions for upload and trash restoration are independent of these ve
 The `url` of a version points to the Drive media proxy.
 To read a previous version, the proxy requires a Drive session with access to the history.
 The bearer token alone does not authorize that download.
+
+## Skip a file transfer with a proof of possession
+
+By default, the external API offers only the signed PUT.
+The challenge checks one random 64 KiB sample against ready blobs across all organizations.
+All web instances must share a cache that reports whether a deletion succeeded.
+
+To allow proofs, add `upload_challenge` to the `items` actions in `EXTERNAL_API`.
+Keep `upload_ended` for clients that need to transfer the file.
+Enable both `BLOB_STORAGE_ENABLED` and `BLOB_UPLOAD_CHALLENGE_ENABLED`.
+The client still needs permission to upload to the item.
+
+1. Create a file at the root or in a folder.
+   Send its `size` in bytes and its SHA-256 digest in `upload_hash` as lowercase hexadecimal.
+   Keep the signed PUT URL in `policy`.
+2. If `upload_challenge` is null, use the signed PUT.
+   Files of at least 1 MiB can receive a challenge even when the content is unknown.
+3. For a challenge, start at byte `offset` (zero-based) and hash exactly `length` bytes.
+   Send the lowercase hexadecimal SHA-256 digest as `{"digest": "..."}` to
+   `POST /external_api/v1.0/items/{id}/upload-challenge/`.
+   The challenge accepts one answer and expires after five minutes.
+4. On HTTP 200, Drive has created the first version and returns the completed item.
+   Skip the PUT and `upload-ended`.
+   Only HTTP 400 with code `upload_challenge_failed` requests a fallback to the signed PUT.
+   Handle other errors without starting a transfer.
+   The signed URL can expire before the challenge (`AWS_S3_UPLOAD_POLICY_EXPIRATION` defaults to 60 seconds).
+   If the URL expires, start a new upload.
+
+For the signed PUT, send the base64 SHA-256 digest of the entire file in
+`x-amz-checksum-sha256` if the policy signs this header.
+Then call `POST /external_api/v1.0/items/{id}/upload-ended/` on the same item.
 
 ## Customise the external API per audience
 

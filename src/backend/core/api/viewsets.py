@@ -1148,6 +1148,47 @@ class ItemViewSet(
 
         return self._uploaded_response(request, item)
 
+    @extend_schema(request=serializers.UploadChallengeSerializer)
+    @drf.decorators.action(detail=True, methods=["post"], url_path="upload-challenge")
+    def upload_challenge(self, request, *args, **kwargs):
+        """
+        Attach a file to the blob of its content without an upload, when the client proves
+        that it has this content.
+        """
+        item = self.get_object()
+        self._check_pending_file(item)
+
+        serializer = serializers.UploadChallengeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        # A wrong proof, an unknown content and a content that is not ready get this answer:
+        # it must not tell if the storage has the content.
+        failure = drf.exceptions.ValidationError(
+            {"digest": "The proof of the content failed. Upload the file."},
+            code="upload_challenge_failed",
+        )
+        try:
+            blob = blobs.prove_possession(item, serializer.validated_data["digest"])
+            file_head = blobs.read_challenge_range(blob, 0, 2048)
+        except blobs.ContentMismatch as error:
+            raise failure from error
+
+        # The type comes from this file and its name, not from the files that have the blob.
+        mimetype = utils.detect_mimetype(file_head, filename=item.filename)
+        if not utils.is_mimetype_allowed(mimetype):
+            self._reject_upload(item, "file_type_not_allowed", mimetype=mimetype, size=blob.size)
+            raise drf.exceptions.ValidationError(
+                detail="The file type is not allowed.",
+                code="file_type_not_allowed",
+            )
+
+        try:
+            item = self._save_upload(item, mimetype, blob.size, blobs.ready_blob(blob))
+        except blobs.ContentMismatch as error:
+            raise failure from error
+
+        return self._uploaded_response(request, item)
+
     def _validate_uploaded_size(self, item, file_size):
         """Verify storage metadata even though the PUT has a signed length."""
         if item.size is not None and file_size != item.size:

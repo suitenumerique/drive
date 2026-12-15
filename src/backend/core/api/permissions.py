@@ -14,6 +14,7 @@ ACTION_FOR_METHOD_TO_PERMISSION = {
     "batch_share": {"POST": "accesses_manage"},
     "deletion_info": {"POST": "destroy"},
     "unlock": {"POST": "unlock"},
+    "upload_challenge": {"POST": "upload_ended"},
 }
 
 

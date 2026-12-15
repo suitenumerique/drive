@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import hmac
 import logging
 import secrets
 import uuid
@@ -158,6 +159,42 @@ def create_upload_challenge(item):
     return challenge
 
 
+def read_challenge_range(blob, offset, length):
+    """Read a range for the proof or the MIME check while the collector can still run."""
+    try:
+        return default_storage.connection.meta.client.get_object(
+            Bucket=default_storage.bucket_name,
+            Key=blob.file_key,
+            Range=f"bytes={offset}-{offset + length - 1}",
+        )["Body"].read()
+    except ClientError as error:
+        if error.response["Error"]["Code"] not in {"NoSuchKey", "NotFound", "404"}:
+            raise
+        raise ContentMismatch() from error
+
+
+def prove_possession(item, digest):
+    """Return the ready blob of the hash of an item if the digest answers its challenge."""
+    key = _upload_challenge_key(item)
+    challenge = cache.get(key)
+    # Two requests can read the challenge. Only one can delete it.
+    if challenge is None or not cache.delete(key):
+        raise ContentMismatch()
+    blob = models.Blob.objects.filter(
+        hash=item.upload_hash,
+        size=item.size,
+        upload_state=models.ItemUploadStateChoices.READY,
+    ).first()
+    if blob is None:
+        raise ContentMismatch()
+
+    content_range = read_challenge_range(blob, challenge["offset"], challenge["length"])
+    if not hmac.compare_digest(hashlib.sha256(content_range).hexdigest(), digest):
+        raise ContentMismatch()
+
+    return blob
+
+
 def _start_analysis(blob):
     """Start an analysis of a locked blob. The blob keeps the state that it has."""
     # The identifier tells the result of this analysis from the result of a former one.
@@ -204,6 +241,18 @@ def locked(queryset):
     """Give the first blob of a queryset, locked until the end of the block, or None."""
     with transaction.atomic():
         yield queryset.select_for_update(no_key=True).first()
+
+
+@contextmanager
+def ready_blob(blob):
+    """Lock the original blob and check its verdict again after the proof."""
+    with locked(models.Blob.objects.filter(pk=blob.pk)) as locked_blob:
+        if locked_blob is None or locked_blob.upload_state != models.ItemUploadStateChoices.READY:
+            raise ContentMismatch()
+        if locked_blob.unreferenced_at is not None:
+            locked_blob.unreferenced_at = None
+            locked_blob.save(update_fields=["unreferenced_at"])
+        yield locked_blob
 
 
 def reanalyse(blob):
