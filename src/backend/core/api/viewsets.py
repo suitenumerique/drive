@@ -974,51 +974,34 @@ class ItemViewSet(
 
         return self.get_response_for_queryset(queryset, with_ancestors_link_definition=True)
 
-    def _save_upload(self, item, upload_key, head_response, mimetype):
-        """Save a checked upload on its item, and move a content that has a hash to its blob."""
-        file_size = head_response["ContentLength"]
-        blob_context = (
-            blobs.uploaded_blob(upload_key, head_response, item.upload_hash)
-            if item.upload_hash
-            else contextlib.nullcontext()
-        )
-        try:
-            with blob_context as blob, transaction.atomic():
-                item = models.Item.objects.select_for_update().get(pk=item.pk)
-                if item.hard_deleted_at or item.ancestors_deleted_at:
-                    raise drf.exceptions.PermissionDenied()
-                if item.upload_state != models.ItemUploadStateChoices.PENDING:
-                    raise drf.exceptions.ValidationError(
-                        {"item": "This action is only available for items in PENDING state."},
-                        code="item_upload_state_not_pending",
-                    )
-                item.upload_state = models.ItemUploadStateChoices.ANALYZING
-                item.mimetype = mimetype
-                item.size = file_size
-                if blob:
-                    # A known content has its analysis result already.
-                    blobs.attach(item, blob, mimetype=mimetype, size=file_size)
+    def _save_upload(self, item, mimetype, file_size, blob_context, *, upload=None):
+        """Save a checked content on its item, with the blob that the context gives, if any."""
+        with blob_context as blob, transaction.atomic():
+            item = models.Item.objects.select_for_update().get(pk=item.pk)
+            if item.hard_deleted_at or item.ancestors_deleted_at:
+                raise drf.exceptions.PermissionDenied()
+            if item.upload_state != models.ItemUploadStateChoices.PENDING:
+                raise drf.exceptions.ValidationError(
+                    {"item": "This action is only available for items in PENDING state."},
+                    code="item_upload_state_not_pending",
+                )
+            item.upload_state = models.ItemUploadStateChoices.ANALYZING
+            item.mimetype = mimetype
+            item.size = file_size
+            if blob:
+                # A known content has its analysis result already.
+                blobs.attach(item, blob, mimetype=mimetype, size=file_size)
+                if upload:
+                    upload_key, head_response = upload
                     blob_sources.discard_upload(item, upload_key, head_response)
-                else:
-                    item_analyses.start(item)
-                    item.save(update_fields=["upload_state", "mimetype", "size"])
-        except blobs.ContentMismatch as error:
-            self._reject_upload(item, "file_hash_mismatch", mimetype=mimetype, size=file_size)
-            raise drf.exceptions.ValidationError(
-                detail="The file content does not match its hash.",
-                code="file_hash_mismatch",
-            ) from error
+            else:
+                item_analyses.start(item)
+                item.save(update_fields=["upload_state", "mimetype", "size"])
 
         return item
 
-    @drf.decorators.action(detail=True, methods=["post"], url_path="upload-ended")
-    def upload_ended(self, request, *args, **kwargs):
-        """
-        Start the analysis of an item after a successful upload.
-        """
-
-        item = self.get_object()
-
+    def _check_pending_file(self, item):
+        """Refuse an item that is not a file that waits for its content."""
         if item.type != models.ItemTypeChoices.FILE:
             raise drf.exceptions.ValidationError(
                 {"item": "This action is only available for items of type FILE."},
@@ -1030,6 +1013,34 @@ class ItemViewSet(
                 {"item": "This action is only available for items in PENDING state."},
                 code="item_upload_state_not_pending",
             )
+
+    def _uploaded_response(self, request, item):
+        """Track the end of an upload and return the item."""
+        serializer = self.get_serializer(item)
+
+        posthog_capture(
+            "item_uploaded",
+            request.user,
+            {
+                "id": item.id,
+                "title": item.title,
+                "size": item.size,
+                "mimetype": item.mimetype,
+                "quota_excluded": item.quota_excluded,
+                "source": item.source,
+            },
+        )
+
+        return drf_response.Response(serializer.data, status=status.HTTP_200_OK)
+
+    @drf.decorators.action(detail=True, methods=["post"], url_path="upload-ended")
+    def upload_ended(self, request, *args, **kwargs):
+        """
+        Start the analysis of an item after a successful upload.
+        """
+
+        item = self.get_object()
+        self._check_pending_file(item)
 
         if item.size is None:
             can_upload = get_entitlements_backend().can_upload(item.creator)
@@ -1111,24 +1122,23 @@ class ItemViewSet(
                     error.response["Error"]["Message"],
                 )
 
-        item = self._save_upload(item, upload_key, head_response, mimetype)
-
-        serializer = self.get_serializer(item)
-
-        posthog_capture(
-            "item_uploaded",
-            request.user,
-            {
-                "id": item.id,
-                "title": item.title,
-                "size": item.size,
-                "mimetype": item.mimetype,
-                "quota_excluded": item.quota_excluded,
-                "source": item.source,
-            },
+        blob_context = (
+            blobs.uploaded_blob(upload_key, head_response, item.upload_hash)
+            if item.upload_hash
+            else contextlib.nullcontext()
         )
+        try:
+            item = self._save_upload(
+                item, mimetype, file_size, blob_context, upload=(upload_key, head_response)
+            )
+        except blobs.ContentMismatch as error:
+            self._reject_upload(item, "file_hash_mismatch", mimetype=mimetype, size=file_size)
+            raise drf.exceptions.ValidationError(
+                detail="The file content does not match its hash.",
+                code="file_hash_mismatch",
+            ) from error
 
-        return drf_response.Response(serializer.data, status=status.HTTP_200_OK)
+        return self._uploaded_response(request, item)
 
     def _validate_uploaded_size(self, item, file_size):
         """Verify storage metadata even though the PUT has a signed length."""
