@@ -762,6 +762,7 @@ class CreateItemSerializer(ItemSerializer):
     upload_hash = serializers.RegexField(
         r"^[0-9a-f]{64}$", required=False, allow_null=True, write_only=True
     )
+    upload_challenge = serializers.SerializerMethodField()
 
     class Meta:
         model = models.Item
@@ -799,6 +800,7 @@ class CreateItemSerializer(ItemSerializer):
             "hard_delete_at",
             "extension",
             "upload_hash",
+            "upload_challenge",
         ]
         read_only_fields = [
             "abilities",
@@ -938,6 +940,10 @@ class CreateItemSerializer(ItemSerializer):
     def get_numchild_folder(self, _item):
         """On creation, an item can not have folders' children, return directly 0"""
         return 0
+
+    def get_upload_challenge(self, item) -> dict | None:
+        """Return the range of the content that the client can prove to skip the upload."""
+        return getattr(item, "upload_challenge", None)
 
     def update(self, instance, validated_data):
         raise NotImplementedError("Update method can not be used.")

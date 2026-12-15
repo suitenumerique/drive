@@ -67,6 +67,12 @@ class ResourceServerItemViewSet(ResourceServerRestrictionMixin, ItemViewSet):
         """Build resource_server_actions from settings."""
         return self._get_resource_server_actions("items")
 
+    def _create_upload_challenge(self, item):
+        """Keep the signed PUT as the only option unless the server allows the answer."""
+        if "upload_challenge" not in self.resource_server_actions:
+            return None
+        return super()._create_upload_challenge(item)
+
     def get_throttles(self):
         """Lift the item creation rates for the audiences flagged throttle_excluded."""
         throttles = super().get_throttles()

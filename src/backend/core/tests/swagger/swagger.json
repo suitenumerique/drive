@@ -394,23 +394,22 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ListItemRequest"
+                                "$ref": "#/components/schemas/CreateItemRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/ListItemRequest"
+                                "$ref": "#/components/schemas/CreateItemRequest"
                             }
                         }
-                    },
-                    "required": true
+                    }
                 },
                 "responses": {
-                    "200": {
+                    "201": {
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ListItem"
+                                    "$ref": "#/components/schemas/CreateItem"
                                 }
                             }
                         },
@@ -2680,6 +2679,13 @@
                     "hard_delete_at": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "upload_challenge": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "nullable": true,
+                        "description": "Return the range of the content that the client can prove to skip the upload.",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -2704,6 +2710,7 @@
                     "path",
                     "policy",
                     "updated_at",
+                    "upload_challenge",
                     "upload_state",
                     "url",
                     "url_permalink",
@@ -3882,25 +3889,6 @@
                     "url_permalink",
                     "url_preview",
                     "user_role"
-                ]
-            },
-            "ListItemRequest": {
-                "type": "object",
-                "description": "Serialize items with limited fields for display in lists.",
-                "properties": {
-                    "title": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 255
-                    },
-                    "filename": {
-                        "type": "string",
-                        "nullable": true,
-                        "maxLength": 255
-                    }
-                },
-                "required": [
-                    "title"
                 ]
             },
             "NullEnum": {

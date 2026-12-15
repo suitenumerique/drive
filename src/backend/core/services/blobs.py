@@ -3,9 +3,12 @@
 import base64
 import hashlib
 import logging
+import secrets
 import uuid
 from contextlib import contextmanager
 
+from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -21,6 +24,12 @@ from core import models
 from wopi.services.lock import LockService
 
 logger = logging.getLogger(__name__)
+
+# A smaller file gets no challenge: its upload costs no more than the challenge.
+UPLOAD_CHALLENGE_MIN_SIZE = 1024 * 1024
+UPLOAD_CHALLENGE_RANGE_SIZE = 64 * 1024
+# Seconds that a client has to answer.
+UPLOAD_CHALLENGE_TTL = 300
 
 
 class ContentMismatch(Exception):
@@ -124,6 +133,29 @@ def uploaded_blob(key, head, announced_hash=None, *, version_id=None):
         if error.response["Error"]["Code"] != "PreconditionFailed":
             raise
         raise ContentMismatch() from error
+
+
+def _upload_challenge_key(item):
+    """Return the cache key of the upload challenge of an item."""
+    return f"upload-challenge:{item.pk}"
+
+
+def create_upload_challenge(item):
+    """Return the range of its content that a client must prove it has, or None."""
+    if (
+        not settings.BLOB_UPLOAD_CHALLENGE_ENABLED
+        or not item.upload_hash
+        or (item.size or 0) < UPLOAD_CHALLENGE_MIN_SIZE
+    ):
+        return None
+
+    # A known content and an unknown one get a challenge: it must not tell which one it is.
+    challenge = {
+        "offset": secrets.randbelow(item.size - UPLOAD_CHALLENGE_RANGE_SIZE + 1),
+        "length": UPLOAD_CHALLENGE_RANGE_SIZE,
+    }
+    cache.set(_upload_challenge_key(item), challenge, UPLOAD_CHALLENGE_TTL)
+    return challenge
 
 
 def _start_analysis(blob):

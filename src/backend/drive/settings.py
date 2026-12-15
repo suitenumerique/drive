@@ -1234,6 +1234,10 @@ class Base(Configuration):
     BLOB_STORAGE_ENABLED = values.BooleanValue(
         False, environ_name="BLOB_STORAGE_ENABLED", environ_prefix=None
     )
+    # Attach a file to a known content without an upload, after a proof of possession.
+    BLOB_UPLOAD_CHALLENGE_ENABLED = values.BooleanValue(
+        False, environ_name="BLOB_UPLOAD_CHALLENGE_ENABLED", environ_prefix=None
+    )
     BLOB_GC_SCHEDULE = values.Value(None, environ_name="BLOB_GC_SCHEDULE", environ_prefix=None)
     BLOB_MIGRATION_SCHEDULE = values.Value(
         None, environ_name="BLOB_MIGRATION_SCHEDULE", environ_prefix=None

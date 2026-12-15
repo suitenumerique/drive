@@ -728,6 +728,10 @@ class ItemViewSet(
         """Extra model attributes applied to items created by this viewset (subclass hook)."""
         return {}
 
+    def _create_upload_challenge(self, item):
+        """Offer a challenge when the client can answer it on this API."""
+        return blobs.create_upload_challenge(item)
+
     def perform_create(self, serializer):
         """Set the current user as creator and owner of the newly created object."""
         self._create_item(serializer)
@@ -766,6 +770,10 @@ class ItemViewSet(
                 serializer.instance = models.Item.objects.create_child(
                     creator=self.request.user, **data, **attributes
                 )
+            # The serializer gives it to the client with the upload policy.
+            serializer.instance.upload_challenge = self._create_upload_challenge(
+                serializer.instance
+            )
         else:
             if extension:
                 self._check_can_upload(self.request.user, data["type"])
@@ -1401,6 +1409,11 @@ class ItemViewSet(
             status=status.HTTP_200_OK,
         )
 
+    @extend_schema(
+        methods=["POST"],
+        request=serializers.CreateItemSerializer,
+        responses={201: serializers.CreateItemSerializer},
+    )
     @drf.decorators.action(
         detail=True,
         methods=["get", "post"],
