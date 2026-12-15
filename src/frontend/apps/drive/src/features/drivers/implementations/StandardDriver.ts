@@ -1,4 +1,5 @@
 import { createSHA256 } from "hash-wasm";
+import { APIError, errorToCode } from "@/features/api/APIError";
 import { fetchAPI } from "@/features/api/fetchApi";
 import {
   Driver,
@@ -463,6 +464,14 @@ export class StandardDriver extends Driver {
         if (!("id" in reservation)) throw new Error("Missing item ID");
         const item = jsonToItem(reservation);
         confirmUrl = `items/${item.id}/upload-ended/`;
+        // Only new files can skip the transfer with a proof of possession.
+        const attached = item.upload_challenge
+          ? await answerUploadChallenge(item, file, abortController.signal)
+          : undefined;
+        if (attached) {
+          progressHandler?.(100);
+          return attached;
+        }
       }
 
       if (aborted) {
@@ -672,7 +681,7 @@ const jsonToItem = (data: any): Item => {
  * @returns The hash in lowercase hexadecimal.
  */
 export const hashFile = async (
-  file: File,
+  file: Blob,
   isAborted: () => boolean = () => false,
   onProgress?: (bytesRead: number) => void,
 ): Promise<string> => {
@@ -691,6 +700,41 @@ export const hashFile = async (
     hasher.update(value);
     bytesRead += value.byteLength;
     onProgress?.(bytesRead);
+  }
+};
+
+/**
+ * Prove to the backend that the client has the content of a file: send the hash of the
+ * range that the backend asks for.
+ * @returns The item attached to the known content, or undefined when the file must be uploaded.
+ */
+const answerUploadChallenge = async (
+  item: Item,
+  file: File,
+  signal: AbortSignal,
+): Promise<Item | undefined> => {
+  const { offset, length } = item.upload_challenge!;
+  const digest = await hashFile(
+    file.slice(offset, offset + length),
+    () => signal.aborted,
+  );
+  try {
+    const response = await fetchAPI(
+      `items/${item.id}/upload-challenge/`,
+      { method: "POST", body: JSON.stringify({ digest }), signal },
+      { redirectOn40x: false },
+    );
+    return jsonToItem(await response.json());
+  } catch (error) {
+    // The backend does not have this content, or does not say: the file must be uploaded.
+    if (
+      error instanceof APIError &&
+      error.code === 400 &&
+      errorToCode(error) === "upload_challenge_failed"
+    ) {
+      return undefined;
+    }
+    throw error;
   }
 };
 

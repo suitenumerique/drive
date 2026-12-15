@@ -130,6 +130,8 @@ export type Item = {
     leave?: boolean;
   };
   policy?: string;
+  // The range of the content that the client can prove it has, to skip the upload.
+  upload_challenge?: { offset: number; length: number } | null;
 };
 
 export type VersionUploadPolicy = {
