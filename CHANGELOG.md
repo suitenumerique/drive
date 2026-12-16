@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- 🐛(frontend) always show share entry in context menu
+
 ## [v1.3.0] - 2026-12-14
 
 ### Added
