@@ -8,6 +8,14 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(backend) add EMAIL_TIMEOUT to limit the wait for the SMTP server
+
+### Changed
+
+- ⚡️(backend) send the invitation emails from a Celery worker
+
 ## [v1.3.0] - 2026-12-14
 
 ### Added

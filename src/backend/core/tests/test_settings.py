@@ -2,6 +2,9 @@
 Unit tests for the User model
 """
 
+from django.conf import settings
+from django.core.mail import get_connection
+
 import pytest
 from configurations import values
 
@@ -117,3 +120,10 @@ def test_psycopg_pool_enabled(monkeypatch):
         "sslmode": "require",
         "pool": {"min_size": 4, "max_size": 10, "timeout": 3},
     }
+
+
+def test_settings_email_timeout():
+    """The SMTP connection should stop waiting for a server that does not answer."""
+    connection = get_connection("django.core.mail.backends.smtp.EmailBackend")
+
+    assert connection.timeout == settings.EMAIL_TIMEOUT == 10
