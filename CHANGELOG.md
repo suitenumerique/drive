@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(backend) add ItemAskForAccess model to request access to an item
+
 ### Changed
 
 - ♻️(backend) rename invitation mail template to invitation_template
