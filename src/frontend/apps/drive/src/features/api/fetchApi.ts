@@ -65,7 +65,8 @@ export const fetchAPI = async (
     // We don't want to save the attempted url when having a 403 error because
     // it would be a redirect loop and it means we know that the user is not
     // allowed to access the page.
-    redirect("/403", false);
+    // Pass the current path so the 403 page can offer the "Request access" button.
+    redirect(`/403?from=${encodeURIComponent(window.location.pathname)}`, false);
     // So that the app can handle the error and not show a toast by verifying the error code.
     throw new APIError(response.status);
   }
