@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- ♻️(backend) rename invitation mail template to invitation_template
+
 ### Fixed
 
 - 🐛(frontend) fix invitation pagination in ShareModal
