@@ -8,10 +8,12 @@ from unittest import mock
 from django.core import mail
 
 import pytest
+from kombu.exceptions import OperationalError
 from rest_framework.test import APIClient
 
 from core import factories, models
 from core.api import serializers
+from core.tasks.mail import send_invitation_mail
 from core.tests.conftest import TEAM, USER, VIA
 
 pytestmark = pytest.mark.django_db
@@ -487,3 +489,55 @@ def test_api_item_accesses_create_posthog_event(posthog_capture_mock):
     )
     properties = posthog_capture_mock.call_args.kwargs["properties"]
     assert properties.items() >= {"id": access.id, "role": "editor", "item_id": item.id}.items()
+
+
+def test_api_item_accesses_create_queues_the_invitation_email():
+    """
+    The request should give the invitation email to a Celery worker and not send it.
+    A slow SMTP server must not hold the request and its gunicorn worker.
+    """
+    user = factories.UserFactory(language="fr-fr")
+    item = factories.ItemFactory(users=[(user, "owner")])
+    other_user = factories.UserFactory()
+
+    client = APIClient()
+    client.force_login(user)
+
+    with mock.patch.object(send_invitation_mail, "delay") as mock_delay:
+        response = client.post(
+            f"/api/v1.0/items/{item.id!s}/accesses/",
+            {"user_id": str(other_user.id), "role": "editor"},
+            format="json",
+        )
+
+    assert response.status_code == 201
+    mock_delay.assert_called_once_with(
+        str(item.id), other_user.email, "editor", str(user.id), "fr-fr"
+    )
+    assert len(mail.outbox) == 0
+
+
+def test_api_item_accesses_create_broker_unavailable():
+    """
+    When the broker refuses the email task, the request should still succeed. The
+    access exists already: a failure would make the user share the item again.
+    """
+    user = factories.UserFactory()
+    item = factories.ItemFactory(users=[(user, "owner")])
+    other_user = factories.UserFactory()
+
+    client = APIClient()
+    client.force_login(user)
+
+    with mock.patch.object(
+        send_invitation_mail, "delay", side_effect=OperationalError("Connection refused")
+    ):
+        response = client.post(
+            f"/api/v1.0/items/{item.id!s}/accesses/",
+            {"user_id": str(other_user.id), "role": "editor"},
+            format="json",
+        )
+
+    assert response.status_code == 201
+    assert models.ItemAccess.objects.filter(item=item, user=other_user).exists()
+    assert len(mail.outbox) == 0

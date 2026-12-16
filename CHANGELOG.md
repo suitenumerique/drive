@@ -23,6 +23,7 @@ and this project adheres to
 - ✨(backend) raise the share import file limit to 500 rows,
   make it configurable
 - ⚡️(backend) speed up the share import on large folders
+- ⚡️(backend) send the invitation emails from a Celery worker
 
 ### Fixed
 

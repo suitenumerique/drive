@@ -16,6 +16,7 @@ from rest_framework.test import APIClient
 
 from core import factories, models
 from core.api import serializers
+from core.tasks.mail import send_invitation_mail
 from core.tests.conftest import TEAM, USER, VIA
 
 pytestmark = pytest.mark.django_db
@@ -1065,3 +1066,28 @@ def test_api_item_invitations_delete_posthog_event(posthog_capture_mock):
     )
     properties = posthog_capture_mock.call_args.kwargs["properties"]
     assert properties.items() >= {"id": invitation.id, "role": "reader", "item_id": item.id}.items()
+
+
+def test_api_item_invitations_create_queues_the_email():
+    """
+    The request should give the invitation email to a Celery worker and not send it.
+    A slow SMTP server must not hold the request and its gunicorn worker.
+    """
+    user = factories.UserFactory(language="fr-fr")
+    item = factories.ItemFactory(users=[(user, "owner")])
+
+    client = APIClient()
+    client.force_login(user)
+
+    with mock.patch.object(send_invitation_mail, "delay") as mock_delay:
+        response = client.post(
+            f"/api/v1.0/items/{item.id!s}/invitations/",
+            {"email": "guest@example.com", "role": "reader"},
+            format="json",
+        )
+
+    assert response.status_code == 201
+    mock_delay.assert_called_once_with(
+        str(item.id), "guest@example.com", "reader", str(user.id), "fr-fr"
+    )
+    assert len(mail.outbox) == 0

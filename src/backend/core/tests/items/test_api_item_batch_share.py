@@ -15,6 +15,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from core import factories, models
+from core.tasks.mail import send_invitation_mail
 
 pytestmark = pytest.mark.django_db
 
@@ -501,8 +502,7 @@ def test_api_item_batch_share_synchronizes_descendants():
     assert not models.ItemAccess.objects.filter(item=child, user=shared_user).exists()
 
 
-# Without EMAIL_URL_APP, the emails read their base url from the site: one more query
-@override_settings(ALLOW_SHARE_IMPORT_FILE=True, EMAIL_URL_APP="https://drive.example.com")
+@override_settings(ALLOW_SHARE_IMPORT_FILE=True)
 @pytest.mark.parametrize(
     "users_count, expected_queries, expected_cache_calls",
     [(1, 11, 1), (20, 11, 1), (500, 11, 1)],
@@ -516,7 +516,8 @@ def test_api_item_batch_share_cost(
 ):
     """
     Sharing a folder of 3 items with 1, 20 or 500 users should run the pinned
-    number of queries and cache invalidation calls.
+    number of queries and cache invalidation calls. The invitation emails are not
+    counted: a Celery worker sends them, out of the request.
     """
     user = factories.UserFactory()
     item = factories.ItemFactory(users=[(user, "owner")], type=models.ItemTypeChoices.FOLDER)
@@ -533,6 +534,7 @@ def test_api_item_batch_share_cost(
 
     # The cache is invalidated once the transaction commits
     with (
+        mock.patch.object(send_invitation_mail, "delay") as mock_delay,
         mock.patch.object(cache, "delete_many") as cache_delete_many,
         django_assert_num_queries(expected_queries),
         django_capture_on_commit_callbacks(execute=True),
@@ -542,6 +544,7 @@ def test_api_item_batch_share_cost(
     assert response.status_code == 200
     assert response.json()["accesses_created"] == users_count
     assert cache_delete_many.call_count == expected_cache_calls
+    assert mock_delay.call_count == users_count
 
 
 @override_settings(ALLOW_SHARE_IMPORT_FILE=True)
@@ -622,3 +625,37 @@ def test_api_item_batch_share_concurrent():
         "invitations_created": 0,
         "skipped": [{"email": "alice@example.com", "reason": "already_shared"}],
     }
+
+
+@override_settings(ALLOW_SHARE_IMPORT_FILE=True)
+def test_api_item_batch_share_queues_the_emails():
+    """
+    The request should give one invitation email per created share to a Celery
+    worker and not send them. A slow SMTP server must not hold the request and its
+    gunicorn worker, and a batch can hold many rows.
+    """
+    user = factories.UserFactory(language="fr-fr")
+    item = factories.ItemFactory(users=[(user, "owner")])
+    factories.UserFactory(email="alice@example.com")
+
+    client = APIClient()
+    client.force_login(user)
+
+    with mock.patch.object(send_invitation_mail, "delay") as mock_delay:
+        response = client.post(
+            batch_share_url(item),
+            {
+                "rows": [
+                    {"email": "alice@example.com", "role": "editor"},
+                    {"email": "bob@example.com", "role": "reader"},
+                ]
+            },
+            format="json",
+        )
+
+    assert response.status_code == 200
+    assert mock_delay.call_args_list == [
+        mock.call(str(item.id), "alice@example.com", "editor", str(user.id), "fr-fr"),
+        mock.call(str(item.id), "bob@example.com", "reader", str(user.id), "fr-fr"),
+    ]
+    assert len(mail.outbox) == 0
