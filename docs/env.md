@@ -63,6 +63,7 @@ This document lists all configurable environment variables for the Drive applica
 | `EMAIL_PORT` | SMTP port for email sending | `None` |
 | `EMAIL_PRODUCT_ICONS` | Icons linking to the other products of the suite, shown above the email footer, keyed by product name, e.g. `{"Docs": {"img": "https://example.com/docs.png", "href": "https://docs.example.com"}}`. Hidden when empty | `{}` |
 | `EMAIL_SUITE_LOGO_IMG` | Public URL of the suite logo shown at the bottom of emails, hidden when not set | `None` |
+| `EMAIL_TIMEOUT` | Maximum time in seconds to connect to the SMTP server and to wait for each of its answers | `10` |
 | `EMAIL_SUITE_URL` | Link of the suite logo at the bottom of emails | `None` |
 | `EMAIL_SUPPORT_URL` | Support link in the email footer. Defaults to `supportEmail` of `FRONTEND_HELP_MENU_CONFIG`, hidden when neither is set | `None` |
 | `EMAIL_TERMS_OF_SERVICE_URL` | Terms of use link in the email footer. Defaults to `legal.termsOfUseUrl` of `FRONTEND_HELP_MENU_CONFIG`, hidden when neither is set | `None` |
