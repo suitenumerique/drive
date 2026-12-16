@@ -264,7 +264,7 @@ export const useItemActionMenuItems = ({
       {
         icon: <Info />,
         label: t("explorer.item.actions.view_info"),
-        isHidden: minimal,
+        isHidden: minimal || router.pathname === "/explorer/trash",
         callback: () => {
           setRightPanelForcedItem(item);
           setRightPanelOpen(true);

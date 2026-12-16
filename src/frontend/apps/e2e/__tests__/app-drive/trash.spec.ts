@@ -12,6 +12,30 @@ import {
   getRowItem,
 } from "./utils-embedded-grid";
 
+test("Right panel opened in my-files is hidden when navigating to trash", async ({
+  page,
+}) => {
+  await clearDb();
+  await login(page, "drive@example.com");
+  await page.goto("/");
+  await clickToMyFiles(page);
+
+  const folderName = "Folder for right panel test";
+  await createFolderInCurrentFolder(page, folderName);
+
+  // Open the right panel from "my files"
+  await clickOnRowItemActions(page, folderName, "Info");
+  await expect(page.getByTestId("right-panel")).toBeVisible();
+
+  // Navigate to trash — the panel must be hidden there
+  await clickToTrash(page);
+  await expect(page.getByTestId("right-panel")).not.toBeVisible();
+
+  // Navigate back to my files — the panel should be visible again
+  await clickToMyFiles(page);
+  await expect(page.getByTestId("right-panel")).toBeVisible();
+});
+
 // Deleting an item first fetches its deletion info, then sends the DELETE.
 // Wait for the DELETE before leaving the page: opening the trash too early
 // cancels the deletion and the trash is loaded empty.
@@ -24,6 +48,27 @@ const deleteItem = async (page: Page, itemName: string) => {
   await clickOnRowItemActions(page, itemName, "Delete");
   expect((await deleted).ok()).toBeTruthy();
 };
+
+test("View info action is absent from the context menu in trash", async ({
+  page,
+}) => {
+  await clearDb();
+  await login(page, "drive@example.com");
+  await page.goto("/");
+  await clickToMyFiles(page);
+
+  const folderName = "Folder for view info test";
+  await createFolderInCurrentFolder(page, folderName);
+  await deleteItem(page, folderName);
+
+  await clickToTrash(page);
+  const row = await getRowItem(page, folderName);
+  await row.click({ button: "right" });
+  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(
+    page.getByRole("menuitem", { name: "Information" }),
+  ).not.toBeVisible();
+});
 
 test("Checks that hard deleting an item from the trash refreshes the list", async ({
   page,
