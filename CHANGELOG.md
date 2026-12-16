@@ -10,6 +10,7 @@ and this project adheres to
 
 ### Added
 
+- ✨(frontend) ask for access on the 403 page and in the share modal
 - ✨(backend) add ask-for-access API
 - ✨(backend) add ItemAskForAccess model to request access to an item
 
