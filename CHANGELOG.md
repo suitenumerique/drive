@@ -10,6 +10,7 @@ and this project adheres to
 
 ### Added
 
+- ✨(backend) add ask-for-access API
 - ✨(backend) add ItemAskForAccess model to request access to an item
 
 ### Changed
