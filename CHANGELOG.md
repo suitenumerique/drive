@@ -15,6 +15,7 @@ and this project adheres to
 - ✨(frontend) add the app filter to the explorer and the search
 - 📈(frontend) track the applied filters in posthog
 - ✨(frontend) accept the translated role names in the share import file
+- ✨(backend) add EMAIL_TIMEOUT to limit the wait for the SMTP server
 
 ### Changed
 
