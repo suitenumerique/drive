@@ -54,6 +54,15 @@ the following command inside your docker container:
   The default quota calculation includes previous versions.
   Check [how Drive counts file contents](docs/entitlements.md#local-backend)
   before you import existing files.
+  Schedule `retry_blob_analyses` with `BLOB_ANALYSIS_RETRY_SCHEDULE` or a cron
+  job. It retries scans without a verdict for current and previous versions.
+  By default it waits 60 minutes between attempts and stops after five attempts
+  per blob, including the first scan. It skips blobs that were never scanned.
+  A file that was already ready stays accessible.
+  The file action in the Django admin only retries the current content.
+  For [historical content](docs/architecture/blobs.md#share-a-verdict-across-files)
+  without a verdict, increase the retry limit.
+  The version stays unavailable for download and restoration until it has a usable verdict.
   To override a shared verdict, staff need the usual file or malware detection
   permission and the additional `core.change_blob` permission.
   This applies to the entire selection if it includes a shared verdict.

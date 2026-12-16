@@ -675,6 +675,28 @@ def test_api_item_upload_ended_with_hash(checksum, django_capture_on_commit_call
     assert (version.filename, version.mimetype) == (item.filename, "text/plain")
 
 
+def test_api_item_upload_ended_scan_dispatch_failure(django_capture_on_commit_callbacks):
+    """A failed scan request must not stop cleanup of the committed upload."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    item = _upload_with_hash(user, _unique_content())
+    upload_key = item.file_key
+
+    with (
+        mock.patch.object(malware_detection, "analyse_file", side_effect=OSError("offline")),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        response = client.post(f"/api/v1.0/items/{item.pk}/upload-ended/")
+
+    assert response.status_code == 200
+    item.refresh_from_db()
+    assert item.blob.analysis_id is not None
+    assert item.blob.analysis_attempts == 1
+    assert not default_storage.exists(upload_key)
+    assert default_storage.exists(item.blob.file_key)
+
+
 def test_api_item_upload_ended_with_hash_reads_the_checksum_of_the_storage():
     """The checksum of the storage should make a second read of the object unnecessary."""
     user = factories.UserFactory()

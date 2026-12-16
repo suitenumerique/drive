@@ -19,6 +19,7 @@ and this project adheres to
 - ✨(backend) store the templates, conversions and duplicates as blobs
 - ✨(frontend) send the hash of an uploaded file with the blob storage
 - ✨(frontend) show progress while computing the upload hash for blob storage
+- ✨(backend) start again the analyses of the blobs that got no verdict
 - ✨(backend) count distinct file contents in the creator's storage quota
 
 ### Changed

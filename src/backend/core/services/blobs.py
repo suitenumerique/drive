@@ -95,12 +95,8 @@ def uploaded_blob(key, blob_hash, head):
         raise ContentMismatch() from error
 
 
-def analyse(blob):
-    """Start the analysis of a locked blob that has no result."""
-    if blob.upload_state is not None:
-        return
-
-    blob.upload_state = models.ItemUploadStateChoices.ANALYZING
+def _start_analysis(blob):
+    """Start an analysis of a locked blob. The blob keeps the state that it has."""
     # The identifier tells the result of this analysis from the result of a former one.
     blob.analysis_id = uuid.uuid4()
     blob.analysis_started_at = timezone.now()
@@ -115,7 +111,17 @@ def analyse(blob):
         if models.Blob.objects.filter(pk=blob_id, analysis_id=analysis_id).exists():
             malware_detection.analyse_file(key, analysis_id=analysis_id)
 
-    transaction.on_commit(submit)
+    # The retry command can publish a lost scan. The attachment is already committed.
+    transaction.on_commit(submit, robust=True)
+
+
+def analyse(blob):
+    """Start the analysis of a locked blob that has no result."""
+    if blob.upload_state is not None:
+        return
+
+    blob.upload_state = models.ItemUploadStateChoices.ANALYZING
+    _start_analysis(blob)
 
 
 # The upload states of a blob that are the verdict of an analysis or of an administrator.
@@ -150,14 +156,13 @@ def reanalyse(blob):
     ).exists():
         return False
 
-    verdict = blob.upload_state if blob.upload_state in VERDICTS else None
-    blob.upload_state = None
     blob.analysis_attempts = 0
-    analyse(blob)
-    if verdict:
+    if blob.upload_state in VERDICTS:
         # The blob keeps its verdict until the result of the new analysis.
-        blob.upload_state = verdict
-        blob.save(update_fields=["upload_state"])
+        _start_analysis(blob)
+    else:
+        blob.upload_state = None
+        analyse(blob)
     return True
 
 
@@ -223,6 +228,24 @@ def save_analysis_result(blob, status, error_info):
             item.upload_state = blob.upload_state or models.ItemUploadStateChoices.SUSPICIOUS
             item.malware_detection_info = {} if too_large else info
             item.save(update_fields=["upload_state", "malware_detection_info"])
+
+
+def retry_analysis(blob, max_attempts):
+    """Start again the analysis of a locked blob that got no result. Return True if it starts."""
+    has_verdict = blob.upload_state in VERDICTS
+    if has_verdict and blob.analysis_id is None:
+        return False
+    if blob.analysis_id is not None:
+        # The result of the last analysis did not come. A blob keeps the verdict that it has.
+        save_analysis_result(blob, ReportStatus.UNKNOWN, {"error": "The analysis gave no result."})
+    if blob.analysis_attempts >= max_attempts:
+        return False
+
+    if has_verdict:
+        _start_analysis(blob)
+    else:
+        analyse(blob)
+    return True
 
 
 def attach(item, blob, **values):

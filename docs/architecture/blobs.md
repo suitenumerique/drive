@@ -33,6 +33,16 @@ A manual verdict in the admin clears that ID and applies to all files that still
 Both the file action and the detection action require the additional `core.change_blob` permission for a shared verdict.
 If the operator lacks this permission, Drive rejects the entire selection before it changes any file or detection.
 
+The `retry_blob_analyses` command retries scans that give no verdict, including scans of content that only a past version references.
+It skips pending and processing detections.
+The command reports retry attempts, including failed submissions.
+Each failed submission counts toward the limit.
+After the last attempt, the file action in the Django admin can only restart a scan of the current content.
+If only past versions reference a blob, run `python manage.py retry_blob_analyses --attempts=6` after the default five attempts.
+Use a limit above the number of attempts the blob has already made.
+The command applies to all eligible blobs and still observes the delay since the last attempt.
+See [the schedule and retry limits](../env.md).
+
 ## Expire temporary uploads
 
 Drive only uses `blob-uploads/` for temporary objects.

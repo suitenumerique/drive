@@ -1233,6 +1233,9 @@ class Base(Configuration):
     BLOB_GC_GRACE_HOURS = values.PositiveIntegerValue(
         168, environ_name="BLOB_GC_GRACE_HOURS", environ_prefix=None
     )
+    BLOB_ANALYSIS_RETRY_SCHEDULE = values.Value(
+        None, environ_name="BLOB_ANALYSIS_RETRY_SCHEDULE", environ_prefix=None
+    )
 
     # Mail
     EMAIL_BACKEND = values.Value("django.core.mail.backends.smtp.EmailBackend")
