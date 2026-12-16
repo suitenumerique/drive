@@ -26,7 +26,13 @@ jobs:
 
       - name: Compute the mail templates cache key
         id: key
-        run: echo "key=mail-templates-${{ hashFiles('src/mail/mjml/**', 'src/mail/yarn.lock', 'src/mail/bin/**', 'src/mail/html-to-text.config.json') }}" >> "$GITHUB_OUTPUT"
+        run: |
+          # hashFiles hashes file contents only, not filenames. A pure rename
+          # (identical content, different name) would produce a cache hit that
+          # restores stale output files under the old names. Mix in a hash of
+          # the sorted file list so any rename also busts the cache.
+          FILENAMES_HASH=$(find ../mail/mjml -type f | sort | sha256sum | cut -d' ' -f1)
+          echo "key=mail-templates-${FILENAMES_HASH}-${{ hashFiles('src/mail/mjml/**', 'src/mail/yarn.lock', 'src/mail/bin/**', 'src/mail/html-to-text.config.json') }}" >> "$GITHUB_OUTPUT"
 
       - name: Restore the mail templates
         uses: actions/cache@v6
