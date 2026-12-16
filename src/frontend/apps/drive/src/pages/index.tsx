@@ -147,7 +147,7 @@ const HomePageContent = () => {
           }
         />
       </HomeGutter>
-      <Footer {...footerCustommization} />
+      {!config?.FRONTEND_HIDE_FOOTER && <Footer {...footerCustommization} />}
     </HomePageLayout>
   );
 };
