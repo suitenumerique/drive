@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { APIError } from "@/features/api/APIError";
 import { getDriver } from "@/features/config/Config";
 import { ItemFilters } from "@/features/drivers/Driver";
@@ -6,6 +7,7 @@ import { HookUseQueryOptions } from "@/utils/useQueries";
 import {
   useInfiniteQuery,
   useQuery,
+  useQueryClient,
   UseQueryOptions,
   UseQueryResult,
 } from "@tanstack/react-query";
@@ -29,15 +31,33 @@ export const useItemAccesses = (itemId: string, enabled = true) => {
 
 export const useInfiniteItemInvitations = (itemId: string, enabled = true) => {
   const driver = getDriver();
-  return useInfiniteQuery({
+  const queryClient = useQueryClient();
+  const query = useInfiniteQuery({
     queryKey: ["itemInvitations", itemId],
-    queryFn: () => driver.getItemInvitations(itemId),
+    queryFn: ({ pageParam }) => driver.getItemInvitations(itemId, pageParam as number),
     enabled,
     initialPageParam: 1,
     getNextPageParam(lastPage, allPages) {
       return lastPage.next ? allPages.length + 1 : undefined;
     },
   });
+
+  // On a 404 on a later page (concurrent deletions shifted the list), reset to
+  // refetch from page 1. Guard on pages.length > 0 to avoid an infinite loop
+  // when page 1 itself returns 404 (item deleted): without it each new error
+  // object triggers another reset, which triggers another fetch, indefinitely.
+  useEffect(() => {
+    if (
+      query.isError &&
+      query.error instanceof APIError &&
+      query.error.code === 404 &&
+      (query.data?.pages.length ?? 0) > 0
+    ) {
+      queryClient.resetQueries({ queryKey: ["itemInvitations", itemId] });
+    }
+  }, [query.isError, query.error, query.data?.pages.length, itemId, queryClient]);
+
+  return query;
 };
 
 export const useFirstLevelItems = () => {
