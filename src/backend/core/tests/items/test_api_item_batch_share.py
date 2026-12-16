@@ -2,6 +2,8 @@
 Test the item batch share API endpoint in drive's core app.
 """
 
+from unittest import mock
+
 from django.core import mail
 from django.test import override_settings
 
@@ -9,6 +11,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from core import factories, models
+from core.tasks.mail import send_invitation_mail
 
 pytestmark = pytest.mark.django_db
 
@@ -419,3 +422,37 @@ def test_api_item_batch_share_synchronizes_descendants():
     assert response.status_code == 200
     assert models.ItemAccess.objects.filter(item=item, user=shared_user, role="editor").exists()
     assert not models.ItemAccess.objects.filter(item=child, user=shared_user).exists()
+
+
+@override_settings(ALLOW_SHARE_IMPORT_FILE=True)
+def test_api_item_batch_share_queues_the_emails():
+    """
+    The request should give one invitation email per created share to a Celery
+    worker and not send them. A slow SMTP server must not hold the request and its
+    gunicorn worker, and a batch can hold many rows.
+    """
+    user = factories.UserFactory(language="fr-fr")
+    item = factories.ItemFactory(users=[(user, "owner")])
+    factories.UserFactory(email="alice@example.com")
+
+    client = APIClient()
+    client.force_login(user)
+
+    with mock.patch.object(send_invitation_mail, "delay") as mock_delay:
+        response = client.post(
+            batch_share_url(item),
+            {
+                "rows": [
+                    {"email": "alice@example.com", "role": "editor"},
+                    {"email": "bob@example.com", "role": "reader"},
+                ]
+            },
+            format="json",
+        )
+
+    assert response.status_code == 200
+    assert mock_delay.call_args_list == [
+        mock.call(str(item.id), "alice@example.com", "editor", str(user.id), "fr-fr"),
+        mock.call(str(item.id), "bob@example.com", "reader", str(user.id), "fr-fr"),
+    ]
+    assert len(mail.outbox) == 0

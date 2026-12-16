@@ -67,6 +67,7 @@ from core.services.search_indexers import (
 from core.services.uploads import reserve_upload
 from core.storage.cache import invalidate_storage_used_cache
 from core.tasks.item import duplicate_file, process_item_purge, rename_file
+from core.tasks.mail import queue_email, send_invitation_mail
 from core.utils.analytics import posthog_capture
 from wopi.conversion import exceptions as conversion_exceptions
 from wopi.conversion.services import prepare_conversion
@@ -1978,10 +1979,12 @@ class ItemViewSet(
         )
 
         for email, role in created_accesses + created_invitations:
-            item.send_invitation_email(
+            queue_email(
+                send_invitation_mail,
+                str(item.id),
                 email,
                 role,
-                request.user,
+                str(request.user.id),
                 request.user.language or settings.LANGUAGE_CODE,
             )
 
@@ -2628,10 +2631,12 @@ class ItemAccessViewSet(
         access = serializer.save(item_id=self.kwargs["resource_id"])
         synchronize_descendants_accesses(self.item, access)
         if access.user:
-            access.item.send_invitation_email(
+            queue_email(
+                send_invitation_mail,
+                str(access.item_id),
                 access.user.email,
                 access.role,
-                self.request.user,
+                str(self.request.user.id),
                 self.request.user.language or settings.LANGUAGE_CODE,
             )
 
@@ -2744,10 +2749,12 @@ class InvitationViewset(
         self._validate_provided_role(serializer.validated_data.get("role"))
         invitation = serializer.save()
 
-        invitation.item.send_invitation_email(
+        queue_email(
+            send_invitation_mail,
+            str(invitation.item_id),
             invitation.email,
             invitation.role,
-            self.request.user,
+            str(self.request.user.id),
             self.request.user.language or settings.LANGUAGE_CODE,
         )
 
