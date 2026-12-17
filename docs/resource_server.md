@@ -40,6 +40,10 @@ EXTERNAL_API = {
         "enabled": False,
         "actions": [],
     },
+    "item_version": {
+        "enabled": False,
+        "actions": [],
+    },
     "users": {
         "enabled": True,
         "actions": ["get_me"],
@@ -52,8 +56,45 @@ EXTERNAL_API = {
 - `items`: Controls `/external_api/v1.0/items/`. Available actions: `list`, `retrieve`, `create`, `update`, `partial_update`, `destroy`, `children`, `upload_ended`, `move`, `restore`, `trashbin`, `hard_delete`, `tree`, `breadcrumb`, `link_configuration`, `favorite`, `media_auth`, `wopi`, `convert`, `favorite_list`, `recents`, `deletion_info`, `search`, `batch_share`, `unlock`, `restrict`, `leave`, `download`, `export`, `duplicate`
 - `item_access`: Controls `/external_api/v1.0/items/{id}/accesses/`. Available actions: `list`, `retrieve`, `create`, `update`, `partial_update`, `destroy`
 - `item_invitation`: Controls `/external_api/v1.0/items/{id}/invitations/`. Available actions: `list`, `retrieve`, `create`, `update`, `partial_update`, `destroy`
+- [`item_version`](#file-versions) controls `/external_api/v1.0/items/{id}/versions/`.
 
 Each endpoint has `enabled` (boolean) and `actions` (list of allowed actions). Only actions explicitly listed are accessible.
+
+## File versions
+
+The `item_version` resource is disabled by default.
+To allow applications to read history and upload versions, merge this example into the existing `EXTERNAL_API` configuration.
+
+```json
+{
+  "item_version": {"enabled": true, "actions": ["list", "create", "upload_ended", "cancel_upload"]}
+}
+```
+
+Each path below is relative to `/external_api/v1.0/items/{id}/versions/`.
+Use the UUID of the target file, even when two files have the same name.
+The user needs a direct or inherited role on the file, except to cancel their own reservation.
+A sharing link alone grants no access to versions.
+
+| Action | Request | Minimum role |
+| --- | --- | --- |
+| `list` | `GET` on the collection | Reader |
+| `create` | `POST` on the collection to reserve space | Editor |
+| `upload_ended` | `POST upload-ended/` to confirm the upload | Editor |
+| `cancel_upload` | `POST cancel-upload/` to release a pending reservation | Account that reserved the upload, with its upload token |
+| `analyse` | `POST {version_id}/analyse/` to request a scan | Reader |
+| `restore` | `POST {version_id}/restore/` to restore content | Editor |
+| `destroy` | `DELETE {version_id}/` to delete a past version | Administrator or owner |
+
+Enable both `create` and `upload_ended` for the [version upload procedure](version-uploads.md).
+Enable `cancel_upload` separately to let the client release space on cancellation.
+Use the external API prefix and a bearer token for the same user on each POST request.
+Send the bytes to the signed PUT URL without the bearer token.
+The `items` actions for upload and trash restoration are independent of these version actions.
+
+The `url` of a version points to the Drive media proxy.
+To read a previous version, the proxy requires a Drive session with access to the history.
+The bearer token alone does not authorize that download.
 
 ## Customise the external API per audience
 
@@ -82,7 +123,9 @@ With this configuration, for the requests of the `some_audience` audience:
   creator's storage quota computation.
 - `throttle_excluded` lifts the item creation rates (`API_ITEMS_CREATE_THROTTLE_RATE_BURST`
   and `API_ITEMS_CREATE_THROTTLE_RATE_SUSTAINED`), e.g. for a migration service creating many
-  items on behalf of a user. The other rates still apply.
+  items on behalf of a user.
+  Version upload reservations still count towards both limits, even for an exempt audience.
+  The other rates still apply.
 - `introspection_cache_timeout` keeps the active token introspections of the audience in the
   cache for that number of seconds. It needs the backend class given in
   [Token introspection](#token-introspection).

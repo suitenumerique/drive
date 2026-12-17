@@ -2840,9 +2840,13 @@ class ItemVersionViewSet(
             context["current_version_id"] = self.current_version_id
         return context
 
+    def _can_cancel_upload(self, request):
+        """Check who may present a signed token after losing access to the file."""
+        return request.user.is_authenticated
+
     def permission_denied(self, request, message=None, code=None):
         """Release a signed reservation when access was lost before confirmation."""
-        if self.action == "upload_ended" and request.user.is_authenticated:
+        if self.action == "upload_ended" and self._can_cancel_upload(request):
             with contextlib.suppress(
                 drf.exceptions.ParseError, drf.exceptions.UnsupportedMediaType
             ):

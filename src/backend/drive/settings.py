@@ -1621,6 +1621,10 @@ class Base(Configuration):
                 "enabled": False,
                 "actions": [],
             },
+            "item_version": {
+                "enabled": False,
+                "actions": [],
+            },
             "users": {
                 "enabled": True,
                 "actions": ["get_me"],

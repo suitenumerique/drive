@@ -116,6 +116,14 @@ if settings.OIDC_RESOURCE_SERVER_ENABLED:
             basename="resource_server_invitations",
         )
 
+    item_version_config = settings.EXTERNAL_API.get("item_version", {})
+    if item_version_config.get("enabled", False):
+        external_api_item_related_router.register(
+            "versions",
+            external_api_viewsets.ResourceServerItemVersionViewSet,
+            basename="resource_server_item_versions",
+        )
+
     external_api_urls.append(
         re_path(
             r"^items/(?P<resource_id>[0-9a-z-]*)/",

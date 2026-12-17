@@ -1,6 +1,7 @@
 # Upload a version of an existing file
 
 Use the internal API to add content to a specific file.
+For the [external API](resource_server.md#file-versions), replace `/api/v1.0/` with `/external_api/v1.0/`.
 The file keeps its ID, name, creator, access rules and sharing link.
 The user who uploads new content becomes the author of the new version.
 Drive never selects a file by name.

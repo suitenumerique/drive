@@ -20,7 +20,7 @@ from core.tests.utils.urls import reload_urls
 pytestmark = pytest.mark.django_db
 
 SCHEMAS_DIR = Path(__file__).parent
-EXTERNAL_API_ROUTES = ["items", "item_access", "item_invitation", "users"]
+EXTERNAL_API_ROUTES = ["items", "item_access", "item_invitation", "item_version", "users"]
 
 
 @contextmanager
