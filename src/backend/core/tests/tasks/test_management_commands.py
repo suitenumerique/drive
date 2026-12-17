@@ -89,6 +89,18 @@ def test_setup_periodic_tasks_invalid_configuration(settings, setting_name, valu
     sender.add_periodic_task.assert_not_called()
 
 
+def test_setup_periodic_tasks_schedules_the_migration_to_blobs(settings):
+    """The schedule of the migration to blobs keeps the limit of a run."""
+    settings.BLOB_MIGRATION_SCHEDULE = "*/10 * * * * --limit=500"
+    sender = mock.MagicMock()
+
+    setup_periodic_tasks(sender)
+
+    (call,) = sender.add_periodic_task.call_args_list
+    assert call.kwargs["name"] == "management command migrate_items_to_blobs"
+    assert call.args[1].args == ("migrate_items_to_blobs", "--limit=500")
+
+
 def test_app_ready_refuses_invalid_schedule(settings):
     """An invalid schedule stops the application at startup, not only celery beat."""
     settings.PURGE_DELETED_ITEMS_SCHEDULE = "61 0 * * *"

@@ -128,7 +128,7 @@ class ItemVersionPermission(IsAuthenticated):
             return False
 
         abilities = view.item.get_abilities(request.user)
-        if view.action in ("list", "metadata", None):
+        if view.action in ("list", "analyse", "metadata", None):
             return abilities["versions_view"]
         return abilities.get(f"versions_{view.action}", False)
 

@@ -312,3 +312,23 @@ def test_process_item_purge_concurrent_deletion():
     item = factories.ItemFactory(type="file", filename="old.txt")
     models.Item.objects.filter(pk=item.pk).delete()
     _purge_item(item)
+
+
+def test_process_item_purge_unfinished_history():
+    """The cleanup journal should survive a purge during an import."""
+    item = factories.ItemFactory(type="file", filename="file.txt", blob=factories.BlobFactory())
+    source = models.BlobSource.objects.create(
+        item_id=item.pk,
+        key=f"{item.key_base}/old.txt",
+        version_id="old",
+        etag="abc",
+        modified_at=timezone.now(),
+        rank=-1,
+    )
+    item.soft_delete()
+    item.hard_delete()
+    start = timezone.now()
+    process_item_purge(item.pk)
+    source.refresh_from_db()
+    assert source.delete_after >= start + timedelta(hours=168)
+    assert not models.Item.objects.filter(pk=item.pk).exists()

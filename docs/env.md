@@ -176,8 +176,13 @@ This document lists all configurable environment variables for the Drive applica
 | `PURGE_DELETED_ITEMS_SCHEDULE` | Schedule `purge_deleted_items` with celery beat, same format, e.g. `45 0 * * *`. Do not set it if the command already runs as a cron job (the Helm chart does), it would run twice | |
 | `BLOB_STORAGE_ENABLED` | Use shared blobs for uploads with a SHA-256 hash, templates and conversions (see [upgrade instructions](../UPGRADE.md)) | `False` |
 | `BLOB_GC_SCHEDULE` | Schedule `gc_unreferenced_blobs` with Celery Beat, e.g. `15 1 * * *` | |
+| `BLOB_MIGRATION_PILOT_ENABLED` | Allow migration of selected files without enabling blobs for new uploads | `False` |
+| `BLOB_MIGRATION_SCHEDULE` | Schedule `migrate_items_to_blobs` with Celery Beat, e.g. `*/30 * * * * --limit=10` (requires `BLOB_STORAGE_ENABLED`) | |
+| `BLOB_MIGRATION_GRACE_HOURS` | Hours to keep each source object after import | `168` |
+| `BLOB_SOURCE_CLEANUP_SCHEDULE` | Schedule `cleanup_blob_sources` with Celery Beat, e.g. `15 3 * * * --limit=100` | |
+| `BLOB_SOURCE_CONDITIONAL_DELETE` | Require a matching ETag to delete mutable sources. Keep this on if concurrent writes are possible | `True` |
 | `BLOB_GC_GRACE_HOURS` | Hours between marking an unreferenced blob and deleting it | `168` |
-| `BLOB_ANALYSIS_RETRY_SCHEDULE` | Schedule `retry_blob_analyses` with Celery beat, e.g. `*/30 * * * * --minutes=60 --attempts=5`. Schedule this command with Beat or cron even when blob storage is disabled. It recovers lost requests and callbacks missing their identifiers. It skips active detections and blobs never scanned. The initial scan counts toward the limit per file write or blob. The file action in the Django admin retries the current content only. To retry [historical content](architecture/blobs.md#share-a-verdict-across-files), increase `--attempts`. An outstanding request on an item key blocks migration, even if the file is still ready. Previous versions without a verdict remain unavailable. | |
+| `BLOB_ANALYSIS_RETRY_SCHEDULE` | Schedule `retry_blob_analyses` with Celery Beat even when blob storage is off, e.g. `*/30 * * * * --minutes=60 --attempts=5` | |
 | `USER_RECONCILIATION_FORM_URL` | URL of a third-party form for user reconciliation requests, used in the email sent when a request fails | `None` |
 | `WOPI_CLIENTS` | List of client name. These client names will be used in the post_setup | [] |
 | `WOPI_{CLIENT_NAME}_DISCOVERY_URL` | The discovery url for each client present in the `WOPI_CLIENTS`. if `WOPI_CLIENTS=vendorA` then set `WOPI_VENDORA_DISCOVERY_URL` | |

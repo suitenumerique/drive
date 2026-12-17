@@ -17,12 +17,31 @@ import botocore
 from lasuite.malware_detection.models import MalwareDetection
 
 from core.api.utils import sanitize_filename
-from core.models import Item, ItemTypeChoices, ItemUploadStateChoices
-from core.services import item_storage
+from core.models import BlobSource, Item, ItemTypeChoices, ItemUploadStateChoices
+from core.services import blob_migration, blob_sources, item_storage
 
 from drive.celery_app import app
 
 logger = logging.getLogger(__name__)
+
+
+@app.task(
+    autoretry_for=(blob_migration.MigrationBusy,),
+    max_retries=None,
+    retry_backoff=30,
+    retry_backoff_max=300,
+    retry_jitter=False,
+)
+def migrate_selected_files(item_ids, retry_changed=False):
+    """Run one confirmed batch, even when a previous batch still holds the lock."""
+    blob_migration.run(item_ids, len(item_ids), retry_changed=retry_changed)
+
+
+@app.task
+def cleanup_selected_sources(source_ids):
+    """Recheck only the confirmed sources, preserving the grace period."""
+    for source_id in source_ids:
+        blob_sources.cleanup(source_id, retry_changed=True)
 
 
 @app.task
@@ -74,12 +93,19 @@ def _purge_item(item):
     except Item.DoesNotExist:
         # A concurrent purge already removed this descendant.
         return
-    if item.type == ItemTypeChoices.FILE and item.blob_id is None:
-        try:
-            default_storage.delete(item.file_key)
-        except FileNotFoundError:
-            pass
-        MalwareDetection.objects.filter(path=item.file_key).delete()
+    if item.type == ItemTypeChoices.FILE:
+        if item.blob_id is None:
+            try:
+                default_storage.delete(item.file_key)
+            except FileNotFoundError:
+                pass
+            MalwareDetection.objects.filter(path=item.file_key).delete()
+        else:
+            # A purged file can no longer resume its history import.
+            pending = BlobSource.objects.filter(item_id=item.pk, delete_after__isnull=True)
+            pending.filter(issue=BlobSource.Issue.MISSING).delete()
+            # Changed sources still require an explicit identity check after the grace period.
+            pending.update(delete_after=blob_sources.deadline())
     item.delete()
 
 

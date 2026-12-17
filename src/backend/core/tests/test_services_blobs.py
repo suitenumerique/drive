@@ -17,7 +17,7 @@ import pytest
 from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionStatus
 
 from core import factories, models
-from core.services import blobs
+from core.services import blob_migration, blobs
 
 pytestmark = pytest.mark.django_db
 
@@ -645,3 +645,138 @@ def test_services_blobs_restore_version_suspicious_content():
     item.refresh_from_db()
     assert item.blob == blob
     assert item.versions.count() == 1
+
+
+def _ready_file(content, **kwargs):
+    """Create a ready file with its content under its own key."""
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        filename="file.txt",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        **kwargs,
+    )
+    default_storage.save(item.file_key, BytesIO(content))
+    return item
+
+
+def test_services_blobs_move_item_to_blob(django_capture_on_commit_callbacks):
+    """A file should move from its own key to the blob of its content."""
+    content = _content()
+    item = _ready_file(content)
+    item_key = item.file_key
+    updated_at = item.updated_at
+
+    with (
+        mock.patch.object(blobs.malware_detection, "analyse_file") as scan,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        blob_migration.move_item_to_blob(item)
+
+    item.refresh_from_db()
+    assert item.blob.hash == hashlib.sha256(content).hexdigest()
+    assert item.blob.size == len(content)
+    assert item.blob.upload_state == models.ItemUploadStateChoices.ANALYZING
+    scan.assert_called_once_with(item.file_key, analysis_id=str(item.blob.analysis_id))
+    assert item.upload_state == models.ItemUploadStateChoices.READY
+    assert item.updated_at == updated_at
+    assert item.versions.get().rank == 0
+    assert _read(item.blob) == content
+    assert default_storage.exists(item_key)
+
+
+def test_services_blobs_move_item_to_blob_known_content(django_capture_on_commit_callbacks):
+    """Two files with the same content should share one blob, with its analysis result."""
+    content = _content()
+    first = _ready_file(content)
+    second = _ready_file(content)
+    second_key = second.file_key
+
+    with (
+        mock.patch.object(blobs.malware_detection, "analyse_file"),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        blob_migration.move_item_to_blob(first)
+        models.Blob.objects.update(upload_state=models.ItemUploadStateChoices.SUSPICIOUS)
+        blob_migration.move_item_to_blob(second)
+
+    first.refresh_from_db()
+    second.refresh_from_db()
+    assert second.blob == first.blob
+    assert second.upload_state == models.ItemUploadStateChoices.SUSPICIOUS
+    assert default_storage.exists(second_key)
+
+
+def test_services_blobs_move_item_to_blob_object_changed_after_the_hash():
+    """A save during the move should keep the file under its own key, with the new content."""
+    content = _content()
+    item = _ready_file(content)
+    item_key = item.file_key
+    object_hash = blobs._object_hash  # pylint: disable=protected-access
+
+    def hash_then_rewrite(*args):
+        """Return the hash of the object, then replace its content."""
+        result = object_hash(*args)
+        default_storage.connection.meta.client.put_object(
+            Bucket=default_storage.bucket_name, Key=item_key, Body=b"new content"
+        )
+        return result
+
+    with mock.patch.object(blobs, "_object_hash", side_effect=hash_then_rewrite):
+        with pytest.raises(blobs.ContentMismatch):
+            blob_migration.move_item_to_blob(item)
+
+    item.refresh_from_db()
+    assert item.blob is None
+    with default_storage.open(item_key, "rb") as file:
+        assert file.read() == b"new content"
+    # The new content must not go under the hash of the first one.
+    assert not default_storage.exists(f"blobs/{hashlib.sha256(content).hexdigest()}")
+
+
+def test_services_blobs_move_item_to_blob_object_changed_after_the_copy():
+    """A save between the copy and the lock on the file should cancel the move."""
+    item = _ready_file(_content())
+    item_key = item.file_key
+    refresh_from_db = models.Item.refresh_from_db
+
+    def rewrite_then_refresh(instance, *args, **kwargs):
+        """Replace the content of the object, then lock the file."""
+        default_storage.connection.meta.client.put_object(
+            Bucket=default_storage.bucket_name, Key=item_key, Body=b"new content"
+        )
+        return refresh_from_db(instance, *args, **kwargs)
+
+    with mock.patch.object(models.Item, "refresh_from_db", rewrite_then_refresh):
+        with pytest.raises(blobs.ContentMismatch):
+            blob_migration.move_item_to_blob(item)
+
+    item.refresh_from_db()
+    assert item.blob is None
+    with default_storage.open(item_key, "rb") as file:
+        assert file.read() == b"new content"
+
+
+def test_services_blobs_move_item_to_blob_renamed_file():
+    """A rename during the move should cancel the move."""
+    item = _ready_file(_content())
+    # The instance still has the name that the file had before the rename.
+    models.Item.objects.filter(pk=item.pk).update(filename="renamed.txt")
+
+    with pytest.raises(blobs.ContentMismatch):
+        blob_migration.move_item_to_blob(item)
+
+    item.refresh_from_db()
+    assert item.blob is None
+
+
+def test_services_blobs_move_item_to_blob_analysis_in_progress():
+    """A file that waits for an analysis result should not move."""
+    item = _ready_file(_content())
+    MalwareDetection.objects.create(path=item.file_key, status=MalwareDetectionStatus.PENDING)
+
+    with pytest.raises(blobs.ContentMismatch):
+        blob_migration.move_item_to_blob(item)
+
+    item.refresh_from_db()
+    assert item.blob is None
+    assert default_storage.exists(item.file_key)

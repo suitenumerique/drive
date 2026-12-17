@@ -2,9 +2,12 @@
 # pylint: disable=too-many-lines
 
 import csv
+import hashlib
 import io
 from decimal import Decimal
 from functools import partial
+from itertools import batched
+from tempfile import SpooledTemporaryFile
 
 from django import forms
 from django.conf import settings
@@ -14,6 +17,7 @@ from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.admin.widgets import AutocompleteSelect
 from django.contrib.auth import admin as auth_admin
 from django.contrib.auth import forms as auth_forms
+from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import FileExtensionValidator, validate_email
 from django.db import transaction
@@ -26,6 +30,8 @@ from django.template.loader import render_to_string
 from django.template.response import TemplateResponse
 from django.templatetags.static import static
 from django.urls import path, reverse
+from django.utils import timezone
+from django.utils.crypto import constant_time_compare
 from django.utils.html import format_html
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
@@ -35,9 +41,10 @@ from lasuite.malware_detection.models import MalwareDetection
 
 from core import models
 from core.entitlements import get_entitlements_backend
-from core.services import blobs, item_analyses
+from core.services import blob_migration, blobs, item_analyses
 from core.storage import get_storage_compute_backend
 from core.storage.cache import invalidate_storage_used_cache
+from core.tasks.item import cleanup_selected_sources, migrate_selected_files
 from core.tasks.user_reconciliation import user_reconciliation_csv_import_job
 from core.utils.quota import quota_to_str
 from core.utils.sizes import format_size
@@ -799,6 +806,160 @@ def force_blob_verdicts(blob_queryset, upload_state):
     return files
 
 
+ADMIN_BATCH_SIZE = 100
+
+
+def _collect_blob_selection(queryset, ids):
+    """Fingerprint the ordered selection while keeping only the first page in memory."""
+    cleanup = queryset.model is models.BlobSource
+    fields = ("key", "version_id") if cleanup else ("title", "size")
+    rows = queryset.order_by("pk").values_list("pk", *fields).distinct()
+    preview = []
+    count = size = 0
+    digest = hashlib.sha256()
+    for pk, label, detail in rows.iterator(chunk_size=ADMIN_BATCH_SIZE):
+        count += 1
+        if not cleanup:
+            size += detail or 0
+        if count <= ADMIN_BATCH_SIZE:
+            preview.append((pk, label, detail))
+        digest.update(pk.bytes)
+        if ids is not None:
+            ids.write(f"{pk}\n")
+    return preview, count, size, digest.hexdigest()
+
+
+def _confirm_blob_action(model_admin, request, queryset, action, enqueue):
+    """Queue only the entries the admin confirmed, in independent batches."""
+    confirming = "apply" in request.POST
+    # Spool large selections so a second database read cannot change the confirmed set.
+    with SpooledTemporaryFile(mode="w+t", max_size=1024 * 1024) as ids:
+        preview, count, size, digest = _collect_blob_selection(
+            queryset, ids if confirming else None
+        )
+        if not count:
+            model_admin.message_user(request, _("No eligible entries selected."), messages.WARNING)
+            return None
+
+        # A filtered selection may have changed since the confirmation page was displayed.
+        signer = signing.Signer(salt=f"blob-admin:{request.user.pk}:{action.__name__}")
+        token = signer.sign(digest)
+        if confirming:
+            if constant_time_compare(token, request.POST.get("selection", "")):
+                ids.seek(0)
+                for batch in batched(ids, ADMIN_BATCH_SIZE, strict=False):
+                    enqueue([line.strip() for line in batch])
+                model_admin.message_user(request, _("Queued %(count)d entries.") % {"count": count})
+                return None
+            model_admin.message_user(
+                request,
+                _("The selection changed. Review it again before confirming."),
+                messages.WARNING,
+            )
+
+    across = request.POST.get("select_across") == "1"
+    if across:
+        selected = [preview[0][0]]
+    elif count == len(preview):
+        selected = [row[0] for row in preview]
+    else:
+        selected = request.POST.getlist(helpers.ACTION_CHECKBOX_NAME)
+    return TemplateResponse(
+        request,
+        "core/admin/migrate_to_blobs.html",
+        {
+            **model_admin.admin_site.each_context(request),
+            "title": action.short_description,
+            "action": action.__name__,
+            "selection": token,
+            "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
+            "selected": selected,
+            "across": across,
+            "pilot_warning": across and not settings.BLOB_STORAGE_ENABLED,
+            "preview": preview,
+            "count": count,
+            "size": format_size(size),
+            "cleanup": queryset.model is models.BlobSource,
+        },
+    )
+
+
+@admin.register(models.BlobSource)
+class BlobSourceAdmin(admin.ModelAdmin):
+    """Let superusers inspect sources even after the corresponding file was purged."""
+
+    list_display = ("item_id", "key", "version_id", "rank", "issue", "delete_after", "updated_at")
+    list_filter = ("issue",)
+    search_fields = ("=item_id", "key", "=version_id")
+    actions = ("retry_cleanup",)
+
+    def has_module_permission(self, request):
+        """Restrict the source journal to superusers."""
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        """Restrict access to storage keys and object identifiers."""
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        """Only Drive can record an object for deletion."""
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        """Protect the recorded identity of each object."""
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        """Keep the record until cleanup succeeds."""
+        return False
+
+    @admin.action(description=_("Retry cleanup of selected sources"), permissions=["view"])
+    def retry_cleanup(self, request, queryset):
+        """Recheck only sources that have reached their cleanup deadline."""
+        due = queryset.filter(
+            delete_after__lte=timezone.now(), issue__in=["", models.BlobSource.Issue.CHANGED]
+        )
+        return _confirm_blob_action(
+            self, request, due, self.retry_cleanup, cleanup_selected_sources.delay
+        )
+
+
+class MigrationFilter(admin.SimpleListFilter):
+    """Filter files by the result of the last migration attempt."""
+
+    title = _("last migration")
+    parameter_name = "migration"
+
+    def lookups(self, request, model_admin):
+        """Offer each recorded migration status."""
+        return models.BlobMigration.Status.choices
+
+    def queryset(self, request, queryset):
+        """Use the status annotated by ItemAdmin."""
+        if self.value() in models.BlobMigration.Status.values:
+            return queryset.filter(migration_status=self.value())
+        return queryset
+
+
+class StorageFilter(admin.SimpleListFilter):
+    """Filter files by storage type."""
+
+    title = _("storage")
+    parameter_name = "storage"
+
+    def lookups(self, request, model_admin):
+        """Offer both types of storage."""
+        return [("item", _("Item key")), ("blob", _("Blob"))]
+
+    def queryset(self, request, queryset):
+        """Exclude folders when filtering files by storage."""
+        if self.value() in ("item", "blob"):
+            return queryset.filter(
+                type=models.ItemTypeChoices.FILE, blob__isnull=self.value() == "item"
+            )
+        return queryset
+
+
 @admin.register(models.Item)
 class ItemAdmin(admin.ModelAdmin):
     """item admin interface declaration."""
@@ -866,6 +1027,8 @@ class ItemAdmin(admin.ModelAdmin):
         "title",
         "type",
         "size_display",
+        "storage",
+        "migration_result",
         "quota_excluded",
         "source",
         "link_reach",
@@ -902,10 +1065,19 @@ class ItemAdmin(admin.ModelAdmin):
         "invitations",
     )
     search_fields = ("id", "title", "creator__email")
-    list_filter = ("upload_state", "link_reach", "link_role", "quota_excluded")
+    list_filter = (
+        StorageFilter,
+        MigrationFilter,
+        "upload_state",
+        "link_reach",
+        "link_role",
+        "quota_excluded",
+    )
     # Counted on demand only: each facet reads the whole item table.
     show_facets = admin.ShowFacets.ALLOW
     actions = (
+        "migrate_to_blobs",
+        "retry_blob_import",
         "trigger_file_analysis",
         "mark_items_ready",
         "mark_items_file_too_large",
@@ -917,8 +1089,57 @@ class ItemAdmin(admin.ModelAdmin):
     def get_queryset(self, request):
         queryset = super().get_queryset(request)
         queryset = queryset.annotate_with_numchild()
+        attempt = models.BlobMigration.objects.filter(item_id=OuterRef("pk"))
+        return queryset.annotate(
+            migration_status=Subquery(attempt.values("status")),
+            migration_detail=Subquery(attempt.values("detail")),
+        )
 
-        return queryset
+    @admin.display(description=_("storage"))
+    def storage(self, obj):
+        """Show the storage type of files."""
+        if obj.type != models.ItemTypeChoices.FILE:
+            return None
+        return _("Blob") if obj.blob_id else _("Item key")
+
+    @admin.display(description=_("last migration"))
+    def migration_result(self, obj):
+        """Show the outcome of the last attempt on this file."""
+        if not obj.migration_status:
+            return None
+        status = models.BlobMigration.Status(obj.migration_status).label
+        return f"{status} ({obj.migration_detail})" if obj.migration_detail else status
+
+    @admin.action(description=_("Migrate selected files to blobs"), permissions=["change"])
+    def migrate_to_blobs(self, request, queryset):
+        """Confirm the eligible files before migrating them."""
+        if not blob_migration.enabled(targeted=True):
+            self.message_user(request, _("Blob migration is disabled."), level=messages.ERROR)
+            return None
+        eligible = queryset.filter(pk__in=blob_migration.candidates().values("pk"))
+        return _confirm_blob_action(
+            self, request, eligible, self.migrate_to_blobs, migrate_selected_files.delay
+        )
+
+    @admin.action(description=_("Retry history import for selected files"), permissions=["change"])
+    def retry_blob_import(self, request, queryset):
+        """Recheck changed sources and resume pending imports on existing blobs."""
+        if not blob_migration.enabled(targeted=True):
+            self.message_user(request, _("Blob migration is disabled."), level=messages.ERROR)
+            return None
+        pending = models.BlobSource.objects.filter(
+            delete_after__isnull=True, issue__in=["", models.BlobSource.Issue.CHANGED]
+        )
+        eligible = queryset.filter(
+            pk__in=pending.values("item_id"), blob__isnull=False, hard_deleted_at__isnull=True
+        )
+        return _confirm_blob_action(
+            self,
+            request,
+            eligible,
+            self.retry_blob_import,
+            partial(migrate_selected_files.delay, retry_changed=True),
+        )
 
     @admin.display(description=_("size"), ordering="size")
     def size_display(self, obj):

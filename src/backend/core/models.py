@@ -2490,6 +2490,56 @@ class ItemAnalysis(BaseModel):
         return f"Scan {self.pk} of {self.item_id}"
 
 
+class BlobMigration(models.Model):
+    """Keep the last attempt for each file, including attempts on busy or missing files."""
+
+    class Status(models.TextChoices):
+        """Describe the latest migration attempt."""
+
+        RUNNING = "running", _("Running")
+        MOVED = "moved", _("Moved")
+        PARTIAL = "partial", _("Incomplete history")
+        DEFERRED = "deferred", _("Deferred")
+        FAILED = "failed", _("Failed")
+
+    item_id = models.UUIDField(primary_key=True)
+    updated_at = models.DateTimeField(auto_now=True, db_index=True)
+    status = models.CharField(max_length=16, choices=Status.choices)
+    detail = models.CharField(max_length=255, blank=True)
+
+    def __str__(self):
+        return f"{self.item_id} ({self.status})"
+
+
+class BlobSource(BaseModel):
+    """Keep a source until its import and delayed deletion both succeed."""
+
+    class Issue(models.TextChoices):
+        """Keep unavailable sources out of automatic retries."""
+
+        MISSING = "missing", _("Source missing")
+        CHANGED = "changed", _("Source identity mismatch")
+
+    issue = models.CharField(max_length=16, choices=Issue.choices, blank=True)
+    # Purging the item must not lose the pending storage operation.
+    item_id = models.UUIDField(db_index=True)
+    key = models.TextField()
+    version_id = models.TextField(blank=True)
+    etag = models.CharField(max_length=128)
+    modified_at = models.DateTimeField()
+    rank = models.IntegerField()
+    delete_after = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["key", "version_id"], name="blob_source_identity"),
+            models.UniqueConstraint(fields=["item_id", "rank"], name="blob_source_rank"),
+        ]
+
+    def __str__(self):
+        return f"{self.key} ({self.version_id})"
+
+
 class MirrorItemTask(BaseModel):
     """Model managing a status for a mirroring task."""
 
