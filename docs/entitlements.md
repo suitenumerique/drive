@@ -57,6 +57,12 @@ Deleting a version frees quota only when the file no longer references that cont
 Files in the trash still count until hard deletion.
 Quota exclusions apply to the entire file history.
 
+When an editor [uploads a new version](version-uploads.md), Drive reserves
+the declared size against the file creator's quota.
+The reservation follows the file's quota exclusion.
+On confirmation, Drive releases the reservation and counts the new content
+only if the file did not already reference it.
+
 **Configuration:**
 
 ```python

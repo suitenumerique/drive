@@ -339,6 +339,7 @@ def test_models_items_get_abilities_forbidden(
     expected_abilities = {
         "accesses_manage": False,
         "accesses_view": False,
+        "versions_create": False,
         "versions_destroy": False,
         "versions_restore": False,
         "versions_view": False,
@@ -396,6 +397,7 @@ def test_models_items_get_abilities_reader(is_authenticated, reach, django_asser
     expected_abilities = {
         "accesses_manage": False,
         "accesses_view": False,
+        "versions_create": False,
         "versions_destroy": False,
         "versions_restore": False,
         "versions_view": False,
@@ -509,6 +511,7 @@ def test_models_items_get_abilities_editor(  # noqa: PLR0913, PLR0917
         "accesses_manage": False,
         "accesses_view": False,
         # The role of a link gives no right on the versions.
+        "versions_create": False,
         "versions_destroy": False,
         "versions_restore": False,
         "versions_view": False,
@@ -582,6 +585,7 @@ def test_models_items_not_root_get_abilities_owner(
     expected_abilities = {
         "accesses_manage": True,
         "accesses_view": True,
+        "versions_create": False,
         "versions_destroy": True,
         "versions_restore": True,
         "versions_view": True,
@@ -624,6 +628,7 @@ def test_models_items_not_root_get_abilities_owner(
     assert item.get_abilities(user) == {
         "accesses_manage": False,
         "accesses_view": False,
+        "versions_create": False,
         "versions_destroy": False,
         "versions_restore": False,
         "versions_view": False,
@@ -686,6 +691,7 @@ def test_models_items_not_root_get_abilities_administrator(
     expected_abilities = {
         "accesses_manage": True,
         "accesses_view": True,
+        "versions_create": False,
         "versions_destroy": True,
         "versions_restore": True,
         "versions_view": True,
@@ -770,6 +776,7 @@ def test_models_items_not_root_get_abilities_editor_user(
     expected_abilities = {
         "accesses_manage": False,
         "accesses_view": True,
+        "versions_create": False,
         "versions_destroy": False,
         "versions_restore": True,
         "versions_view": True,
@@ -826,6 +833,7 @@ def test_models_items_not_root_get_abilities_reader_user(django_assert_num_queri
         "accesses_manage": False,
         "accesses_view": True,
         # A reader does not manage the versions, also when a link gives the editor role.
+        "versions_create": False,
         "versions_destroy": False,
         "versions_restore": False,
         "versions_view": True,
@@ -922,6 +930,7 @@ def test_models_items_get_abilities_hard_delete_non_root_by_non_creator(
     expected_abilities = {
         "accesses_manage": True,
         "accesses_view": True,
+        "versions_create": False,
         "versions_destroy": True,
         "versions_restore": True,
         "versions_view": True,
@@ -959,6 +968,7 @@ def test_models_items_get_abilities_hard_delete_non_root_by_non_creator(
     assert child.get_abilities(owner) == {
         "accesses_manage": False,
         "accesses_view": False,
+        "versions_create": False,
         "versions_destroy": False,
         "versions_restore": False,
         "versions_view": False,

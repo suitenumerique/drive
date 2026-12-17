@@ -41,10 +41,12 @@ the following command inside your docker container:
   all the instances (web, celery) and the media proxy run this release. After
   the first blob, do not go back to an earlier release: it cannot read a blob,
   and it deletes or replaces objects that many files share.
-  Turn off `BLOB_STORAGE_ENABLED` to stop using blobs for new uploads,
-  templates and conversions. Keep this release. Uploads that already have a
-  hash still finish on blobs. Copies and office saves of files that already
-  use blobs also continue to use them.
+  Let uploads of new versions finish before you turn off `BLOB_STORAGE_ENABLED`.
+  Drive checks this setting again at confirmation and rejects new versions
+  when it is off.
+  New files that already have an upload hash can still use blobs.
+  Later uploads, templates and conversions use item keys.
+  Copies and office saves of files on blobs still use blobs.
   The browser sends the `x-amz-checksum-sha256` request header with each
   upload. Before you set `BLOB_STORAGE_ENABLED`, make sure that the CORS
   configuration of the bucket allows this header. Also test conditional
@@ -163,6 +165,8 @@ the following command inside your docker container:
   Disable
   `BLOB_SOURCE_CONDITIONAL_DELETE` only if storage lacks support and you
   can exclude all concurrent writes between the identity check and deletion.
+- For uploads of new versions, schedule `clean_pending_items` and
+  `purge_deleted_items` to delete abandoned reservations and their objects.
 
 ## [v1.2.0] - 2026-12-02
 

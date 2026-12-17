@@ -8,13 +8,12 @@ from rest_framework.exceptions import PermissionDenied
 
 
 @contextmanager
-def reserve_upload(user, backend):
+def reserve_upload(user, backend, *, denial_messages=None):
     """Roll back item creation if the existing can_upload decision refuses it."""
     with transaction.atomic():
         yield
         permission = backend.can_upload(user)
         if not permission["result"]:
-            raise PermissionDenied(
-                detail=permission.get("message", "You do not have permission to upload files."),
-                code=permission.get("reason"),
-            )
+            reason = permission.get("reason")
+            message = permission.get("message", "You do not have permission to upload files.")
+            raise PermissionDenied(detail=(denial_messages or {}).get(reason, message), code=reason)

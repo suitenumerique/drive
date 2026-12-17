@@ -37,6 +37,7 @@ from corsheaders.middleware import (
 )
 from drf_spectacular.utils import (
     OpenApiParameter,
+    OpenApiResponse,
     extend_schema,
     extend_schema_view,
     inline_serializer,
@@ -55,7 +56,7 @@ from rest_framework_api_key.permissions import HasAPIKey
 
 from core import enums, models
 from core.entitlements import get_entitlements_backend
-from core.services import blob_sources, blobs, item_analyses, version_downloads
+from core.services import blob_sources, blobs, item_analyses, version_downloads, version_uploads
 from core.services.accesses import (
     batch_share_process_rows,
     synchronize_descendants_accesses,
@@ -2776,6 +2777,15 @@ class ItemVersionViewSet(
     GET /api/v1.0/items/<resource_id>/versions/
         Return the versions of the item, the most recent first
 
+    POST /api/v1.0/items/<resource_id>/versions/
+        Reserve an upload to this file and return the signed PUT URL
+
+    POST /api/v1.0/items/<resource_id>/versions/upload-ended/
+        Confirm the upload and return the current version
+
+    POST /api/v1.0/items/<resource_id>/versions/cancel-upload/
+        Release the uploader's reservation without changing the file
+
     POST /api/v1.0/items/<resource_id>/versions/<version_id>/analyse/
         Request an antivirus scan if the content has no verdict
 
@@ -2789,6 +2799,12 @@ class ItemVersionViewSet(
     permission_classes = [permissions.ItemVersionPermission]
     queryset = models.ItemVersion.objects.select_related("blob", "author")
     serializer_class = serializers.ItemVersionSerializer
+
+    def get_throttles(self):
+        """Count each reservation as an item creation, even for an empty file."""
+        if self.action == "create":
+            self.throttle_classes = [ItemCreateThrottleBurst, ItemCreateThrottleSustained]
+        return super().get_throttles()
 
     @cached_property
     def item(self):
@@ -2823,6 +2839,71 @@ class ItemVersionViewSet(
         if self.action != "list":
             context["current_version_id"] = self.current_version_id
         return context
+
+    def permission_denied(self, request, message=None, code=None):
+        """Release a signed reservation when access was lost before confirmation."""
+        if self.action == "upload_ended" and request.user.is_authenticated:
+            with contextlib.suppress(
+                drf.exceptions.ParseError, drf.exceptions.UnsupportedMediaType
+            ):
+                serializer = serializers.VersionUploadConfirmationSerializer(data=request.data)
+                if serializer.is_valid():
+                    version_uploads.cancel(self.item.pk, request.user, **serializer.validated_data)
+        super().permission_denied(request, message, code)
+
+    @extend_schema(
+        request=serializers.VersionUploadSerializer,
+        responses={
+            201: serializers.VersionUploadPolicySerializer,
+            409: OpenApiResponse(dict, description="The current version changed."),
+            429: OpenApiResponse(dict, description="Item creation rate limit reached."),
+        },
+    )
+    def create(self, request, *args, **kwargs):
+        """Reserve an upload against the current version of the file."""
+        serializer = serializers.VersionUploadSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        policy = version_uploads.reserve(self.item, request.user, **serializer.validated_data)
+        return drf_response.Response(policy, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        request=serializers.VersionUploadConfirmationSerializer,
+        responses={
+            200: OpenApiResponse(
+                serializers.ItemVersionSerializer, description="Unchanged content."
+            ),
+            201: serializers.ItemVersionSerializer,
+            409: OpenApiResponse(dict, description="The file changed during the upload."),
+        },
+    )
+    @drf.decorators.action(detail=False, methods=["post"], url_path="upload-ended")
+    def upload_ended(self, request, *args, **kwargs):
+        """Attach the verified upload to the chosen file."""
+        serializer = serializers.VersionUploadConfirmationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        version, created = version_uploads.confirm(
+            self.item, request.user, **serializer.validated_data
+        )
+        return drf_response.Response(
+            self.get_serializer(version).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+    @extend_schema(request=serializers.VersionUploadConfirmationSerializer, responses={204: None})
+    @drf.decorators.action(
+        detail=False,
+        methods=["post"],
+        url_path="cancel-upload",
+        permission_classes=[permissions.IsAuthenticated],
+    )
+    def cancel_upload(self, request, *args, **kwargs):
+        """Release a signed reservation even if the uploader has lost file access."""
+        serializer = serializers.VersionUploadConfirmationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        version_uploads.cancel(
+            self.kwargs["resource_id"], request.user, **serializer.validated_data
+        )
+        return drf_response.Response(status=status.HTTP_204_NO_CONTENT)
 
     @transaction.atomic
     def perform_destroy(self, instance):

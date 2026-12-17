@@ -231,6 +231,33 @@ class ItemAccessLightSerializer(ItemAccessSerializer):
         ]
 
 
+class VersionUploadSerializer(serializers.Serializer):
+    """Validate the size and SHA-256 digest of a new version."""
+
+    size = serializers.IntegerField(min_value=0)
+    upload_hash = serializers.RegexField(r"\A[0-9a-f]{64}\Z")
+
+    def validate_size(self, value):
+        """Apply the same upload limit as for new files."""
+        if value > settings.DATA_UPLOAD_MAX_MEMORY_SIZE:
+            raise serializers.ValidationError(
+                _("The file size is higher than the allowed max size."), code="file_size_exceeded"
+            )
+        return value
+
+
+class VersionUploadConfirmationSerializer(serializers.Serializer):
+    """Identify a pending upload on a specific version of a file."""
+
+    upload_token = serializers.CharField()
+
+
+class VersionUploadPolicySerializer(VersionUploadConfirmationSerializer):
+    """Return the signed PUT URL and the token for confirmation."""
+
+    policy = serializers.URLField()
+
+
 class ItemVersionSerializer(serializers.ModelSerializer):
     """Serialize the versions of a file. The view gives the item in the context."""
 

@@ -1649,7 +1649,7 @@
         "/api/v1.0/items/{resource_id}/versions/": {
             "get": {
                 "operationId": "items_versions_list",
-                "description": "API ViewSet for the versions of a file attached to a blob.\n\nGET /api/v1.0/items/<resource_id>/versions/\n    Return the versions of the item, the most recent first\n\nPOST /api/v1.0/items/<resource_id>/versions/<version_id>/analyse/\n    Request an antivirus scan if the content has no verdict\n\nPOST /api/v1.0/items/<resource_id>/versions/<version_id>/restore/\n    Make the content of the version the content of the item again\n\nDELETE /api/v1.0/items/<resource_id>/versions/<version_id>/\n    Delete the version, but not the current one",
+                "description": "API ViewSet for the versions of a file attached to a blob.\n\nGET /api/v1.0/items/<resource_id>/versions/\n    Return the versions of the item, the most recent first\n\nPOST /api/v1.0/items/<resource_id>/versions/\n    Reserve an upload to this file and return the signed PUT URL\n\nPOST /api/v1.0/items/<resource_id>/versions/upload-ended/\n    Confirm the upload and return the current version\n\nPOST /api/v1.0/items/<resource_id>/versions/cancel-upload/\n    Release the uploader's reservation without changing the file\n\nPOST /api/v1.0/items/<resource_id>/versions/<version_id>/analyse/\n    Request an antivirus scan if the content has no verdict\n\nPOST /api/v1.0/items/<resource_id>/versions/<version_id>/restore/\n    Make the content of the version the content of the item again\n\nDELETE /api/v1.0/items/<resource_id>/versions/<version_id>/\n    Delete the version, but not the current one",
                 "parameters": [
                     {
                         "name": "page",
@@ -1685,12 +1685,79 @@
                         "description": ""
                     }
                 }
+            },
+            "post": {
+                "operationId": "items_versions_create",
+                "description": "Reserve an upload against the current version of the file.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "resource_id",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-z-]*$"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "items"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VersionUploadRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VersionUploadRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VersionUploadPolicy"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": "The current version changed."
+                    },
+                    "429": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": "Item creation rate limit reached."
+                    }
+                }
             }
         },
         "/api/v1.0/items/{resource_id}/versions/{id}/": {
             "delete": {
                 "operationId": "items_versions_destroy",
-                "description": "API ViewSet for the versions of a file attached to a blob.\n\nGET /api/v1.0/items/<resource_id>/versions/\n    Return the versions of the item, the most recent first\n\nPOST /api/v1.0/items/<resource_id>/versions/<version_id>/analyse/\n    Request an antivirus scan if the content has no verdict\n\nPOST /api/v1.0/items/<resource_id>/versions/<version_id>/restore/\n    Make the content of the version the content of the item again\n\nDELETE /api/v1.0/items/<resource_id>/versions/<version_id>/\n    Delete the version, but not the current one",
+                "description": "API ViewSet for the versions of a file attached to a blob.\n\nGET /api/v1.0/items/<resource_id>/versions/\n    Return the versions of the item, the most recent first\n\nPOST /api/v1.0/items/<resource_id>/versions/\n    Reserve an upload to this file and return the signed PUT URL\n\nPOST /api/v1.0/items/<resource_id>/versions/upload-ended/\n    Confirm the upload and return the current version\n\nPOST /api/v1.0/items/<resource_id>/versions/cancel-upload/\n    Release the uploader's reservation without changing the file\n\nPOST /api/v1.0/items/<resource_id>/versions/<version_id>/analyse/\n    Request an antivirus scan if the content has no verdict\n\nPOST /api/v1.0/items/<resource_id>/versions/<version_id>/restore/\n    Make the content of the version the content of the item again\n\nDELETE /api/v1.0/items/<resource_id>/versions/<version_id>/\n    Delete the version, but not the current one",
                 "parameters": [
                     {
                         "in": "path",
@@ -1808,6 +1875,114 @@
                             }
                         },
                         "description": ""
+                    }
+                }
+            }
+        },
+        "/api/v1.0/items/{resource_id}/versions/cancel-upload/": {
+            "post": {
+                "operationId": "items_versions_cancel_upload_create",
+                "description": "Release a signed reservation even if the uploader has lost file access.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "resource_id",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-z-]*$"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "items"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VersionUploadConfirmationRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VersionUploadConfirmationRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    }
+                }
+            }
+        },
+        "/api/v1.0/items/{resource_id}/versions/upload-ended/": {
+            "post": {
+                "operationId": "items_versions_upload_ended_create",
+                "description": "Attach the verified upload to the chosen file.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "resource_id",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-z-]*$"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "items"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VersionUploadConfirmationRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/VersionUploadConfirmationRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ItemVersion"
+                                }
+                            }
+                        },
+                        "description": "Unchanged content."
+                    },
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ItemVersion"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": "The file changed during the upload."
                     }
                 }
             }
@@ -4446,6 +4621,55 @@
                         "nullable": true
                     }
                 }
+            },
+            "VersionUploadConfirmationRequest": {
+                "type": "object",
+                "description": "Identify a pending upload on a specific version of a file.",
+                "properties": {
+                    "upload_token": {
+                        "type": "string",
+                        "minLength": 1
+                    }
+                },
+                "required": [
+                    "upload_token"
+                ]
+            },
+            "VersionUploadPolicy": {
+                "type": "object",
+                "description": "Return the signed PUT URL and the token for confirmation.",
+                "properties": {
+                    "upload_token": {
+                        "type": "string"
+                    },
+                    "policy": {
+                        "type": "string",
+                        "format": "uri"
+                    }
+                },
+                "required": [
+                    "policy",
+                    "upload_token"
+                ]
+            },
+            "VersionUploadRequest": {
+                "type": "object",
+                "description": "Validate the size and SHA-256 digest of a new version.",
+                "properties": {
+                    "size": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "upload_hash": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "^[0-9a-f]{64}$"
+                    }
+                },
+                "required": [
+                    "size",
+                    "upload_hash"
+                ]
             }
         }
     }
