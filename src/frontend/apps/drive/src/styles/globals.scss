@@ -110,3 +110,11 @@ body {
     }
   }
 }
+
+
+.drive-403-preview {
+  .file-preview__title,
+  .preview-message__title {
+    display: none;
+  }
+}

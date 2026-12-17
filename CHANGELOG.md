@@ -8,6 +8,20 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(frontend) ask for access on the 403 page and in the share modal
+- ✨(backend) add ask-for-access API
+- ✨(backend) add ItemAskForAccess model to request access to an item
+
+### Changed
+
+- ♻️(backend) rename invitation mail template to invitation_template
+
+### Fixed
+
+- 🐛(frontend) fix invitation pagination in ShareModal
+
 ## [v1.3.0] - 2026-12-14
 
 ### Added
