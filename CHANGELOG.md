@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(backend) add a command to report ODT files with multiplied styles
+
 ### Fixed
 
 - 💚(backend) fix a flaky test
