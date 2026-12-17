@@ -12,7 +12,7 @@ import pytest
 from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionStatus
 
 from core import factories, models
-from core.tasks.item import process_item_purge
+from core.tasks.item import _purge_item, process_item_purge
 
 pytestmark = pytest.mark.django_db
 
@@ -305,3 +305,10 @@ def test_process_item_purge_file_with_blob():
     assert not models.Item.objects.filter(id=item.id).exists()
     # Other items can use the object: only the garbage collector deletes it.
     assert default_storage.exists(blob.file_key)
+
+
+def test_process_item_purge_concurrent_deletion():
+    """A concurrent purge of the same descendant should be harmless."""
+    item = factories.ItemFactory(type="file", filename="old.txt")
+    models.Item.objects.filter(pk=item.pk).delete()
+    _purge_item(item)

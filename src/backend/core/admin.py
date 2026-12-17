@@ -30,13 +30,12 @@ from django.utils.html import format_html
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
 
-from lasuite.malware_detection import malware_detection
 from lasuite.malware_detection.admin import MalwareDetectionAdmin as BaseMalwareDetectionAdmin
 from lasuite.malware_detection.models import MalwareDetection
 
 from core import models
 from core.entitlements import get_entitlements_backend
-from core.services import blobs
+from core.services import blobs, item_analyses
 from core.storage import get_storage_compute_backend
 from core.storage.cache import invalidate_storage_used_cache
 from core.tasks.user_reconciliation import user_reconciliation_csv_import_job
@@ -962,20 +961,27 @@ class ItemAdmin(admin.ModelAdmin):
     def trigger_file_analysis(self, request, queryset):
         """Reanalyse the file of the items."""
         blob_ids = set()
+        requests = []
         for item in queryset:
             if item.type != models.ItemTypeChoices.FILE:
                 continue
-            if item.blob_id is not None:
-                # The files of a blob share one analysis.
-                blob_ids.add(item.blob_id)
-            elif not item.upload_hash:
-                malware_detection.analyse_file(item.file_key, item_id=item.id)
+            with transaction.atomic():
+                item.refresh_from_db(from_queryset=models.Item.objects.select_for_update())
+                if item.blob_id is not None:
+                    blob_ids.add(item.blob_id)
+                elif not item.upload_hash:
+                    requests.append(item_analyses.reanalyse(item))
 
         for blob_id in blob_ids:
             with blobs.locked(models.Blob.objects.filter(pk=blob_id)) as blob:
-                blobs.reanalyse(blob)
+                if blob is not None:
+                    requests.append(blobs.reanalyse(blob))
 
-        self.message_user(request, "The files have been scheduled for a new analysis.")
+        self.message_user(
+            request,
+            _("New scan requests: %(new)d. Scans already active: %(active)d.")
+            % {"new": requests.count(True), "active": requests.count(False)},
+        )
 
     def _force_upload_state(self, request, queryset, upload_state):
         """Force the upload state of the selected file items and drop their detections."""
@@ -993,9 +999,14 @@ class ItemAdmin(admin.ModelAdmin):
         legacy_ids = [item.pk for item in items if item.blob_id is None]
         deleted, _details = MalwareDetection.objects.filter(path__in=paths).delete()
         updated = force_blob_verdicts(models.Blob.objects.filter(pk__in=blob_ids), upload_state)
-        updated += models.Item.objects.filter(pk__in=legacy_ids, blob__isnull=True).update(
-            upload_state=upload_state
-        )
+        with transaction.atomic():
+            ids = list(
+                models.Item.objects.filter(pk__in=legacy_ids, blob__isnull=True)
+                .select_for_update()
+                .values_list("pk", flat=True)
+            )
+            models.ItemAnalysis.objects.filter(item_id__in=ids).delete()
+            updated += models.Item.objects.filter(pk__in=ids).update(upload_state=upload_state)
         self.message_user(
             request,
             f"{updated} items marked as {upload_state}, {deleted} detections deleted.",
@@ -1092,6 +1103,18 @@ class ItemAdmin(admin.ModelAdmin):
             # request read it, if an editor or a restoration changed it in the meantime.
             concrete_fields = models.Item._meta.concrete_fields  # noqa: SLF001
             changed_fields = {field.name for field in concrete_fields} & set(form.changed_data)
+            if "upload_state" in changed_fields:
+                current = models.Item.objects.select_for_update().get(pk=obj.pk)
+                if current.blob_id:
+                    changed_fields.discard("upload_state")
+                    obj.upload_state = current.upload_state
+                    self.message_user(
+                        request,
+                        _("The file now uses a blob. Its scan state did not change."),
+                        level=messages.WARNING,
+                    )
+                else:
+                    models.ItemAnalysis.objects.filter(item=current).delete()
             obj.save(update_fields=[*changed_fields, "updated_at"])
         else:
             super().save_model(request, obj, form, change)
@@ -1200,16 +1223,30 @@ class MalwareDetectionAdmin(BaseMalwareDetectionAdmin):
     def _abandon_analyses(self, request, queryset, upload_state):
         """Delete the selected detections and force the upload state of their items."""
         # Check the whole selection before changing any verdict or deleting any detection.
-        detections = list(queryset.values_list("pk", "path", "parameters__item_id"))
+        detections = list(queryset.values_list("pk", "path", "parameters"))
         blob_hashes = {
             path.removeprefix("blobs/") for _, path, _ in detections if path.startswith("blobs/")
         }
         if blob_hashes and not request.user.has_perm("core.change_blob"):
             raise PermissionDenied
-        item_ids = [item_id for _, _, item_id in detections if item_id]
-        updated = models.Item.objects.filter(
-            pk__in=item_ids, blob__isnull=True, upload_hash__isnull=True
-        ).update(upload_state=upload_state)
+        updated = 0
+        expected = {
+            (str(params["item_id"]), params.get("analysis_id"))
+            for _, _, params in detections
+            if params and params.get("item_id")
+        }
+        with transaction.atomic():
+            items = models.Item.objects.select_for_update().filter(
+                pk__in=[pk for pk, _ in expected], blob__isnull=True, upload_hash__isnull=True
+            )
+            for item in items:
+                intent = models.ItemAnalysis.objects.filter(item=item).first()
+                if (str(item.pk), str(intent.pk) if intent else None) in expected:
+                    if intent:
+                        intent.delete()
+                    item.upload_state = upload_state
+                    item.save(update_fields=["upload_state"])
+                    updated += 1
         updated += force_blob_verdicts(
             models.Blob.objects.filter(hash__in=blob_hashes), upload_state
         )

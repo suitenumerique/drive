@@ -13,10 +13,10 @@ from django.test import override_settings
 
 import pytest
 import responses
+from lasuite.malware_detection import malware_detection
 from rest_framework.test import APIClient
 
 from core import factories, models
-from core.api.viewsets import malware_detection
 from core.entitlements import get_entitlements_backend
 from core.entitlements.backends.deploycenter import (
     ENTITLEMENTS_CACHE_KEY_PREFIX,

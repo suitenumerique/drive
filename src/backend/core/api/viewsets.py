@@ -45,7 +45,6 @@ from lasuite.drf.models.choices import (
     PRIVILEGED_ROLES,
     LinkReachChoices,
 )
-from lasuite.malware_detection import malware_detection
 from lasuite.oidc_login.decorators import refresh_oidc_access_token
 from rest_framework import response as drf_response
 from rest_framework import status, viewsets
@@ -55,7 +54,7 @@ from rest_framework_api_key.permissions import HasAPIKey
 
 from core import enums, models
 from core.entitlements import get_entitlements_backend
-from core.services import blobs
+from core.services import blobs, item_analyses
 from core.services.accesses import (
     batch_share_process_rows,
     synchronize_descendants_accesses,
@@ -999,9 +998,7 @@ class ItemViewSet(
                     blobs.attach(item, blob, mimetype=mimetype, size=file_size)
                     transaction.on_commit(lambda: default_storage.delete(upload_key), robust=True)
                 else:
-                    transaction.on_commit(
-                        lambda: malware_detection.analyse_file(item.file_key, item_id=item.id)
-                    )
+                    item_analyses.start(item)
                     item.save(update_fields=["upload_state", "mimetype", "size"])
         except blobs.ContentMismatch as error:
             self._reject_upload(item, "file_hash_mismatch", mimetype=mimetype, size=file_size)

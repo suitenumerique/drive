@@ -10,10 +10,10 @@ from unittest import mock
 from django.core.files.storage import default_storage
 
 import pytest
+from lasuite.malware_detection import malware_detection
 from rest_framework.test import APIClient
 
 from core import factories, models
-from core.api.viewsets import malware_detection
 from core.models import ItemTypeChoices, ItemUploadStateChoices, LinkRoleChoices
 
 pytestmark = pytest.mark.django_db
@@ -120,7 +120,9 @@ def test_api_item_upload_ended_success_grist_file(django_capture_on_commit_callb
         with django_capture_on_commit_callbacks(execute=True):
             response = client.post(f"/api/v1.0/items/{item.id!s}/upload-ended/")
 
-    mock_analyse_file.assert_called_once_with(item.file_key, item_id=item.id)
+    mock_analyse_file.assert_called_once_with(
+        item.file_key, item_id=item.pk, analysis_id=str(item.analysis.pk)
+    )
     assert response.status_code == 200
 
     item.refresh_from_db()
@@ -150,7 +152,9 @@ def test_api_item_upload_ended_success(django_capture_on_commit_callbacks):
         with django_capture_on_commit_callbacks(execute=True):
             response = client.post(f"/api/v1.0/items/{item.id!s}/upload-ended/")
 
-    mock_analyse_file.assert_called_once_with(item.file_key, item_id=item.id)
+    mock_analyse_file.assert_called_once_with(
+        item.file_key, item_id=item.pk, analysis_id=str(item.analysis.pk)
+    )
     assert response.status_code == 200
 
     item.refresh_from_db()
@@ -211,7 +215,9 @@ def test_api_item_upload_ended_empty_file(django_capture_on_commit_callbacks):
         with django_capture_on_commit_callbacks(execute=True):
             response = client.post(f"/api/v1.0/items/{item.id!s}/upload-ended/")
 
-    mock_analyse_file.assert_called_once_with(item.file_key, item_id=item.id)
+    mock_analyse_file.assert_called_once_with(
+        item.file_key, item_id=item.pk, analysis_id=str(item.analysis.pk)
+    )
     assert response.status_code == 200
 
     item.refresh_from_db()
@@ -437,7 +443,9 @@ def test_api_item_upload_ended_mimetype_not_allowed_not_checking_mimetype(
         with django_capture_on_commit_callbacks(execute=True):
             response = client.post(f"/api/v1.0/items/{item.id!s}/upload-ended/")
 
-    mock_analyse_file.assert_called_once_with(item.file_key, item_id=item.id)
+    mock_analyse_file.assert_called_once_with(
+        item.file_key, item_id=item.pk, analysis_id=str(item.analysis.pk)
+    )
     assert response.status_code == 200
 
     item.refresh_from_db()

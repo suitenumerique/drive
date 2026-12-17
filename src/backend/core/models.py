@@ -2480,6 +2480,16 @@ class ItemVersion(BaseModel):
         )
 
 
+class ItemAnalysis(BaseModel):
+    """Track the expected result of the latest write under an item key."""
+
+    item = models.OneToOneField(Item, on_delete=models.CASCADE, related_name="analysis")
+    attempts = models.PositiveIntegerField(default=1)
+
+    def __str__(self):
+        return f"Scan {self.pk} of {self.item_id}"
+
+
 class MirrorItemTask(BaseModel):
     """Model managing a status for a mirroring task."""
 

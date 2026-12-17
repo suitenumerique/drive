@@ -54,15 +54,6 @@ the following command inside your docker container:
   The default quota calculation includes previous versions.
   Check [how Drive counts file contents](docs/entitlements.md#local-backend)
   before you import existing files.
-  Schedule `retry_blob_analyses` with `BLOB_ANALYSIS_RETRY_SCHEDULE` or a cron
-  job. It retries scans without a verdict for current and previous versions.
-  By default it waits 60 minutes between attempts and stops after five attempts
-  per blob, including the first scan. It skips blobs that were never scanned.
-  A file that was already ready stays accessible.
-  The file action in the Django admin only retries the current content.
-  For [historical content](docs/architecture/blobs.md#share-a-verdict-across-files)
-  without a verdict, increase the retry limit.
-  The version stays unavailable for download and restoration until it has a usable verdict.
   To override a shared verdict, staff need the usual file or malware detection
   permission and the additional `core.change_blob` permission.
   This applies to the entire selection if it includes a shared verdict.
@@ -83,6 +74,29 @@ the following command inside your docker container:
   It marks blobs that no file or version references.
   A later run deletes them if they still have no references after
   `BLOB_GC_GRACE_HOURS` (168 by default).
+- Before the first upgrade to this release, pause uploads, office saves,
+  manual scans and renames, even if blob storage stays disabled.
+  Let pending writes finish. Wait for old scan tasks and their results
+  before new workers process renames. A rename can otherwise discard
+  a result for the old key without scheduling a new scan.
+  Apply migration 0044 and upgrade all web instances and workers before
+  you resume these operations.
+- Schedule `retry_blob_analyses` even if blob storage is disabled. Use
+  `BLOB_ANALYSIS_RETRY_SCHEDULE` with Celery beat or run the command from
+  cron. Neither runs by default. This is required to recover a scan lost
+  during publication or a scanner response missing its identifiers.
+  The command waits 60 minutes between attempts by default. It stops after
+  five attempts per file write or blob, including the first scan. It skips
+  active detections and blobs that were never scanned. For stuck detections,
+  use `check_analysis_pending` or `reschedule_processing_analysis` according
+  to the detection state. Schedule the latter to recover detections stuck
+  in processing for three days by default.
+  An outstanding scan on an item key prevents migration.
+  A file that was already ready stays accessible.
+  The file action in the Django admin only retries the current content.
+  For [historical content](docs/architecture/blobs.md#share-a-verdict-across-files)
+  without a verdict, increase the retry limit.
+  The version stays unavailable for download and restoration until it has a usable verdict.
 
 ## [v1.2.0] - 2026-12-02
 

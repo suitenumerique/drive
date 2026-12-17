@@ -30,6 +30,7 @@ and this project adheres to
 
 ### Fixed
 
+- 🐛(backend) scan the latest file after consecutive WOPI saves
 - 💚(backend) fix a flaky test
 
 ### Security

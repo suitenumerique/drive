@@ -6,9 +6,11 @@ import secrets
 from io import BytesIO
 from unittest import mock
 
+from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 
 import pytest
+from botocore.exceptions import ClientError
 from lasuite.malware_detection import malware_detection
 from rest_framework.test import APIClient
 
@@ -16,11 +18,12 @@ from core import factories, models
 from core.services import blobs
 from wopi.services.access import AccessUserItemService
 from wopi.services.lock import LockService
+from wopi.viewsets import WopiViewSet
 
 pytestmark = pytest.mark.django_db
 
 
-def test_put_file_content_connected_user_with_access():
+def test_put_file_content_connected_user_with_access(django_capture_on_commit_callbacks):
     """User having access to the item can put file content."""
     folder = factories.ItemFactory(
         type=models.ItemTypeChoices.FOLDER,
@@ -46,7 +49,10 @@ def test_put_file_content_connected_user_with_access():
     client = APIClient()
     assert item.size == 0
     updated_at = item.updated_at
-    with mock.patch.object(malware_detection, "analyse_file") as mock_analyse_file:
+    with (
+        mock.patch.object(malware_detection, "analyse_file") as mock_analyse_file,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
         response = client.post(
             f"/api/v1.0/wopi/files/{item.id}/contents/",
             data=b"new content",
@@ -58,7 +64,9 @@ def test_put_file_content_connected_user_with_access():
             },
         )
 
-    mock_analyse_file.assert_called_once_with(item.file_key, item_id=item.id)
+    mock_analyse_file.assert_called_once_with(
+        item.file_key, item_id=item.pk, analysis_id=str(item.analysis.pk)
+    )
     assert response.status_code == 200
     assert "X-WOPI-ItemVersion" in response.headers
 
@@ -662,3 +670,62 @@ def test_put_file_content_item_with_blob(django_capture_on_commit_callbacks):
     assert initial_version.blob == blob
     assert version.blob == item.blob
     assert version.author == user
+
+
+def test_put_file_content_item_moved_to_a_blob_during_the_request():
+    """A content should go to a new blob when the migration moved the file after the start
+    of the request."""
+    new_content = secrets.token_bytes(32)
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        filename="wopi_test.txt",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    item_key = item.file_key
+    default_storage.save(item_key, BytesIO(b"my prose"))
+    blob = factories.BlobFactory()
+    user = factories.UserFactory()
+    factories.UserItemAccessFactory(item=item, user=user, role=models.RoleChoices.EDITOR)
+    access_token, _ = AccessUserItemService().insert_new_access(item, user)
+    LockService(item).lock("1234567890")
+
+    def move_then_get_lock(*args, **kwargs):
+        """Attach the file to a blob, as the migration does, then return the lock."""
+        models.Item.objects.filter(pk=item.pk).update(blob=blob)
+        return "1234567890"
+
+    with (
+        mock.patch.object(malware_detection, "analyse_file"),
+        mock.patch.object(LockService, "get_lock", side_effect=move_then_get_lock),
+    ):
+        response = APIClient().post(
+            f"/api/v1.0/wopi/files/{item.id}/contents/",
+            data=new_content,
+            content_type="text/plain",
+            HTTP_AUTHORIZATION=f"Bearer {access_token}",
+            headers={
+                "X-WOPI-Override": "PUT",
+                "X-WOPI-Lock": "1234567890",
+            },
+        )
+
+    assert response.status_code == 200
+    item.refresh_from_db()
+    assert item.blob.hash == hashlib.sha256(new_content).hexdigest()
+    # The object under the key of the item keeps its content: nothing uses it anymore.
+    with default_storage.open(item_key, "rb") as file:
+        assert file.read() == b"my prose"
+
+
+def test_put_file_content_preserves_scan_after_metadata_failure():
+    """A failed HEAD must not roll back the scan of the bytes already saved."""
+    item = factories.ItemFactory(type="file", filename="save.txt", update_upload_state="ready")
+    error = ClientError({"Error": {"Code": "Timeout"}}, "HeadObject")
+    with (
+        mock.patch("wopi.viewsets.get_item_file_head_object", side_effect=error),
+        pytest.raises(ClientError),
+    ):
+        WopiViewSet._save_under_item_key(item, ContentFile(b"new"))  # pylint: disable=protected-access
+    item.refresh_from_db()
+    assert item.size == 3
+    assert models.ItemAnalysis.objects.filter(item=item).exists()
