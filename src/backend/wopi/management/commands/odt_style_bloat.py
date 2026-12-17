@@ -8,8 +8,6 @@ It does not change any file. A styles.xml over 100 MB is not read and is
 reported as an error: it is most likely an extreme case of the bug.
 """
 
-import tempfile
-
 from django.core.files.storage import default_storage
 from django.core.management.base import BaseCommand, CommandError
 
@@ -18,6 +16,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from core.models import Item, ItemTypeChoices, ItemUploadStateChoices
 from wopi.services.lock import LockService
 from wopi.utils.odt_styles import ODT_MIMETYPES, OdtStylesError, analyse_odt_styles
+from wopi.utils.s3_range_file import open_s3_range_file
 
 MEGABYTE = 1024 * 1024
 MAX_PRINTED_LENGTH = 120
@@ -93,11 +92,10 @@ class Command(BaseCommand):
         """
         Analyse the styles of a stored file.
 
-        The file is downloaded to disk, not memory, whatever its size: only its
-        styles.xml is then read, as a stream.
+        Only the parts of the zip archive that are read are fetched, with ranged
+        requests: its central directory and styles.xml, not the whole file.
         """
-        s3_client = default_storage.connection.meta.client
-        with tempfile.TemporaryFile() as file:
-            s3_client.download_fileobj(default_storage.bucket_name, item.file_key, file)
-            file.seek(0)
+        with open_s3_range_file(
+            default_storage.connection.meta.client, default_storage.bucket_name, item.file_key
+        ) as file:
             return analyse_odt_styles(file)
