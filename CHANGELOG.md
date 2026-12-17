@@ -8,6 +8,14 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- 💚(backend) fix a flaky test
+
+### Security
+
+- ⬆️(frontend) upgrade vite to 6.4.6 to fix CVE-2026-140097
+
 ## [v1.3.0] - 2026-12-14
 
 ### Added
