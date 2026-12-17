@@ -23,8 +23,15 @@ import {
   useRefreshQueryCacheAfterMutation,
 } from "./useRefreshItems";
 import { isIdInItemTree } from "../utils/utils";
+import {
+  createUploadLookup,
+  UploadChoice,
+  uploadErrorCode,
+} from "../utils/uploadConflict";
+import { UploadConflictModal } from "../components/modals/UploadConflictModal";
 
 type ActiveUpload = {
+  lookup?: ReturnType<typeof createUploadLookup>;
   file: FileUpload;
   // Materialized path of the drop target folder (e.g. "root.A.B").
   // Used by cancelUploadsForDeletedItems to detect ancestor deletions.
@@ -235,7 +242,7 @@ export type UploadingState = {
  * This function removes the leading "./" or "/" from the path.
  */
 const pathNicefy = (path: string) => {
-  return path.replace(/^[./]+/, "");
+  return path.replace(/^\.?\//, "");
 };
 
 export const useUploadZone = ({
@@ -253,6 +260,23 @@ export const useUploadZone = ({
   const driver = getDriver();
   const refresh = useRefreshQueryCacheAfterMutation();
   const refreshEntitlements = useRefreshEntitlementsQueryCache();
+  const queryClient = useQueryClient();
+  const [conflict, setConflict] = useState<{
+    name: string;
+    decide: (choice: UploadChoice) => void;
+  }>();
+
+  const askUploadChoice = (name: string, signal: AbortSignal) =>
+    new Promise<UploadChoice>((resolve) => {
+      const cancel = () => decide("cancel");
+      const decide = (choice: UploadChoice) => {
+        signal.removeEventListener("abort", cancel);
+        setConflict(undefined);
+        resolve(choice);
+      };
+      signal.addEventListener("abort", cancel);
+      setConflict({ name, decide });
+    });
 
   const canCreateChildren = useCanCreateChildren(item);
 
@@ -514,16 +538,28 @@ export const useUploadZone = ({
       // Do not run "setUploadingState({});" because if a uploading is still in progress, it will be overwritten.
 
       // First, add all the files to the uploading state in order to display them in the toast.
-      const newFilesMeta: Record<string, FileUploadMeta> = {};
-      for (const file of validFiles) {
-        newFilesMeta[pathNicefy(file.path!)] = {
+      const newFilesMeta: Record<string, FileUploadMeta> = Object.create(null);
+      // A second drop must not replace an upload waiting for a decision.
+      const queueKey = (file: FileUpload) => {
+        const path = pathNicefy(file.path!);
+        let key = path;
+        let index = 1;
+        while (activeUploadsRef.current.has(key) || newFilesMeta[key]) {
+          key = `${path} (${++index})`;
+        }
+        return key;
+      };
+      const queuedFiles = validFiles.map((file) => {
+        const key = queueKey(file);
+        newFilesMeta[key] = {
           file,
           progress: 0,
           status: FileUploadStatus.UPLOADING,
         };
-      }
+        return { key, file };
+      });
       for (const file of tooLargeFiles) {
-        newFilesMeta[pathNicefy(file.path!)] = {
+        newFilesMeta[queueKey(file)] = {
           file,
           progress: 0,
           status: FileUploadStatus.ERROR,
@@ -549,17 +585,26 @@ export const useUploadZone = ({
         validFiles.length === 1 &&
         upload.folder.children.length === 0;
       if (isSingleFileDrop) {
-        singleFileDropPathRef.current = pathNicefy(validFiles[0].path!);
+        singleFileDropPathRef.current = queuedFiles[0].key;
       }
 
       // Enqueue valid files in the single source of truth. The materialized
       // path of the drop target is stored once per file so we can later
       // resolve "was an ancestor of this upload deleted?" via isIdInItemTree.
       const parentPath = item?.path ?? "";
-      for (const file of validFiles) {
-        activeUploadsRef.current.set(pathNicefy(file.path!), {
+      const lookup = config.BLOB_STORAGE_ENABLED
+        ? createUploadLookup(
+            driver,
+            item?.id,
+            upload.folder.files.map((file) => file.name),
+          )
+        : undefined;
+      for (const { key, file } of queuedFiles) {
+        activeUploadsRef.current.set(key, {
           file,
           parentPath,
+          // Subfolders in a directory drop have just been created.
+          lookup: file.parentId === item?.id ? lookup : undefined,
         });
       }
 
@@ -594,45 +639,62 @@ export const useUploadZone = ({
           singleFileDropPathRef.current = null;
         }
 
-        const { promise, abort } = driver.createFile({
-          filename: file.name,
-          file,
-          parentId: file.parentId,
-          uploadAcl:
-            config.AWS_S3_UPLOAD_ACL === "default"
-              ? undefined
-              : config.AWS_S3_UPLOAD_ACL,
-          hashContent: config.BLOB_STORAGE_ENABLED,
-          progressHandler: (progress) => {
-            setUploadingState((prev) => ({
-              ...prev,
-              filesMeta: {
-                ...prev.filesMeta,
-                [filePath]: {
-                  file,
-                  progress,
-                  status:
-                    progress >= 100
-                      ? FileUploadStatus.DONE
-                      : FileUploadStatus.UPLOADING,
-                },
-              },
-            }));
-          },
-        });
-
-        // Mark this entry as "in flight" so the loop won't pick it again.
-        upload.abort = abort;
-
+        let isVersion = false;
         try {
+          const controller = new AbortController();
+          upload.abort = async () => controller.abort();
+          const destination = upload.lookup
+            ? await upload.lookup(file.name, controller.signal, () =>
+                askUploadChoice(file.name, controller.signal),
+              )
+            : { filename: file.name };
+          if (activeUploadsRef.current.get(filePath) !== upload) continue;
+          if (!destination) {
+            await onCancelFile(filePath);
+            continue;
+          }
+
+          isVersion = Boolean(destination.versionOf);
+          const { promise, abort } = driver.createFile({
+            ...destination,
+            file,
+            parentId: file.parentId,
+            uploadAcl:
+              config.AWS_S3_UPLOAD_ACL === "default"
+                ? undefined
+                : config.AWS_S3_UPLOAD_ACL,
+            hashContent: config.BLOB_STORAGE_ENABLED,
+            progressHandler: (progress) => {
+              setUploadingState((prev) => ({
+                ...prev,
+                filesMeta: {
+                  ...prev.filesMeta,
+                  [filePath]: {
+                    file,
+                    progress,
+                    status:
+                      progress >= 100
+                        ? FileUploadStatus.DONE
+                        : FileUploadStatus.UPLOADING,
+                  },
+                },
+              }));
+            },
+          });
+          upload.abort = abort;
           const createdItem = await promise;
           // If the upload was cancelled mid-flight, the entry was removed
           // from the map: skip the success state update.
-          if (!activeUploadsRef.current.has(filePath)) {
+          if (activeUploadsRef.current.get(filePath) !== upload) {
             continue;
           }
           activeUploadsRef.current.delete(filePath);
           refresh(file.parentId);
+          if (destination.versionOf) {
+            queryClient.invalidateQueries({
+              queryKey: ["items", destination.versionOf.id],
+            });
+          }
           hasUploadedFiles = true;
           if (isSingleFileDropUpload) {
             onSingleFileUploadedRef.current?.(createdItem, file.parentId);
@@ -651,16 +713,14 @@ export const useUploadZone = ({
         } catch (err) {
           // If the entry was already removed from the map, onCancelFile (or
           // onCancelAll) ran while the upload was in flight → user cancel.
-          const wasCancelled = !activeUploadsRef.current.has(filePath);
+          if (activeUploadsRef.current.get(filePath) !== upload) continue;
           activeUploadsRef.current.delete(filePath);
-          if (
-            wasCancelled ||
-            (err instanceof DOMException && err.name === "AbortError")
-          ) {
+          if (err instanceof DOMException && err.name === "AbortError") {
             // Already handled by onCancelFile/onCancelAll
             continue;
           }
-          const errorCode = errorToCode(err) ?? "unknown";
+          const errorCode = uploadErrorCode(errorToCode(err), isVersion);
+          if (errorCode === "version_conflict") refresh(file.parentId);
 
           // Keep file in state with error status
           setUploadingState((prev) => ({
@@ -700,8 +760,9 @@ export const useUploadZone = ({
       );
       // Dismiss toast if no active files remain during upload
       if (
-        (uploadingState.step === UploadingStep.UPLOAD_FILES &&
-          activeFiles.length === 0) ||
+        ([UploadingStep.UPLOAD_FILES, UploadingStep.DONE].includes(
+          uploadingState.step,
+        ) && activeFiles.length === 0) ||
         uploadingState.step === UploadingStep.NONE
       ) {
         toast.dismiss(fileUploadsToastId.current);
@@ -761,6 +822,7 @@ export const useUploadZone = ({
 
   return {
     dropZone,
+    conflictModal: conflict && <UploadConflictModal {...conflict} />,
     cancelUploadsForDeletedItems,
   };
 };

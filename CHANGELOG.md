@@ -29,6 +29,7 @@ and this project adheres to
 - ✨(backend) let editors upload a new version of an existing file
 - ✨(backend) let operators enable file version actions in the external API
 - ✨(backend) release reserved space when a version upload is cancelled
+- ✨(frontend) offer a new version when an upload has the same file name
 - ✨(backend) show file versions and their scan results in the admin
 - ✨(backend) group blobs and their sources under Storage in the admin
 

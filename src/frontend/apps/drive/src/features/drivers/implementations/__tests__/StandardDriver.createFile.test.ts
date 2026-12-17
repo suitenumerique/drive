@@ -1,4 +1,6 @@
+import { APIError } from "@/features/api/APIError";
 import { fetchAPI } from "@/features/api/fetchApi";
+import type { Item } from "../../types";
 import { StandardDriver } from "../StandardDriver";
 
 const policy =
@@ -14,7 +16,12 @@ class FakeXMLHttpRequest {
   upload = { addEventListener: jest.fn() };
   open = jest.fn();
   send = jest.fn();
-  abort = jest.fn();
+  abort = jest.fn(() => {
+    const listener = this.addEventListener.mock.calls.find(
+      ([event]) => event === "abort",
+    );
+    listener?.[1]();
+  });
   addEventListener = jest.fn();
 
   constructor() {
@@ -32,6 +39,14 @@ const waitForUpload = async () => {
     await new Promise((resolve) => setTimeout(resolve, 1));
   }
   return FakeXMLHttpRequest.instances[0];
+};
+
+const completeUpload = (xhr: FakeXMLHttpRequest) => {
+  Object.assign(xhr, { readyState: 4, status: 200 });
+  const onLoad = xhr.addEventListener.mock.calls.find(
+    ([event]) => event === "readystatechange",
+  )![1];
+  onLoad();
 };
 
 describe("StandardDriver.createFile", () => {
@@ -72,11 +87,7 @@ describe("StandardDriver.createFile", () => {
       onProgress({ lengthComputable: true, loaded: 1, total: 2 });
       expect(progress.at(-1)).toBe(hashContent ? 50 : 45);
 
-      Object.assign(xhr, { readyState: 4, status: 200 });
-      const onLoad = xhr.addEventListener.mock.calls.find(
-        ([event]) => event === "readystatechange",
-      )![1];
-      onLoad();
+      completeUpload(xhr);
       expect(progress.at(-1)).toBe(90);
       await promise;
       expect(progress.at(-1)).toBe(100);
@@ -117,5 +128,178 @@ describe("StandardDriver.createFile", () => {
     const body = JSON.parse((fetchAPI as jest.Mock).mock.calls[0][1].body);
     expect(body).not.toHaveProperty("upload_hash");
     expect(xhr.headers).not.toHaveProperty("x-amz-checksum-sha256");
+  });
+
+  it.each([false, true])(
+    "only releases a version reservation on a failed PUT (version %s)",
+    async (isVersion) => {
+      if (isVersion) {
+        (fetchAPI as jest.Mock)
+          .mockResolvedValueOnce({
+            json: async () => ({ policy, upload_token: "reservation" }),
+          })
+          .mockRejectedValueOnce(new APIError(503));
+      }
+      const { promise } = new StandardDriver().createFile({
+        file,
+        filename: file.name,
+        versionOf: isVersion ? ({ id: "original" } as Item) : undefined,
+      });
+      const xhr = await waitForUpload();
+      const error = new Error("Network failure");
+      const onError = xhr.addEventListener.mock.calls.find(
+        ([event]) => event === "error",
+      )![1];
+      onError(error);
+
+      await expect(promise).rejects.toBe(error);
+      const calls = (fetchAPI as jest.Mock).mock.calls;
+      if (isVersion) {
+        expect(calls.map(([url]) => url)).toEqual([
+          "items/original/versions/",
+          "items/original/versions/cancel-upload/",
+        ]);
+        expect(JSON.parse(calls[1][1].body)).toEqual({
+          upload_token: "reservation",
+        });
+      } else {
+        expect(calls).toHaveLength(1);
+      }
+    },
+  );
+
+  describe("when adding a version", () => {
+    const versionOf = { id: "original" } as Item;
+    const upload = () =>
+      new StandardDriver().createFile({ file, filename: file.name, versionOf });
+
+    beforeEach(() => {
+      (fetchAPI as jest.Mock).mockResolvedValueOnce({
+        json: async () => ({ policy, upload_token: "reservation" }),
+      });
+    });
+
+    it.each([200, 201])(
+      "confirms the signed upload and refreshes the file on %s",
+      async (status) => {
+        (fetchAPI as jest.Mock)
+          .mockResolvedValueOnce({ status, json: async () => ({ id: "version" }) })
+          .mockResolvedValueOnce({
+            json: async () => ({ ...versionOf, size: file.size }),
+          });
+
+        const { promise } = upload();
+        const xhr = await waitForUpload();
+        expect(xhr.headers["x-amz-checksum-sha256"]).toBe(checksum);
+        completeUpload(xhr);
+        await expect(promise).resolves.toMatchObject({
+          id: "original",
+          size: file.size,
+        });
+        const calls = (fetchAPI as jest.Mock).mock.calls;
+        expect(calls.map(([url]) => url)).toEqual([
+          "items/original/versions/",
+          "items/original/versions/upload-ended/",
+          "items/original/",
+        ]);
+        expect(JSON.parse(calls[0][1].body)).toEqual({
+          size: file.size,
+          upload_hash: hash,
+        });
+        expect(JSON.parse(calls[1][1].body)).toEqual({
+          upload_token: "reservation",
+        });
+      },
+    );
+
+    it("uses the token even if the user cancels during reservation", async () => {
+      (fetchAPI as jest.Mock)
+        .mockReset()
+        .mockImplementationOnce(async () => {
+          await transfer.abort();
+          return { json: async () => ({ policy, upload_token: "late" }) };
+        })
+        .mockResolvedValueOnce({ status: 204 });
+      const transfer = upload();
+      await expect(transfer.promise).rejects.toMatchObject({ name: "AbortError" });
+      expect(FakeXMLHttpRequest.instances).toHaveLength(0);
+      const calls = (fetchAPI as jest.Mock).mock.calls;
+      expect(calls[0][1].signal).toBeUndefined();
+      expect(calls[1][0]).toBe("items/original/versions/cancel-upload/");
+      expect(JSON.parse(calls[1][1].body)).toEqual({ upload_token: "late" });
+    });
+
+    it.each([204, 503])(
+      "stops the PUT when the cancellation endpoint returns %s",
+      async (status) => {
+        if (status === 503) {
+          (fetchAPI as jest.Mock).mockRejectedValueOnce(new APIError(status));
+        } else {
+          (fetchAPI as jest.Mock).mockResolvedValueOnce({ status });
+        }
+        const transfer = upload();
+        const xhr = await waitForUpload();
+        await transfer.abort();
+        await expect(transfer.promise).rejects.toMatchObject({ name: "AbortError" });
+        expect(xhr.abort).toHaveBeenCalledTimes(1);
+        expect(fetchAPI).toHaveBeenCalledTimes(2);
+        expect(fetchAPI).toHaveBeenLastCalledWith(
+          "items/original/versions/cancel-upload/",
+          {
+            method: "POST",
+            body: JSON.stringify({ upload_token: "reservation" }),
+            keepalive: true,
+          },
+          { redirectOn40x: false },
+        );
+      },
+    );
+
+    it("uses a separate request to cancel during confirmation", async () => {
+      (fetchAPI as jest.Mock).mockImplementationOnce(async (_, { signal }) => {
+        await transfer.abort();
+        signal.throwIfAborted();
+      });
+      const transfer = upload();
+      completeUpload(await waitForUpload());
+      await expect(transfer.promise).rejects.toMatchObject({ name: "AbortError" });
+      expect((fetchAPI as jest.Mock).mock.calls.map(([url]) => url)).toEqual([
+        "items/original/versions/",
+        "items/original/versions/upload-ended/",
+        "items/original/versions/cancel-upload/",
+      ]);
+    });
+
+    it("never creates a separate file after a concurrent change", async () => {
+      const conflict = new APIError(409);
+      (fetchAPI as jest.Mock).mockRejectedValueOnce(conflict);
+      const { promise } = upload();
+      completeUpload(await waitForUpload());
+      await expect(promise).rejects.toBe(conflict);
+      expect((fetchAPI as jest.Mock).mock.calls.map(([url]) => url)).toEqual([
+        "items/original/versions/",
+        "items/original/versions/upload-ended/",
+        "items/original/versions/cancel-upload/",
+      ]);
+    });
+
+    it("keeps the confirmed upload successful if the refresh fails", async () => {
+      (fetchAPI as jest.Mock)
+        .mockResolvedValueOnce({ status: 201 })
+        .mockRejectedValueOnce(new APIError(403));
+      const { promise } = upload();
+      completeUpload(await waitForUpload());
+      await expect(promise).resolves.toBe(versionOf);
+    });
+  });
+
+  it("does not transfer a version without a confirmation token", async () => {
+    const { promise } = new StandardDriver().createFile({
+      file,
+      filename: file.name,
+      versionOf: { id: "original" } as Item,
+    });
+    await expect(promise).rejects.toThrow("Missing version upload token");
+    expect(FakeXMLHttpRequest.instances).toHaveLength(0);
   });
 });
