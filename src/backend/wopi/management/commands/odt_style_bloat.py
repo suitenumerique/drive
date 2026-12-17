@@ -8,6 +8,9 @@ It does not change any file. A styles.xml over 100 MB is not read and is
 reported as an error: it is most likely an extreme case of the bug.
 """
 
+import collections
+import uuid
+
 from django.core.files.storage import default_storage
 from django.core.management.base import BaseCommand, CommandError
 
@@ -19,6 +22,8 @@ from wopi.utils.odt_styles import ODT_MIMETYPES, OdtStylesError, analyse_odt_sty
 from wopi.utils.s3_range_file import open_s3_range_file
 
 MEGABYTE = 1024 * 1024
+# Files read per database query.
+BATCH_SIZE = 1000
 MAX_PRINTED_LENGTH = 120
 
 
@@ -42,12 +47,20 @@ class Command(BaseCommand):
                 "(about one copy per editing session). Default: 10."
             ),
         )
+        parser.add_argument(
+            "--after",
+            type=uuid.UUID,
+            help=(
+                "Start after the file with this id, to resume an interrupted run: "
+                "the command writes the id to resume from after each batch of files."
+            ),
+        )
 
     def handle(self, *args, **options):
         threshold = options["threshold"]
         if threshold < 1:
             raise CommandError("--threshold must be at least 1")
-        scanned = flagged = errors = 0
+        counts = collections.Counter()
 
         # Stored ODT files that can be opened again: soft deleted ones can still be
         # restored from the trash, but suspicious or unfinished uploads are not read.
@@ -59,33 +72,56 @@ class Command(BaseCommand):
                 ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE,
             ],
             hard_deleted_at__isnull=True,
-        ).order_by("created_at")
+        ).order_by("id")
 
-        for item in items.iterator():
-            name = printable(item.filename)
-            try:
-                report = self._analyse(item)
-            except (OdtStylesError, ClientError, BotoCoreError, OSError) as exc:
-                errors += 1
-                self.stderr.write(f"ERROR    {item.id} {name}: {printable(exc)}")
-                continue
-
-            scanned += 1
-            if report.copies < threshold:
-                continue
-            flagged += 1
-            locked = " (being edited)" if LockService(item).is_locked() else ""
-            self.stdout.write(
-                f"BLOATED  {item.id} {name}{locked}: "
-                f"{report.named_styles} named styles, "
-                f"styles.xml {report.styles_xml_bytes / MEGABYTE:.1f} MB, "
-                f"{report.copies} copies of {printable(report.most_copied)}"
-            )
+        for batch in self._batches(items, options["after"]):
+            for item in batch:
+                counts[self._scan(item, threshold)] += 1
+            self.stdout.write(f"RESUME   --after {batch[-1].id}")
+            # Written at once, so that the id to resume from is not lost in a buffer.
+            self.stdout.flush()
 
         self.stdout.write(
-            f"{scanned} ODT files scanned, {flagged} flagged (threshold {threshold}), "
-            f"{errors} errors"
+            f"{counts['ok'] + counts['flagged']} ODT files scanned, "
+            f"{counts['flagged']} flagged (threshold {threshold}), {counts['error']} errors"
         )
+
+    @staticmethod
+    def _batches(items, after):
+        """
+        Yield the items in batches, after the given id. Each batch is a short query
+        (id greater than the last one seen), so that no database cursor stays open
+        during a run of several hours.
+        """
+        while True:
+            page = items if after is None else items.filter(id__gt=after)
+            batch = list(page[:BATCH_SIZE])
+            if not batch:
+                return
+            yield batch
+            if len(batch) < BATCH_SIZE:
+                return
+            after = batch[-1].id
+
+    def _scan(self, item, threshold):
+        """Analyse a file and report it if flagged. Return "ok", "flagged" or "error"."""
+        name = printable(item.filename)
+        try:
+            report = self._analyse(item)
+        except (OdtStylesError, ClientError, BotoCoreError, OSError) as exc:
+            self.stderr.write(f"ERROR    {item.id} {name}: {printable(exc)}")
+            return "error"
+
+        if report.copies < threshold:
+            return "ok"
+        locked = " (being edited)" if LockService(item).is_locked() else ""
+        self.stdout.write(
+            f"BLOATED  {item.id} {name}{locked}: "
+            f"{report.named_styles} named styles, "
+            f"styles.xml {report.styles_xml_bytes / MEGABYTE:.1f} MB, "
+            f"{report.copies} copies of {printable(report.most_copied)}"
+        )
+        return "flagged"
 
     @staticmethod
     def _analyse(item):
