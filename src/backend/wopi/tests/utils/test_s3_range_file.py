@@ -150,14 +150,29 @@ def test_s3_range_file_large_read_refused(store):
         assert file.tell() == 1000
         with pytest.raises(OSError, match="read of 9000 bytes refused"):
             file.read()
+        assert file.tell() == 1000
         raw.seek(0)
         with pytest.raises(OSError, match="read of 1001 bytes refused"):
             raw.read(1001)
         # Near the end, only what remains is fetched.
         file.seek(9500)
         assert file.read(5000) == content[9500:]
-
-    assert raw.requests == 3
+        # Buffered bytes count, and a refused read neither moves the position nor
+        # sends a request.
+        file.seek(8950)
+        assert file.read(1) == content[8950:8951]
+        requests = raw.requests
+        with pytest.raises(OSError, match="read of 1049 bytes refused"):
+            file.read(None)
+        assert file.tell() == 8951
+        assert raw.requests == requests
+        assert file.read(10) == content[8951:8961]
+        assert raw.requests == requests
+        file.seek(9900)
+        assert file.read(1 << 40) == content[9900:]
+        file.seek(10_500)
+        assert file.read() == b""
+        assert file.read(10) == b""
 
 
 def test_s3_range_file_large_central_directory(store):

@@ -2,6 +2,7 @@
 
 import io
 import struct
+import tracemalloc
 import zipfile
 from unittest import mock
 
@@ -93,7 +94,9 @@ def test_analyse_odt_styles_only_office_styles():
                 "<office:styles>"
                 '<style:style style:family="text"/>'
                 '<style:default-style style:family="text"/>'
-                '<style:style style:name="Standard"><style:text-properties/></style:style>'
+                '<style:style style:name="Standard"><style:text-properties/>'
+                '<style:style style:name="Nested" style:family="text"/>'
+                "</style:style>"
                 "</office:styles>"
                 "<office:automatic-styles>"
                 '<style:style style:name="A_1" style:display-name="A" style:family="text"/>'
@@ -106,6 +109,29 @@ def test_analyse_odt_styles_only_office_styles():
 
     assert report.named_styles == 1
     assert report.most_copied == "Standard (-)"
+
+
+def test_analyse_odt_styles_memory_does_not_grow_with_nested_content():
+    """Elements read are dropped at any depth, also inside a style."""
+    nested = "<style:text-properties/>" * 50_000
+    content = make_zip(
+        {
+            "styles.xml": f"<office:document-styles {NAMESPACES}><office:styles>"
+            f'<style:style style:name="Standard">{nested}</style:style>'
+            "</office:styles></office:document-styles>"
+        }
+    )
+
+    tracemalloc.start()
+    try:
+        report = analyse(content)
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert report.named_styles == 1
+    # Keeping the 50 000 elements would take more than 10 megabytes.
+    assert peak < 2 * 1024 * 1024
 
 
 @pytest.mark.parametrize(

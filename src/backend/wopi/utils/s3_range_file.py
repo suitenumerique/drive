@@ -134,7 +134,8 @@ class S3RangeFile(io.RawIOBase):  # pylint: disable=too-many-instance-attributes
 class S3RangeReader(io.BufferedReader):
     """
     A buffered S3RangeFile, in its range_file attribute. A read of more than its
-    limit is refused before a buffer of the size asked for is allocated.
+    limit is refused before a buffer of the size asked for is allocated: read() is
+    the method zipfile uses; readline() and read1() are not bounded.
     """
 
     def __init__(self, range_file, buffer_size=DEFAULT_BUFFER_SIZE):
@@ -142,9 +143,12 @@ class S3RangeReader(io.BufferedReader):
         self.range_file = range_file
 
     def read(self, size=-1):
-        if size is not None and size > 0:
-            remaining = self.range_file.size - self.tell()
-            check_read_size(min(size, remaining), self.range_file.max_read_size)
+        # Clamp to what is left to read, buffered bytes included, before calling the
+        # parent: a read too large fails without moving the position, and no buffer
+        # of the size asked for is allocated.
+        remaining = max(self.range_file.size - self.tell(), 0)
+        size = remaining if size is None or size < 0 else min(size, remaining)
+        check_read_size(size, self.range_file.max_read_size)
         return super().read(size)
 
 

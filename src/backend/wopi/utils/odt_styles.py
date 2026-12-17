@@ -42,25 +42,30 @@ class OdtStylesReport:
 def _count_named_styles(styles_file):
     """Count the named styles of office:styles by (family, display name)."""
     copies = collections.Counter()
-    depth = 0
-    section = None
+    # The elements being read, from the root: a section of the document
+    # (office:styles, office:automatic-styles...) is the second one.
+    open_elements = []
     for event, element in iterparse(styles_file, events=("start", "end")):
-        if event == "start":
-            depth += 1
-            if depth == 2:
-                section = element
+        if event == "end":
+            # Drop what was read, at any depth, so that the memory used does not grow
+            # with the file. iterparse reads ahead: siblings parsed after the element
+            # stay referenced by their own events.
+            open_elements.pop()
+            element.clear()
+            if open_elements:
+                open_elements[-1].clear()
             continue
 
-        depth -= 1
-        if depth != 2:
-            continue
-        # A child of a section of the document (office:styles, office:automatic-styles...)
-        name = element.get(STYLE_NS + "name")
-        if section.tag == OFFICE_STYLES and element.tag == STYLE_NS + "style" and name:
+        # The attributes of an element are known when it starts.
+        if (
+            len(open_elements) == 2
+            and open_elements[1].tag == OFFICE_STYLES
+            and element.tag == STYLE_NS + "style"
+            and (name := element.get(STYLE_NS + "name"))
+        ):
             family = element.get(STYLE_NS + "family") or "-"
             copies[(family, element.get(STYLE_NS + "display-name") or name)] += 1
-        # Drop what was read, so that the memory used does not grow with the file.
-        section.clear()
+        open_elements.append(element)
     return copies
 
 
