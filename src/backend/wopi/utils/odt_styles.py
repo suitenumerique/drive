@@ -82,9 +82,9 @@ def analyse_odt_styles(file, max_styles_xml_bytes=100 * 1024 * 1024):
     except (
         zipfile.BadZipFile,
         KeyError,
-        NotImplementedError,
         zlib.error,
         EOFError,
+        # Also an unsupported compression method (NotImplementedError).
         RuntimeError,
         OSError,
         ParseError,
