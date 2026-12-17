@@ -8,12 +8,12 @@ bug is the number of named styles sharing one family and display name.
 """
 
 import collections
+import lzma
 import zipfile
 import zlib
 from dataclasses import dataclass
 from xml.etree.ElementTree import ParseError
 
-from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import iterparse
 
 STYLE_NS = "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}"
@@ -81,14 +81,17 @@ def analyse_odt_styles(file, max_styles_xml_bytes=100 * 1024 * 1024):
                 copies = _count_named_styles(styles_file)
     except (
         zipfile.BadZipFile,
-        KeyError,
+        # No styles.xml (KeyError), or an unknown XML encoding.
+        LookupError,
         zlib.error,
+        lzma.LZMAError,
         EOFError,
         # Also an unsupported compression method (NotImplementedError).
         RuntimeError,
         OSError,
         ParseError,
-        DefusedXmlException,
+        # Also the refused XML constructs (DefusedXmlException) and multi-byte encodings.
+        ValueError,
     ) as exc:
         raise OdtStylesError(str(exc)) from exc
 

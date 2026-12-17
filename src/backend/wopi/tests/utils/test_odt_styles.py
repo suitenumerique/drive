@@ -11,6 +11,18 @@ from wopi.tests.odt_files import NAMESPACES, bloated_styles, make_odt, make_styl
 from wopi.utils.odt_styles import OdtStylesError, analyse_odt_styles
 
 
+def corrupt_lzma_styles_xml():
+    """An archive whose LZMA-compressed styles.xml has invalid compression properties."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_LZMA) as archive:
+        archive.writestr("styles.xml", make_styles_xml())
+    content = bytearray(buffer.getvalue())
+    # After the local header (30 bytes), the name, then the version and size of the
+    # LZMA properties (4 bytes): the first byte of the properties.
+    content[30 + len("styles.xml") + 4] = 0xFF
+    return bytes(content)
+
+
 def analyse(content, **kwargs):
     """Analyse the styles of an ODT file given as bytes."""
     return analyse_odt_styles(io.BytesIO(content), **kwargs)
@@ -122,6 +134,15 @@ def test_analyse_odt_styles_no_styles(content):
         pytest.param(b"", id="empty"),
         pytest.param(make_zip({"content.xml": "<a/>"}), id="no-styles-xml"),
         pytest.param(make_zip({"styles.xml": "<unclosed>"}), id="invalid-xml"),
+        pytest.param(
+            make_zip({"styles.xml": '<?xml version="1.0" encoding="not-an-encoding"?><a/>'}),
+            id="unknown-encoding",
+        ),
+        pytest.param(
+            make_zip({"styles.xml": '<?xml version="1.0" encoding="UTF-32"?><a/>'}),
+            id="multi-byte-encoding",
+        ),
+        pytest.param(corrupt_lzma_styles_xml(), id="corrupt-lzma"),
         # Entities are what billion laughs attacks use.
         pytest.param(
             make_zip({"styles.xml": '<!DOCTYPE a [<!ENTITY e "lol">]><a>&e;</a>'}),
