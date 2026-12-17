@@ -11,8 +11,8 @@ import pytest
 from botocore.exceptions import ClientError
 
 from wopi.tests.odt_files import bloated_styles, make_odt
-from wopi.utils.odt_styles import analyse_odt_styles
-from wopi.utils.s3_range_file import DEFAULT_BUFFER_SIZE, S3RangeFile
+from wopi.utils.odt_styles import OdtStylesError, analyse_odt_styles
+from wopi.utils.s3_range_file import open_s3_range_file
 
 
 def put(key, content):
@@ -38,15 +38,12 @@ def fixture_store():
         default_storage.delete(key)
 
 
-def open_key(key, buffer_size=DEFAULT_BUFFER_SIZE):
+def open_key(key, **kwargs):
     """Open a stored object with ranged reads: return the buffered file and the raw one."""
-    raw = S3RangeFile(
-        default_storage.connection.meta.client,
-        default_storage.bucket_name,
-        key,
-        tail_size=buffer_size,
+    file = open_s3_range_file(
+        default_storage.connection.meta.client, default_storage.bucket_name, key, **kwargs
     )
-    return io.BufferedReader(raw, buffer_size=buffer_size), raw
+    return file, file.range_file
 
 
 def large_odt(comment=b""):
@@ -139,3 +136,39 @@ def test_s3_range_file_object_changed_while_read(store):
         file.read(10)
 
     assert error.value.response["Error"]["Code"] == "PreconditionFailed"
+
+
+def test_s3_range_file_large_read_refused(store):
+    """A read larger than the limit is refused before any allocation or request."""
+    content = os.urandom(10_000)
+    file, raw = open_key(store(content), buffer_size=100, max_read_size=1000)
+
+    with file:
+        assert file.read(1000) == content[:1000]
+        with pytest.raises(OSError, match="read of 1001 bytes refused"):
+            file.read(1001)
+        assert file.tell() == 1000
+        with pytest.raises(OSError, match="read of 9000 bytes refused"):
+            file.read()
+        raw.seek(0)
+        with pytest.raises(OSError, match="read of 1001 bytes refused"):
+            raw.read(1001)
+        # Near the end, only what remains is fetched.
+        file.seek(9500)
+        assert file.read(5000) == content[9500:]
+
+    assert raw.requests == 3
+
+
+def test_s3_range_file_large_central_directory(store):
+    """An ODT file with too large a central directory is an error, not a memory hog."""
+    buffer = io.BytesIO(make_odt(bloated_styles(10)))
+    with zipfile.ZipFile(buffer, "a") as archive:
+        for index in range(50):
+            archive.writestr(f"Pictures/{index}.png", b"")
+    file, raw = open_key(store(buffer.getvalue()), buffer_size=256, max_read_size=1000)
+
+    with file, pytest.raises(OdtStylesError, match="bytes refused"):
+        analyse_odt_styles(file)
+
+    assert raw.requests == 1

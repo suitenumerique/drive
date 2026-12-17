@@ -5,6 +5,16 @@ import io
 from botocore.exceptions import ClientError
 
 DEFAULT_BUFFER_SIZE = 256 * 1024
+# A larger read is refused rather than held in memory: zipfile reads the whole
+# central directory of an archive at once, and indexes it. 2 MB hold about
+# 30 000 entries, when an ODT file has a few dozen.
+MAX_READ_SIZE = 2 * 1024 * 1024
+
+
+def check_read_size(size, max_read_size):
+    """Refuse a read of more than max_read_size bytes."""
+    if size > max_read_size:
+        raise OSError(f"read of {size} bytes refused, more than {max_read_size}")
 
 
 class S3RangeFile(io.RawIOBase):  # pylint: disable=too-many-instance-attributes
@@ -16,11 +26,19 @@ class S3RangeFile(io.RawIOBase):  # pylint: disable=too-many-instance-attributes
     an archive smaller than tail_size costs one request, a larger one usually two
     (the end, then the members read). Every later request carries the ETag: if the
     object changes while it is read, S3 refuses it (ClientError, PreconditionFailed)
-    instead of mixing versions.
+    instead of mixing versions. A read of more than max_read_size bytes raises OSError.
     """
 
-    def __init__(self, client, bucket, key, tail_size=DEFAULT_BUFFER_SIZE):
+    def __init__(
+        self,
+        client,
+        bucket,
+        key,
+        tail_size=DEFAULT_BUFFER_SIZE,
+        max_read_size=MAX_READ_SIZE,
+    ):
         super().__init__()
+        self.max_read_size = max_read_size
         self.client = client
         self.object = {"Bucket": bucket, "Key": key}
         self.position = 0
@@ -62,12 +80,14 @@ class S3RangeFile(io.RawIOBase):  # pylint: disable=too-many-instance-attributes
 
     def _fetch(self, start, end):
         """Return the bytes from start to end (included) of the object."""
+        length = end - start + 1
+        check_read_size(length, self.max_read_size)
         if start >= self.tail_start:
             return self.tail[start - self.tail_start : end - self.tail_start + 1]
         response = self._get(Range=f"bytes={start}-{end}", IfMatch=self.etag)
         with response["Body"] as body:
             data = body.read()
-        self._check(data, end - start + 1)
+        self._check(data, length)
         self.fetched_bytes += len(data)
         return data
 
@@ -111,12 +131,33 @@ class S3RangeFile(io.RawIOBase):  # pylint: disable=too-many-instance-attributes
         return data
 
 
-def open_s3_range_file(client, bucket, key, buffer_size=DEFAULT_BUFFER_SIZE):
+class S3RangeReader(io.BufferedReader):
     """
-    Open an S3 object as a buffered, seekable binary file. A request fetches at most
-    buffer_size bytes, except to read up to the end; the end of the object, up to
-    buffer_size bytes, is fetched when opening. The S3RangeFile is in the `raw`
-    attribute of the file returned.
+    A buffered S3RangeFile, in its range_file attribute. A read of more than its
+    limit is refused before a buffer of the size asked for is allocated.
     """
-    raw = S3RangeFile(client, bucket, key, tail_size=buffer_size)
-    return io.BufferedReader(raw, buffer_size=buffer_size)
+
+    def __init__(self, range_file, buffer_size=DEFAULT_BUFFER_SIZE):
+        super().__init__(range_file, buffer_size=buffer_size)
+        self.range_file = range_file
+
+    def read(self, size=-1):
+        if size is not None and size > 0:
+            remaining = self.range_file.size - self.tell()
+            check_read_size(min(size, remaining), self.range_file.max_read_size)
+        return super().read(size)
+
+
+def open_s3_range_file(
+    client, bucket, key, buffer_size=DEFAULT_BUFFER_SIZE, max_read_size=MAX_READ_SIZE
+):
+    """
+    Open an S3 object as a buffered, seekable binary file (S3RangeReader). The end of
+    the object, up to buffer_size bytes, is fetched when opening; a later request
+    fetches at least buffer_size bytes, if the object has them, and a read of more
+    than max_read_size bytes raises OSError.
+    """
+    range_file = S3RangeFile(
+        client, bucket, key, tail_size=buffer_size, max_read_size=max_read_size
+    )
+    return S3RangeReader(range_file, buffer_size=buffer_size)
