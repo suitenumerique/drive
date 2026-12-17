@@ -336,6 +336,27 @@ services:
       # Enable debug
       - ./docker/onlyoffice/log4js/production.json:/etc/onlyoffice/documentserver/log4js/production.json
 
+  # Euro-Office (OnlyOffice fork). Not started by default:
+  # docker compose up -d eurooffice
+  eurooffice:
+    image: ghcr.io/euro-office/documentserver:latest
+    profiles: ["eurooffice"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/hosting/discovery"]
+      interval: 30s
+      retries: 5
+      start_period: 60s
+      timeout: 10s
+    environment:
+      TZ: "Europe/Berlin"
+      USE_UNAUTHORIZED_STORAGE: "true"
+      JWT_ENABLED: "true"
+      JWT_SECRET: "ThisIsNotASecretKeyDev"
+    ports:
+      - "9982:80"
+    volumes:
+      - ./docker/eurooffice/local-development.json:/etc/euro-office/documentserver/local-production-linux.json:ro
+
 networks:
   default: {}
   lasuite:

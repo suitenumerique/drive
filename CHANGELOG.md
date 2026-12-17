@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(docker) add an optional Euro-Office document server for local development
+
 ### Fixed
 
 - 💚(backend) fix a flaky test
