@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- ⬆️(backend) upgrade django-lasuite to 1.4.0
+
 ### Fixed
 
 - 💚(backend) fix a flaky test
