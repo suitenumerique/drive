@@ -1,0 +1,11 @@
+{% load i18n %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+  &rsaquo; <a href="{% url 'admin:storage' %}">{% translate "Storage" %}</a>
+  {% if original %}
+    &rsaquo; <a href="{{ list_url }}">{{ opts.verbose_name_plural|capfirst }}</a>
+    &rsaquo; {{ original|truncatechars:48 }}
+  {% else %}
+    &rsaquo; {{ opts.verbose_name_plural|capfirst }}
+  {% endif %}
+</div>

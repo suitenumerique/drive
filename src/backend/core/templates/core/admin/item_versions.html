@@ -51,7 +51,12 @@
               {% if version.restored_from_id %}
                 {% translate "Source version ID" %} <code>{{ version.restored_from_id }}</code><br>
               {% endif %}
-              SHA-256 <code>{{ version.blob.hash }}</code>
+              SHA-256
+              {% if user.is_superuser %}
+                <a href="{% url 'admin:core_blob_change' version.blob_id %}"><code>{{ version.blob.hash }}</code></a>
+              {% else %}
+                <code>{{ version.blob.hash }}</code>
+              {% endif %}
             </details>
           </td>
           <td>{{ version.size_display }}</td>

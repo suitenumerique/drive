@@ -81,6 +81,20 @@ The media proxy checks the superuser session, file, version and scan result on d
 This permission lasts one minute and only covers the last download request in that session.
 The admin history records scan requests, download requests and restores.
 
+### Inspect shared content
+
+Superusers can open **Storage** in the Django admin.
+**Blob sources** lists objects that await import or cleanup.
+**Blobs** lists stored content and its scan results.
+Search by SHA-256 prefix or follow a hash from the version details.
+The links between a source and a blob require an imported version with the same file ID and rank as the source.
+The links disappear when Drive removes the version or cleans up the source.
+
+The estimate compares the size of one blob with the size of one copy per version.
+Each current version already counts once, even though its file also points to the blob.
+This estimate excludes temporary uploads and old objects that await cleanup.
+It does not change storage quotas.
+
 ## Share a verdict across files
 
 A blob owns the scan result.

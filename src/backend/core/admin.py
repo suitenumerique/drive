@@ -41,6 +41,7 @@ from lasuite.malware_detection.admin import MalwareDetectionAdmin as BaseMalware
 from lasuite.malware_detection.models import MalwareDetection
 
 from core import models
+from core.admin_storage import BlobAdmin, StorageAdmin
 from core.entitlements import get_entitlements_backend
 from core.services import blob_migration, blobs, item_analyses, version_downloads
 from core.storage import get_storage_compute_backend
@@ -885,34 +886,46 @@ def _confirm_blob_action(model_admin, request, queryset, action, enqueue):
     )
 
 
+admin.site.register(models.Blob, BlobAdmin)
+
+
 @admin.register(models.BlobSource)
-class BlobSourceAdmin(admin.ModelAdmin):
+class BlobSourceAdmin(StorageAdmin):
     """Let superusers inspect sources even after the corresponding file was purged."""
 
-    list_display = ("item_id", "key", "version_id", "rank", "issue", "delete_after", "updated_at")
+    list_display = (
+        "item_id",
+        "key",
+        "version_id",
+        "rank",
+        "blob_link",
+        "issue",
+        "delete_after",
+        "updated_at",
+    )
+    readonly_fields = ("blob_link",)
     list_filter = ("issue",)
     search_fields = ("=item_id", "key", "=version_id")
     actions = ("retry_cleanup",)
 
-    def has_module_permission(self, request):
-        """Restrict the source journal to superusers."""
-        return request.user.is_superuser
+    def get_queryset(self, request):
+        version = models.ItemVersion.objects.filter(
+            item_id=OuterRef("item_id"), rank=OuterRef("rank")
+        )
+        return (
+            super().get_queryset(request).annotate(blob_id=Subquery(version.values("blob_id")[:1]))
+        )
 
-    def has_view_permission(self, request, obj=None):
-        """Restrict access to storage keys and object identifiers."""
-        return request.user.is_superuser
-
-    def has_add_permission(self, request):
-        """Only Drive can record an object for deletion."""
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        """Protect the recorded identity of each object."""
-        return False
-
-    def has_delete_permission(self, request, obj=None):
-        """Keep the record until cleanup succeeds."""
-        return False
+    @admin.display(description=_("Blob"))
+    def blob_link(self, obj):
+        """Link to the imported version while it still exists."""
+        if not obj.delete_after or not obj.blob_id:
+            return None
+        return format_html(
+            '<a href="{}">{}</a>',
+            reverse("admin:core_blob_change", args=[obj.blob_id]),
+            _("View blob"),
+        )
 
     @admin.action(description=_("Retry cleanup of selected sources"), permissions=["view"])
     def retry_cleanup(self, request, queryset):
