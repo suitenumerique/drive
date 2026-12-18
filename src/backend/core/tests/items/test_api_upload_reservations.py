@@ -247,16 +247,22 @@ def test_api_upload_reservations_upload_ended_with_full_quota(
     client.force_login(editor)
 
     with (
-        mock.patch("core.api.viewsets.malware_detection.analyse_file") as mock_analyse_file,
+        mock.patch(
+            "core.services.item_analyses.malware_detection.analyse_file"
+        ) as mock_analyse_file,
         django_capture_on_commit_callbacks(execute=True),
     ):
         response = client.post(f"/api/v1.0/items/{item.pk!s}/upload-ended/")
 
     assert response.status_code == 200
-    mock_analyse_file.assert_called_once_with(item.file_key, item_id=item.pk)
+    mock_analyse_file.assert_called_once_with(
+        item.file_key, item_id=item.pk, analysis_id=str(item.analysis.pk)
+    )
 
     # The upload can only be ended once, so the quota cannot be consumed twice.
-    with mock.patch("core.api.viewsets.malware_detection.analyse_file") as mock_analyse_file:
+    with mock.patch(
+        "core.services.item_analyses.malware_detection.analyse_file"
+    ) as mock_analyse_file:
         response = client.post(f"/api/v1.0/items/{item.pk!s}/upload-ended/")
 
     assert response.status_code == 400

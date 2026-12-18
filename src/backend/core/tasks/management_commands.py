@@ -26,6 +26,8 @@ PERIODIC_COMMAND_SETTINGS = {
     "purge_deleted_items": "PURGE_DELETED_ITEMS_SCHEDULE",
     "gc_unreferenced_blobs": "BLOB_GC_SCHEDULE",
     "retry_blob_analyses": "BLOB_ANALYSIS_RETRY_SCHEDULE",
+    "migrate_items_to_blobs": "BLOB_MIGRATION_SCHEDULE",
+    "cleanup_blob_sources": "BLOB_SOURCE_CLEANUP_SCHEDULE",
 }
 
 

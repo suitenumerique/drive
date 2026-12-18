@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 
 class ContentMismatch(Exception):
-    """An uploaded object does not have the content that its hash announces."""
+    """An object does not have the announced content, or it changed during its move to a blob."""
 
 
 class ItemLocked(Exception):
@@ -91,12 +91,15 @@ def _object_hash(s3_client, source, head):
 
 
 @contextmanager
-def uploaded_blob(key, blob_hash, head):
-    """Give the blob of an uploaded object, locked until the end of the block."""
+def uploaded_blob(key, head, announced_hash=None, *, version_id=None):
+    """Give the blob of an object of the storage, locked until the end of the block."""
     s3_client = default_storage.connection.meta.client
     source = {"Bucket": default_storage.bucket_name, "Key": key}
+    if version_id:
+        source["VersionId"] = version_id
     try:
-        if _object_hash(s3_client, source, head) != blob_hash:
+        blob_hash = _object_hash(s3_client, source, head)
+        if announced_hash and blob_hash != announced_hash:
             raise ContentMismatch()
 
         with _locked_blob(blob_hash, head["ContentLength"]) as blob:
@@ -268,7 +271,7 @@ def retry_analysis(blob, max_attempts):
     return True
 
 
-def attach(item, blob, **values):
+def attach(item, blob, *, keep_timestamp=False, **values):
     """Attach a locked item to a locked blob and update the item's upload state."""
     for field, value in values.items():
         setattr(item, field, value)
@@ -290,9 +293,10 @@ def attach(item, blob, **values):
         # An editor keeps its file usable during the analysis of the content that it saved.
         if item.upload_state not in USABLE_STATES:
             item.upload_state = models.ItemUploadStateChoices.ANALYZING
-    item.save(
-        update_fields=["blob", "upload_state", "malware_detection_info", *values, "updated_at"]
-    )
+    fields = ["blob", "upload_state", "malware_detection_info", *values]
+    if not keep_timestamp:
+        fields.append("updated_at")
+    item.save(update_fields=fields)
 
 
 def attach_generated_content(item, content, *, from_template=False, **values):

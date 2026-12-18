@@ -41,11 +41,11 @@ from drf_spectacular.utils import (
     extend_schema_view,
     inline_serializer,
 )
+from drf_standardized_errors.openapi_serializers import ErrorResponse429Serializer
 from lasuite.drf.models.choices import (
     PRIVILEGED_ROLES,
     LinkReachChoices,
 )
-from lasuite.malware_detection import malware_detection
 from lasuite.oidc_login.decorators import refresh_oidc_access_token
 from rest_framework import response as drf_response
 from rest_framework import status, viewsets
@@ -55,7 +55,7 @@ from rest_framework_api_key.permissions import HasAPIKey
 
 from core import enums, models
 from core.entitlements import get_entitlements_backend
-from core.services import blobs
+from core.services import blob_sources, blobs, item_analyses
 from core.services.accesses import (
     batch_share_process_rows,
     synchronize_descendants_accesses,
@@ -977,7 +977,7 @@ class ItemViewSet(
         """Save a checked upload on its item, and move a content that has a hash to its blob."""
         file_size = head_response["ContentLength"]
         blob_context = (
-            blobs.uploaded_blob(upload_key, item.upload_hash, head_response)
+            blobs.uploaded_blob(upload_key, head_response, item.upload_hash)
             if item.upload_hash
             else contextlib.nullcontext()
         )
@@ -997,11 +997,9 @@ class ItemViewSet(
                 if blob:
                     # A known content has its analysis result already.
                     blobs.attach(item, blob, mimetype=mimetype, size=file_size)
-                    transaction.on_commit(lambda: default_storage.delete(upload_key), robust=True)
+                    blob_sources.discard_upload(item, upload_key, head_response)
                 else:
-                    transaction.on_commit(
-                        lambda: malware_detection.analyse_file(item.file_key, item_id=item.id)
-                    )
+                    item_analyses.start(item)
                     item.save(update_fields=["upload_state", "mimetype", "size"])
         except blobs.ContentMismatch as error:
             self._reject_upload(item, "file_hash_mismatch", mimetype=mimetype, size=file_size)
@@ -2771,6 +2769,9 @@ class ItemVersionViewSet(
     GET /api/v1.0/items/<resource_id>/versions/
         Return the versions of the item, the most recent first
 
+    POST /api/v1.0/items/<resource_id>/versions/<version_id>/analyse/
+        Request an antivirus scan if the content has no verdict
+
     POST /api/v1.0/items/<resource_id>/versions/<version_id>/restore/
         Make the content of the version the content of the item again
 
@@ -2829,6 +2830,32 @@ class ItemVersionViewSet(
                 code="version_is_current",
             )
         instance.delete()
+
+    @extend_schema(
+        request=None,
+        responses={
+            200: None,
+            202: None,
+            429: ErrorResponse429Serializer,
+        },
+    )
+    @drf.decorators.action(detail=True, methods=["post"])
+    def analyse(self, request, *args, **kwargs):
+        """Request a scan for a version without a verdict."""
+        version = self.get_object()
+        with blobs.locked(models.Blob.objects.filter(pk=version.blob_id)) as blob:
+            if blob is None or not self.get_queryset().filter(pk=version.pk).exists():
+                raise drf.exceptions.NotFound()
+            if blob.upload_state in blobs.VERDICTS:
+                return drf_response.Response(status=status.HTTP_200_OK)
+            if blob.analysis_id is None:
+                if blob.analysis_started_at:
+                    # An inconclusive result must not allow a tight loop of scan requests.
+                    wait = 60 - (timezone.now() - blob.analysis_started_at).total_seconds()
+                    if wait > 0:
+                        raise drf.exceptions.Throttled(wait=wait)
+                blobs.reanalyse(blob)
+            return drf_response.Response(status=status.HTTP_202_ACCEPTED)
 
     @extend_schema(request=None, responses=serializers.ItemSerializer)
     @drf.decorators.action(detail=True, methods=["post"])

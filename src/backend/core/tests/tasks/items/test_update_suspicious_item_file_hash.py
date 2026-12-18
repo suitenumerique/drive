@@ -1,13 +1,14 @@
 """Test the update_suspicious_item_file_hash task"""
 
 from io import BytesIO
+from unittest import mock
 
 from django.core.files.storage import default_storage
 
 import pytest
 
 from core.factories import BlobFactory, ItemFactory
-from core.models import ItemTypeChoices, ItemUploadStateChoices
+from core.models import Item, ItemTypeChoices, ItemUploadStateChoices
 from core.tasks.item import update_suspicious_item_file_hash
 
 pytestmark = pytest.mark.django_db
@@ -58,4 +59,20 @@ def test_update_suspicious_item_file_hash_item_with_blob():
     update_suspicious_item_file_hash(item.id)
 
     item.refresh_from_db()
+    assert item.malware_detection_info == {}
+
+
+def test_update_suspicious_item_file_hash_during_migration():
+    """A task already reading an item key must leave the new blob diagnostic intact."""
+    item = ItemFactory(type="file", filename="old.txt", update_upload_state="suspicious")
+    default_storage.save(item.file_key, BytesIO(b"old"))
+
+    def migrate(*_args):
+        Item.objects.filter(pk=item.pk).update(blob=BlobFactory(), malware_detection_info={})
+        return mock.Mock(hexdigest=lambda: "old")
+
+    with mock.patch("core.tasks.item.hashlib.file_digest", side_effect=migrate):
+        update_suspicious_item_file_hash(item.pk)
+    item.refresh_from_db()
+    assert item.blob_id
     assert item.malware_detection_info == {}

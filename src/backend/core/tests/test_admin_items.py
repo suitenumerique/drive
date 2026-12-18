@@ -696,3 +696,18 @@ def test_admin_items_change_keeps_a_content_saved_during_the_request(client):
     assert item.blob.hash == hashlib.sha256(new_content).hexdigest()
     assert item.size == len(new_content)
     assert item.versions.first().blob == item.blob
+
+
+def test_admin_items_scan_state_after_migration():
+    """A stale form should warn the admin and preserve the verdict of the blob."""
+    item = _create_analyzing_item()
+    models.Item.objects.filter(pk=item.pk).update(blob=factories.BlobFactory())
+    item.upload_state = models.ItemUploadStateChoices.READY
+    instance = ItemAdmin(models.Item, admin.site)
+    with mock.patch.object(instance, "message_user") as message:
+        instance.save_model(
+            RequestFactory().post("/"), item, mock.Mock(changed_data=["upload_state"]), True
+        )
+    assert "scan state did not change" in str(message.call_args.args[1])
+    item.refresh_from_db()
+    assert item.upload_state == models.ItemUploadStateChoices.ANALYZING

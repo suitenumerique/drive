@@ -9,6 +9,7 @@ from os.path import splitext
 
 from django.conf import settings
 from django.core.files.storage import default_storage
+from django.db import transaction
 from django.utils import timezone
 
 import boto3
@@ -16,11 +17,31 @@ import botocore
 from lasuite.malware_detection.models import MalwareDetection
 
 from core.api.utils import sanitize_filename
-from core.models import Item, ItemTypeChoices, ItemUploadStateChoices
+from core.models import BlobSource, Item, ItemTypeChoices, ItemUploadStateChoices
+from core.services import blob_migration, blob_sources, item_storage
 
 from drive.celery_app import app
 
 logger = logging.getLogger(__name__)
+
+
+@app.task(
+    autoretry_for=(blob_migration.MigrationBusy,),
+    max_retries=None,
+    retry_backoff=30,
+    retry_backoff_max=300,
+    retry_jitter=False,
+)
+def migrate_selected_files(item_ids, retry_changed=False):
+    """Run one confirmed batch, even when a previous batch still holds the lock."""
+    blob_migration.run(item_ids, len(item_ids), retry_changed=retry_changed)
+
+
+@app.task
+def cleanup_selected_sources(source_ids):
+    """Recheck only the confirmed sources, preserving the grace period."""
+    for source_id in source_ids:
+        blob_sources.cleanup(source_id, retry_changed=True)
 
 
 @app.task
@@ -61,21 +82,35 @@ def process_item_purge(item_id):
 
     # Get descendants, leaf first. Don't burst memory
     for item in Item.objects.filter(path__descendants=root.path).order_by("-path").iterator():
-        # Other items can use the object of a blob: only the garbage collector deletes it.
-        if item.type == ItemTypeChoices.FILE and item.blob_id is None and item.file_key:
+        _purge_item(item)
+
+
+@transaction.atomic
+def _purge_item(item):
+    """Serialize removal of the source key with a migration or a rename."""
+    try:
+        item.refresh_from_db(from_queryset=Item.objects.select_for_update())
+    except Item.DoesNotExist:
+        # A concurrent purge already removed this descendant.
+        return
+    if item.type == ItemTypeChoices.FILE:
+        if item.blob_id is None:
             try:
                 default_storage.delete(item.file_key)
             except FileNotFoundError:
-                # File already absent from storage: ignore and continue
                 pass
-
-            # Drop any malware detection record so the analysis is not relaunched
             MalwareDetection.objects.filter(path=item.file_key).delete()
-
-        item.delete()
+        else:
+            # A purged file can no longer resume its history import.
+            pending = BlobSource.objects.filter(item_id=item.pk, delete_after__isnull=True)
+            pending.filter(issue=BlobSource.Issue.MISSING).delete()
+            # Changed sources still require an explicit identity check after the grace period.
+            pending.update(delete_after=blob_sources.deadline())
+    item.delete()
 
 
 @app.task
+@transaction.atomic
 def rename_file(item_id, new_title):
     """Rename the file of an item. Update the filename and then rename the file on storage."""
 
@@ -84,7 +119,7 @@ def rename_file(item_id, new_title):
         return
 
     try:
-        item = Item.objects.get(id=item_id)
+        item = Item.objects.select_for_update().get(id=item_id)
     except Item.DoesNotExist:
         logger.error("Item %s does not exist", item_id)
         return
@@ -112,28 +147,8 @@ def rename_file(item_id, new_title):
     item.filename = new_filename
     item.save(update_fields=["filename", "updated_at"])
 
-    if item.blob_id is not None:
-        # The key of a blob has no filename: nothing moves in the storage.
-        return
-
-    to_file_key = item.file_key
-
-    s3_client = default_storage.connection.meta.client
-
-    s3_client.copy_object(
-        Bucket=default_storage.bucket_name,
-        CopySource={
-            "Bucket": default_storage.bucket_name,
-            "Key": from_file_key,
-        },
-        Key=to_file_key,
-        MetadataDirective="COPY",
-    )
-
-    s3_client.delete_object(
-        Bucket=default_storage.bucket_name,
-        Key=from_file_key,
-    )
+    if item.blob_id is None:
+        item_storage.rename(item, from_file_key)
 
 
 @app.task
@@ -157,8 +172,13 @@ def update_suspicious_item_file_hash(item_id):
     with default_storage.open(item.file_key, "rb") as file:
         file_hash = hashlib.file_digest(file, "sha256").hexdigest()
 
-    item.malware_detection_info.update({"file_hash": file_hash})
-    item.save(update_fields=["malware_detection_info"])
+    # The file can get another verdict or migrate during the read.
+    Item.objects.filter(
+        pk=item.pk,
+        blob__isnull=True,
+        upload_state=ItemUploadStateChoices.SUSPICIOUS,
+        malware_detection_info=item.malware_detection_info,
+    ).update(malware_detection_info={**item.malware_detection_info, "file_hash": file_hash})
 
 
 @app.task(bind=True, max_retries=10)

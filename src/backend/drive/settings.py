@@ -1204,7 +1204,12 @@ class Base(Configuration):
             environ_name="SPECTACULAR_SETTINGS_ENABLE_DJANGO_DEPLOY_CHECK",
         ),
         "COMPONENT_SPLIT_REQUEST": True,
-        "ENUM_NAME_OVERRIDES": {"UploadStateEnum": "core.models.ItemUploadStateChoices"},
+        "ENUM_NAME_OVERRIDES": {
+            "TypeEnum": "core.models.ItemTypeChoices",
+            "UploadStateEnum": "core.models.ItemUploadStateChoices",
+            "ClientErrorEnum": "drf_standardized_errors.openapi_serializers.ClientErrorEnum",
+            "ErrorCode429Enum": "drf_standardized_errors.openapi_serializers.ErrorCode429Enum",
+        },
         # OTHER SETTINGS
         "SWAGGER_UI_DIST": "SIDECAR",  # shorthand to use the sidecar instead
         "SWAGGER_UI_FAVICON_HREF": "SIDECAR",
@@ -1230,6 +1235,21 @@ class Base(Configuration):
         False, environ_name="BLOB_STORAGE_ENABLED", environ_prefix=None
     )
     BLOB_GC_SCHEDULE = values.Value(None, environ_name="BLOB_GC_SCHEDULE", environ_prefix=None)
+    BLOB_MIGRATION_SCHEDULE = values.Value(
+        None, environ_name="BLOB_MIGRATION_SCHEDULE", environ_prefix=None
+    )
+    BLOB_MIGRATION_PILOT_ENABLED = values.BooleanValue(
+        False, environ_name="BLOB_MIGRATION_PILOT_ENABLED", environ_prefix=None
+    )
+    BLOB_MIGRATION_GRACE_HOURS = values.PositiveIntegerValue(
+        168, environ_name="BLOB_MIGRATION_GRACE_HOURS", environ_prefix=None
+    )
+    BLOB_SOURCE_CONDITIONAL_DELETE = values.BooleanValue(
+        True, environ_name="BLOB_SOURCE_CONDITIONAL_DELETE", environ_prefix=None
+    )
+    BLOB_SOURCE_CLEANUP_SCHEDULE = values.Value(
+        None, environ_name="BLOB_SOURCE_CLEANUP_SCHEDULE", environ_prefix=None
+    )
     # Hours between the mark of a blob without a reference and its deletion.
     BLOB_GC_GRACE_HOURS = values.PositiveIntegerValue(
         168, environ_name="BLOB_GC_GRACE_HOURS", environ_prefix=None

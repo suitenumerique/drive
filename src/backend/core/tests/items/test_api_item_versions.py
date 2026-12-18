@@ -1,8 +1,10 @@
 """Tests for the versions of an item in the API."""
 
 from datetime import timedelta
+from unittest import mock
 
 from django.conf import settings
+from django.utils import timezone
 
 import pytest
 from rest_framework.test import APIClient
@@ -538,3 +540,62 @@ def test_api_item_versions_retrieve_and_update_not_allowed():
     assert client.put(url, {}).status_code == 405
     assert client.patch(url, {}).status_code == 405
     assert client.post(f"/api/v1.0/items/{item.id!s}/versions/", {}).status_code == 405
+
+
+@pytest.mark.parametrize("attempts", [0, 5])
+def test_api_item_versions_analyse(attempts, django_capture_on_commit_callbacks):
+    """A reader should be able to request one scan after automatic attempts run out."""
+    user = factories.UserFactory()
+    item, first, _ = _file_with_versions(users=[(user, "reader")])
+    models.Blob.objects.filter(pk=first.blob_id).update(
+        upload_state=None, analysis_attempts=attempts
+    )
+    client = _client(user)
+    path = f"/api/v1.0/items/{item.pk}/versions/{first.pk}/analyse/"
+    with (
+        mock.patch.object(blobs.malware_detection, "analyse_file") as scan,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        assert client.get(path).status_code == 405
+        assert client.post(path).status_code == 202
+        assert client.post(path).status_code == 202
+    first.blob.refresh_from_db()
+    scan.assert_called_once_with(first.blob.file_key, analysis_id=str(first.blob.analysis_id))
+    assert first.blob.analysis_attempts == 1
+    assert first.blob.upload_state == models.ItemUploadStateChoices.ANALYZING
+
+
+def test_api_item_versions_analyse_cooldown():
+    """Readers should wait a minute between inconclusive scans of the same blob."""
+    user = factories.UserFactory()
+    item, first, _ = _file_with_versions(users=[(user, "reader")])
+    client = _client(user)
+    path = f"/api/v1.0/items/{item.pk}/versions/{first.pk}/analyse/"
+    blob = models.Blob.objects.filter(pk=first.blob_id)
+    blob.update(upload_state=None, analysis_started_at=timezone.now())
+    response = client.post(path)
+    assert response.status_code == 429
+    assert response.json()["type"] == "client_error"
+    assert response.json()["errors"][0]["code"] == "throttled"
+    assert 0 < int(response["Retry-After"]) <= 60
+    assert blob.get().analysis_id is None
+    blob.update(analysis_started_at=timezone.now() - timedelta(minutes=1))
+    assert client.post(path).status_code == 202
+    assert blob.get().analysis_id is not None
+
+
+def test_api_item_versions_analyse_permissions():
+    """The API should check the role and the version before returning the verdict."""
+    user = factories.UserFactory()
+    item, first, _ = _file_with_versions(users=[(user, "reader")])
+    other, another, _ = _file_with_versions(link_reach="authenticated", link_role="editor")
+    client = _client(user)
+    assert (
+        client.post(f"/api/v1.0/items/{other.pk}/versions/{another.pk}/analyse/").status_code == 403
+    )
+    assert (
+        client.post(f"/api/v1.0/items/{item.pk}/versions/{another.pk}/analyse/").status_code == 404
+    )
+    assert client.post(f"/api/v1.0/items/{item.pk}/versions/{first.pk}/analyse/").status_code == 200
+    first.blob.refresh_from_db()
+    assert first.blob.analysis_id is None

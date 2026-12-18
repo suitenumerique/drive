@@ -47,22 +47,16 @@ the following command inside your docker container:
   use blobs also continue to use them.
   The browser sends the `x-amz-checksum-sha256` request header with each
   upload. Before you set `BLOB_STORAGE_ENABLED`, make sure that the CORS
-  configuration of the bucket allows this header.
+  configuration of the bucket allows this header. Also test conditional
+  deletion on a temporary upload. Uploads with a hash use it even before
+  migration starts. If storage rejects the request, temporary objects
+  remain until cleanup succeeds.
   The browser uses WebAssembly to compute the hash.
   If the frontend has a Content Security Policy, allow `'wasm-unsafe-eval'`
   in `script-src` and test an upload before enabling blob storage.
   The default quota calculation includes previous versions.
   Check [how Drive counts file contents](docs/entitlements.md#local-backend)
   before you import existing files.
-  Schedule `retry_blob_analyses` with `BLOB_ANALYSIS_RETRY_SCHEDULE` or a cron
-  job. It retries scans without a verdict for current and previous versions.
-  By default it waits 60 minutes between attempts and stops after five attempts
-  per blob, including the first scan. It skips blobs that were never scanned.
-  A file that was already ready stays accessible.
-  The file action in the Django admin only retries the current content.
-  For [historical content](docs/architecture/blobs.md#share-a-verdict-across-files)
-  without a verdict, increase the retry limit.
-  The version stays unavailable for download and restoration until it has a usable verdict.
   To override a shared verdict, staff need the usual file or malware detection
   permission and the additional `core.change_blob` permission.
   This applies to the entire selection if it includes a shared verdict.
@@ -83,6 +77,89 @@ the following command inside your docker container:
   It marks blobs that no file or version references.
   A later run deletes them if they still have no references after
   `BLOB_GC_GRACE_HOURS` (168 by default).
+- Before the first upgrade to this release, pause uploads, office saves,
+  manual scans and renames, even if blob storage stays disabled.
+  Let pending writes finish. Wait for old scan tasks and their results
+  before new workers process renames. A rename can otherwise discard
+  a result for the old key without scheduling a new scan.
+  Apply migration 0044 and upgrade all web instances and workers before
+  you resume these operations.
+- Schedule `retry_blob_analyses` even if blob storage is disabled. Use
+  `BLOB_ANALYSIS_RETRY_SCHEDULE` with Celery beat or run the command from
+  cron. Neither runs by default. This is required to recover a scan lost
+  during publication or a scanner response missing its identifiers.
+  The command waits 60 minutes between attempts by default. It stops after
+  five attempts per file write or blob, including the first scan. It skips
+  active detections and blobs that were never scanned. For stuck detections,
+  use `check_analysis_pending` or `reschedule_processing_analysis` according
+  to the detection state. Schedule the latter to recover detections stuck
+  in processing for three days by default.
+  An outstanding scan on an item key prevents migration.
+  A file that was already ready stays accessible.
+  The file action in the Django admin only retries the current content.
+  To start the first scan of a [past version](docs/architecture/blobs.md#share-a-verdict-across-files),
+  use the version API described below.
+  Increase `--attempts` only to retry scans that reached the limit.
+  The version stays unavailable for download and restoration until it has a usable verdict.
+- Before migrating existing files, verify that storage supports listing,
+  reading and copying object versions.
+  On Amazon S3, migration requires `s3:ListBucketVersions` on the bucket
+  and `s3:GetObjectVersion` on the source objects.
+  Cleanup requires `s3:DeleteObjectVersion` to delete specific versions.
+  Check the size of each revision, including past versions.
+  On Amazon S3, a single `CopyObject` request
+  supports up to 5 GB. Plan a separate transfer for larger revisions.
+  Run migration jobs with a session-bound PostgreSQL connection
+  for the advisory lock. Apply core migrations through 0045 first.
+- For a pilot, set `BLOB_MIGRATION_PILOT_ENABLED=True` on web and workers.
+  Confirm the files in the Django admin or use
+  `python manage.py migrate_items_to_blobs --item-id=<uuid>` with one
+  `--item-id` per file. The first migrated file requires compatible services
+  even if new uploads still use item keys. There is no automatic rollback.
+  The admin shows the first 100 eligible entries and the total count.
+  Selecting all pages without a filter can migrate every eligible file
+  even in pilot mode. Check the total before you confirm.
+  Confirmation queues the full selection in batches of up to 100.
+  If the selection changes, review it again. Include a real cleanup of disposable
+  files on the target storage in the pilot.
+- After checking the pilot, enable `BLOB_STORAGE_ENABLED` for bulk migration.
+  Start with `migrate_items_to_blobs --limit=10`. Check the outcome per file
+  before setting `BLOB_MIGRATION_SCHEDULE`. Busy files wait for a later run.
+  The default limit is 1,000 files per run, including failures and deferrals.
+  Reload open pages after migration to get the new media URLs.
+  A run can resume an interrupted history import after a new edit.
+  Each run attempts up to 100 past versions per file by default. Change
+  this limit with `--versions-per-item`. The initial inventory still lists
+  all versions. A partial result reports pending, missing or changed
+  sources. Later runs resume pending copies and skip missing or changed
+  objects. After checking the source, use `--item-id=<uuid> --retry-changed`
+  to repeat the identity check for that file. In the Django admin, filter
+  items by incomplete history and select **Retry history import for selected
+  files**. This action requires permission to change items.
+- The migration imports available S3 versions under each item prefix and
+  skips delete markers. Previous versions count towards quota. To request
+  a missing verdict, a user with a role on the item can send
+  `POST /api/v1.0/items/{item_id}/versions/{version_id}/analyse/`.
+  A 202 means the scan is pending. A 200 means a verdict exists. Check
+  `blob_upload_state` in the version list before downloading or restoring.
+  After an inconclusive scan, a request within 60 seconds of the start
+  of that scan returns 429. Wait for the interval in `Retry-After`.
+- Review backups and source retention before scheduling `cleanup_blob_sources`
+  with `BLOB_SOURCE_CLEANUP_SCHEDULE`. It permanently deletes the imported
+  object versions after `BLOB_MIGRATION_GRACE_HOURS` (168 by default).
+  Changes to this setting apply only to future imports.
+  By default, each cleanup run attempts up to 1,000 deletions.
+  It also retries failed deletions of temporary uploads for new files.
+  The blob garbage collector has an independent grace period.
+  Cleanup deletes immutable revisions by version ID.
+  It uses `If-Match` on mutable keys by default.
+  Check the command summary for storage errors. Use `--retry-changed` to
+  recheck mismatches after investigation. Superusers can also select
+  individual sources in the Django admin and use **Retry cleanup of
+  selected sources**. The grace period applies even after a file purge.
+  Disable
+  `BLOB_SOURCE_CONDITIONAL_DELETE` only if storage lacks support and you
+  can exclude all concurrent writes between the identity check and deletion.
 
 ## [v1.2.0] - 2026-12-02
 

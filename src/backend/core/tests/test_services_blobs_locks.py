@@ -7,6 +7,8 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.db import connection, transaction
 
 import pytest
@@ -15,9 +17,11 @@ from rest_framework.test import APIClient
 
 from core import factories, models
 from core.malware_detection import malware_detection_callback
-from core.services import blobs
+from core.services import blob_migration, blobs, item_analyses
+from core.tasks.item import rename_file
 from wopi.services.access import AccessUserItemService
 from wopi.services.lock import LockService
+from wopi.viewsets import WopiViewSet
 
 # Each thread has its connection: the data must be committed for the other one to read it.
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -224,3 +228,68 @@ def test_services_blobs_locks_restore_during_the_result_of_the_content():
     item.refresh_from_db()
     assert item.blob == current_blob
     assert item.upload_state == models.ItemUploadStateChoices.READY
+
+
+def _legacy_file():
+    """Give a ready file a unique object in the shared bucket."""
+    item = factories.ItemFactory(type="file", filename="old.txt", update_upload_state="ready")
+    default_storage.save(item.file_key, ContentFile(secrets.token_bytes(32)))
+    return item
+
+
+def test_migration_skips_locked_item_and_overlapping_batch(settings):
+    """An uncommitted write should defer migration."""
+    settings.BLOB_STORAGE_ENABLED = True
+    item = _legacy_file()
+    with (
+        ThreadPoolExecutor(max_workers=1) as executor,
+        mock.patch.object(blobs.malware_detection, "analyse_file"),
+    ):
+        with transaction.atomic():
+            locked = models.Item.objects.select_for_update().get(pk=item.pk)
+            item_analyses.start(locked)
+            _run(executor, lambda: blob_migration.run(None, 1)).result(timeout=10)
+            assert models.BlobMigration.objects.get().status == "deferred"
+        with blob_migration._batch_lock():  # pylint: disable=protected-access
+            with pytest.raises(blob_migration.MigrationBusy):
+                _run(executor, lambda: blob_migration.run(None, 1)).result(timeout=10)
+
+
+@pytest.mark.parametrize("operation", ["wopi", "celery"])
+def test_migration_rename_waits_for_attachment(operation):
+    """A rename should use the latest storage reference after migration."""
+    item = _legacy_file()
+    key = item.file_key
+
+    def rename():
+        if operation == "wopi":
+            WopiViewSet._save_new_filename(item, "new.txt", "new")  # pylint: disable=protected-access
+        else:
+            rename_file(item.pk, "new")
+
+    attached, release = threading.Event(), threading.Event()
+
+    def migrate():
+        with transaction.atomic():
+            blob_migration.move_item_to_blob(models.Item.objects.get(pk=item.pk))
+            attached.set()
+            release.wait(timeout=15)
+
+    with (
+        ThreadPoolExecutor(max_workers=2) as executor,
+        mock.patch.object(blobs.malware_detection, "analyse_file"),
+    ):
+        migration = _run(executor, migrate)
+        assert attached.wait(timeout=10)
+        result = _run(executor, rename)
+        try:
+            _wait_for_a_blocked_connection()
+        finally:
+            release.set()
+        migration.result(timeout=10)
+        result.result(timeout=10)
+    item.refresh_from_db()
+    assert item.blob_id
+    assert item.filename == "new.txt"
+    assert default_storage.exists(key)
+    assert not default_storage.exists(f"{item.key_base}/new.txt")

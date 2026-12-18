@@ -1,0 +1,39 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block content %}
+{% if cleanup %}
+  <p>{% blocktranslate %}Eligible sources: {{ count }}.{% endblocktranslate %}</p>
+  <p>{% translate "This permanently deletes the selected S3 objects if their identity still matches the recorded source. Drive checks the cleanup deadline again before deletion." %}</p>
+  <p>{% translate "Confirmation queues the cleanup. Refresh the source list to check progress. Drive removes each entry when it deletes the object or confirms its absence." %}</p>
+{% else %}
+  {% if pilot_warning %}
+    <ul class="messagelist">
+      <li class="warning">{% translate "Pilot mode does not limit the selection. You selected all pages. Without a filter, this can include every eligible file in Drive. Check the total before you confirm." %}</li>
+    </ul>
+  {% endif %}
+  <p>{% blocktranslate %}Eligible files: {{ count }}. Current size: {{ size }}.{% endblocktranslate %}</p>
+  <p>{% translate "Older S3 versions also count towards quota. Drive will defer files open in an editor or under analysis." %}</p>
+  {% if action == "retry_blob_import" %}
+    <p>{% translate "Drive will recheck sources that changed and resume pending imports. Missing sources stay excluded." %}</p>
+  {% endif %}
+{% endif %}
+{% if count > preview|length %}
+  <p>{% blocktranslate with shown=preview|length %}Showing the first {{ shown }} entries. Confirmation applies to all {{ count }} eligible entries.{% endblocktranslate %}</p>
+{% endif %}
+<ul>
+  {% for pk, label, detail in preview %}
+    <li>{{ label }} ({{ pk }}){% if cleanup and detail %} ({{ detail }}){% endif %}</li>
+  {% endfor %}
+</ul>
+<form method="post">
+  {% csrf_token %}
+  {% for pk in selected %}
+    <input type="hidden" name="{{ action_checkbox_name }}" value="{{ pk }}">
+  {% endfor %}
+  <input type="hidden" name="select_across" value="{{ across|yesno:'1,0' }}">
+  <input type="hidden" name="action" value="{{ action }}">
+  <input type="hidden" name="selection" value="{{ selection }}">
+  <input type="submit" name="apply" value="{{ title }}">
+  <a href=".">{% translate "Cancel" %}</a>
+</form>
+{% endblock %}

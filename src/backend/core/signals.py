@@ -61,12 +61,15 @@ def version_storage_changed(instance, origin=None, **kwargs):
 
 
 @receiver(signals.post_save, sender=models.Item)
-def file_post_save(sender, instance, **kwargs):  # pylint: disable=unused-argument
+def file_post_save(sender, instance, update_fields=None, **kwargs):  # pylint: disable=unused-argument
     """
     Asynchronous call to the document indexer at the end of the transaction.
     Note : Within the transaction we can have an empty content and a serialization
     error.
     """
+    # Migration keeps the original timestamp and indexes changed verdicts by file ID.
+    if update_fields and "blob" in update_fields and "updated_at" not in update_fields:
+        return
     transaction.on_commit(partial(trigger_batch_file_indexer, instance))
 
 

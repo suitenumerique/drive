@@ -1,4 +1,4 @@
-"""Start again the analyses of the blobs that got no result."""
+"""Retry scans of blobs and item keys that got no result."""
 
 from datetime import timedelta
 
@@ -10,13 +10,13 @@ from django.utils import timezone
 from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionStatus
 
 from core.models import Blob, Item, ItemVersion
-from core.services import blobs
+from core.services import blobs, item_analyses
 
 
 class Command(BaseCommand):
-    """Start a new analysis of the blobs whose last analysis gave no verdict."""
+    """Retry outstanding scans, including files still stored under item keys."""
 
-    help = "Start again the analyses of the blobs that got no result"
+    help = "Retry lost scans of blobs and files stored under item keys"
 
     def add_arguments(self, parser):
         """Add the delay and the number of attempts."""
@@ -30,11 +30,11 @@ class Command(BaseCommand):
             "--attempts",
             type=int,
             default=5,
-            help="Number of analyses of a blob before the command stops",
+            help="Maximum attempts per blob or file write, including the initial scan",
         )
 
     def handle(self, *args, **options):
-        """Start a new analysis of each blob that waits for one."""
+        """Retry lost item and blob scans after the configured delay."""
         cutoff = timezone.now() - timedelta(minutes=options["minutes"])
         analyses_in_progress = MalwareDetection.objects.filter(
             path=Concat(Value("blobs/"), OuterRef("hash")),
@@ -57,7 +57,7 @@ class Command(BaseCommand):
             .exclude(Exists(analyses_in_progress))
         )
 
-        count = 0
+        count = item_analyses.retry(cutoff, options["attempts"])
         for blob_id in list(waiting.values_list("pk", flat=True)):
             # Another process can give a result to the blob before the lock.
             with blobs.locked(waiting.filter(pk=blob_id)) as blob:
