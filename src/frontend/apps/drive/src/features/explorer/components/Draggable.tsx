@@ -8,25 +8,65 @@ type DraggableProps = {
   id: string;
   style?: React.CSSProperties;
   className?: string;
-};
-export const Draggable = (props: DraggableProps) => {
+  ref?: React.Ref<HTMLDivElement>;
+} & Omit<React.HTMLAttributes<HTMLDivElement>, "id" | "style" | "className">;
+
+export const Draggable = ({
+  disabled,
+  item,
+  children,
+  id,
+  style,
+  className,
+  ref,
+  onKeyDown,
+  "aria-describedby": ariaDescribedBy,
+  ...triggerProps
+}: DraggableProps) => {
   const { attributes, listeners, setNodeRef } = useDraggable({
-    id: props.id,
-    disabled: props.disabled,
+    id,
+    disabled,
     data: {
-      item: props.item,
+      item,
     },
   });
 
+  // A wrapping Tooltip passes its ref, handlers and aria-describedby to
+  // this div, which takes keyboard focus. It also clears tabIndex, so the
+  // drag one is set again. Its keydown only closes it, so it runs first.
+  const setRefs = (node: HTMLDivElement | null) => {
+    setNodeRef(node);
+    if (typeof ref === "function") {
+      ref(node);
+    } else if (ref) {
+      ref.current = node;
+    }
+  };
+
+  const describedBy = [ariaDescribedBy, attributes["aria-describedby"]]
+    .filter(Boolean)
+    .join(" ");
+
+  const handlers = {
+    ...triggerProps,
+    ...listeners,
+    onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+      onKeyDown?.(event);
+      listeners?.onKeyDown?.(event);
+    },
+  };
+
   return (
     <div
-      ref={setNodeRef}
-      {...listeners}
+      {...handlers}
       {...attributes}
-      className={props.className}
-      style={props.style}
+      ref={setRefs}
+      className={className}
+      style={style}
+      tabIndex={attributes.tabIndex}
+      aria-describedby={describedBy || undefined}
     >
-      {props.children}
+      {children}
     </div>
   );
 };

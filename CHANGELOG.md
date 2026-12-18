@@ -14,6 +14,7 @@ and this project adheres to
 
 ### Fixed
 
+- ♿️(frontend) show the full last-modified date from keyboard focus
 - 🐛(frontend) fix file icons that looked empty or smaller than folders
 - 🐛(backend) keep counting the request metrics after a worker dies
 - 🐛(backend) bound the broker calls of the celery queue metric
