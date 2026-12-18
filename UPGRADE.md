@@ -37,16 +37,46 @@ the following command inside your docker container:
     This also works during a rolling upgrade when older backends omit `X-Content-Type`.
     With ingress-nginx, disable `auth-keepalive` on both media routes or
     configure a compatible relay for the media headers.
-- The default quota calculation includes previous versions.
+- ⚠️ `BLOB_STORAGE_ENABLED` is off by default. Set it in a second step, when
+  all the instances (web, celery) and the media proxy run this release. After
+  the first blob, do not go back to an earlier release: it cannot read a blob,
+  and it deletes or replaces objects that many files share.
+  Turn off `BLOB_STORAGE_ENABLED` to stop using blobs for new uploads,
+  templates and conversions. Keep this release. Uploads that already have a
+  hash still finish on blobs. Copies and office saves of files that already
+  use blobs also continue to use them.
+  The browser sends the `x-amz-checksum-sha256` request header with each
+  upload. Before you set `BLOB_STORAGE_ENABLED`, make sure that the CORS
+  configuration of the bucket allows this header.
+  The browser uses WebAssembly to compute the hash.
+  If the frontend has a Content Security Policy, allow `'wasm-unsafe-eval'`
+  in `script-src` and test an upload before enabling blob storage.
+  The default quota calculation includes previous versions.
   Check [how Drive counts file contents](docs/entitlements.md#local-backend)
   before you import existing files.
+  Schedule `retry_blob_analyses` with `BLOB_ANALYSIS_RETRY_SCHEDULE` or a cron
+  job. It retries scans without a verdict for current and previous versions.
+  By default it waits 60 minutes between attempts and stops after five attempts
+  per blob, including the first scan. It skips blobs that were never scanned.
+  A file that was already ready stays accessible.
+  The file action in the Django admin only retries the current content.
+  For [historical content](docs/architecture/blobs.md#share-a-verdict-across-files)
+  without a verdict, increase the retry limit.
+  The version stays unavailable for download and restoration until it has a usable verdict.
   To override a shared verdict, staff need the usual file or malware detection
   permission and the additional `core.change_blob` permission.
   This applies to the entire selection if it includes a shared verdict.
-- Give Drive read, write and delete access to `blobs/`.
-  On versioned buckets, use a [separate rule for blobs](docs/architecture/blobs.md#expire-noncurrent-blob-versions)
-  to expire only noncurrent versions under `blobs/`.
-  Never expire current blobs or include `item/` in this rule.
+- Before enabling blob storage, reserve `blob-uploads/` for temporary uploads.
+  Give Drive read, write and delete access to both `blob-uploads/` and `blobs/`.
+  On Amazon S3, also grant Drive `s3:ListBucket` on the bucket.
+  Without it, [HeadObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadObject.html)
+  returns 403 instead of 404 for a missing object, which can prevent upload completion.
+  Add a [bucket lifecycle rule](docs/architecture/blobs.md#expire-temporary-uploads)
+  for `blob-uploads/` only.
+  On a versioned bucket, expire both current and noncurrent temporary uploads.
+  Add a [separate rule for blobs](docs/architecture/blobs.md#expire-noncurrent-blob-versions)
+  to expire only noncurrent versions under `blobs/` on that bucket.
+  Never expire current blobs or include `item/` in either rule.
 - Schedule `gc_unreferenced_blobs` with Celery Beat
   (`BLOB_GC_SCHEDULE="15 2 * * *"`, for example) or a cron job.
   By default, the command has no schedule.

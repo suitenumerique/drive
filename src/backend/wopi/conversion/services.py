@@ -10,6 +10,7 @@ from django.utils.translation import gettext as _
 from core import models
 from core.api.utils import detect_mimetype
 from core.models import Item
+from core.services import blobs
 from core.utils.item_title import manage_unique_title
 from wopi.conversion.backends.onlyoffice import OnlyOfficeConversionBackend
 from wopi.conversion.exceptions import (
@@ -127,7 +128,7 @@ def perform_conversion(source_item, placeholder, user):
     """Run the OnlyOffice conversion and attach the result to the placeholder.
 
     Called from the celery task. The network call to OnlyOffice happens outside
-    of any DB transaction; only the final READY update is wrapped in one.
+    of any DB transaction. The blob service schedules a scan after commit.
     """
     target_extension, client_options = _validate_conversion(source_item, user)
     source_url = build_source_url(source_item, user)
@@ -141,6 +142,12 @@ def perform_conversion(source_item, placeholder, user):
         filename=placeholder.filename,
     )
     converted_file.seek(0)
+
+    if settings.BLOB_STORAGE_ENABLED:
+        # The blob gives the state of the placeholder: a known content has its verdict.
+        # Other files can use the object of a blob: only the garbage collector deletes it.
+        blobs.attach_generated_content(placeholder, converted_file.read(), mimetype=mimetype)
+        return placeholder
 
     default_storage.save(placeholder.file_key, converted_file)
     try:

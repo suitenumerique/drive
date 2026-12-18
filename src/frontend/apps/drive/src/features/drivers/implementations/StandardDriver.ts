@@ -1,3 +1,4 @@
+import { createSHA256 } from "hash-wasm";
 import { fetchAPI } from "@/features/api/fetchApi";
 import {
   Driver,
@@ -395,6 +396,7 @@ export class StandardDriver extends Driver {
     file: File;
     filename: string;
     uploadAcl?: string;
+    hashContent?: boolean;
     progressHandler?: (progress: number) => void;
   }): { promise: Promise<Item>; abort: () => Promise<void> } {
     let abortUpload: (() => void) | undefined;
@@ -408,7 +410,20 @@ export class StandardDriver extends Driver {
     };
 
     const promise = (async () => {
-      const { parentId, file, uploadAcl, progressHandler, ...rest } = data;
+      const { parentId, file, uploadAcl, hashContent, progressHandler, ...rest } =
+        data;
+      // Reserve the first 10% for hashing and the last 10% for upload-ended.
+      const hashShare = hashContent ? 10 : 0;
+      let lastProgress = 0;
+      const uploadHash = hashContent
+        ? await hashFile(file, () => aborted, (bytesRead) => {
+            const progress = Math.floor((bytesRead / file.size) * hashShare);
+            if (progress > lastProgress) {
+              lastProgress = progress;
+              progressHandler?.(progress);
+            }
+          })
+        : undefined;
       const url = parentId ? `items/${parentId}/children/` : `items/`;
       const response = await fetchAPI(
         url,
@@ -418,6 +433,7 @@ export class StandardDriver extends Driver {
             type: ItemType.FILE,
             ...rest,
             size: file.size,
+            upload_hash: uploadHash,
           }),
         },
         {
@@ -433,13 +449,8 @@ export class StandardDriver extends Driver {
         throw new DOMException("Upload cancelled", "AbortError");
       }
 
-      // We want the upload progress ( that goes from 0 to 100) to be proxied to the progress handler ( that goes from 0 to 95)
-      // So the progression indicator still shows leave a 5% gap before the upload-ended is called.
-      // We want to wait until the upload-ended endpoint is called.
       const progressHandlerProxy = (progress: number) => {
-        const proxyScale = 90;
-        const proxiedProgress = (progress * proxyScale) / 100;
-        progressHandler?.(proxiedProgress);
+        progressHandler?.(hashShare + (progress * (90 - hashShare)) / 100);
       };
 
       const upload = uploadFile(
@@ -447,6 +458,7 @@ export class StandardDriver extends Driver {
         file,
         uploadAcl,
         progressHandlerProxy,
+        uploadHash,
       );
       abortUpload = upload.abort;
 
@@ -619,7 +631,40 @@ const jsonToItem = (data: any): Item => {
 };
 
 /**
+ * Compute the SHA-256 of a file chunk by chunk, so a large file does not fill the memory.
+ * @param file The file to hash.
+ * @param isAborted Tells if the user cancelled the upload.
+ * @param onProgress Reports the number of bytes processed.
+ * @returns The hash in lowercase hexadecimal.
+ */
+export const hashFile = async (
+  file: File,
+  isAborted: () => boolean = () => false,
+  onProgress?: (bytesRead: number) => void,
+): Promise<string> => {
+  const hasher = (await createSHA256()).init();
+  const reader = file.stream().getReader();
+  let bytesRead = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (isAborted()) {
+      await reader.cancel();
+      throw new DOMException("Upload cancelled", "AbortError");
+    }
+    if (done) {
+      return hasher.digest("hex");
+    }
+    hasher.update(value);
+    bytesRead += value.byteLength;
+    onProgress?.(bytesRead);
+  }
+};
+
+const CHECKSUM_HEADER = "x-amz-checksum-sha256";
+
+/**
  * Upload a file, using XHR so we can report on progress through a handler.
+ * The hash of the file, when the driver computed it, goes in the checksum header.
  * @param url The URL to PUT the file to.
  * @param file The file to upload.
  * @param acl The ACL signed in the upload policy, absent when the policy signs none.
@@ -630,12 +675,20 @@ export const uploadFile = (
   file: File,
   acl: string | undefined,
   progressHandler: (progress: number) => void,
+  hash?: string,
 ): { promise: Promise<unknown>; abort: () => void } => {
   const xhr = new XMLHttpRequest();
   const promise = new Promise((resolve, reject) => {
     xhr.open("PUT", url);
     if (acl) {
       xhr.setRequestHeader("X-amz-acl", acl);
+    }
+    // The storage refuses an upload without a header that the policy signs.
+    const signedHeaders =
+      new URL(url).searchParams.get("X-Amz-SignedHeaders")?.split(";") ?? [];
+    if (hash && signedHeaders.includes(CHECKSUM_HEADER)) {
+      const bytes = hash.match(/../g)!.map((byte) => parseInt(byte, 16));
+      xhr.setRequestHeader(CHECKSUM_HEADER, btoa(String.fromCharCode(...bytes)));
     }
     xhr.setRequestHeader("Content-Type", file.type);
 

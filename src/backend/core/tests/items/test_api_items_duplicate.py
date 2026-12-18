@@ -2,6 +2,7 @@
 Test the item duplicate action API endpoint in drive's core app.
 """
 
+import secrets
 from unittest import mock
 
 from django.test import override_settings
@@ -9,7 +10,8 @@ from django.test import override_settings
 import pytest
 from rest_framework.test import APIClient
 
-from core import factories, models
+from core import entitlements, factories, models
+from core.services import blobs
 from core.tests.conftest import TEAM, USER, VIA
 
 pytestmark = pytest.mark.django_db
@@ -513,3 +515,96 @@ def test_api_items_duplicate_posthog_event(posthog_capture_mock):
     )
     properties = posthog_capture_mock.call_args.kwargs["properties"]
     assert properties.items() >= {"item_id": duplicated_item.id}.items()
+
+
+def _file_with_blob(user, blob_state=models.ItemUploadStateChoices.READY):
+    """Create a ready file attached to a blob."""
+    blob = factories.BlobFactory(upload_state=blob_state)
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        mimetype="text/plain",
+        filename="myfile.txt",
+        size=blob.size,
+        blob=blob,
+        users=[(user, "owner")],
+    )
+    return item, blob
+
+
+def test_api_items_duplicate_item_with_blob():
+    """The duplicate of a file attached to a blob should take this blob in the request,
+    without a task and without a copy."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    item, blob = _file_with_blob(user)
+
+    with mock.patch("core.tasks.item.duplicate_file.delay") as mock_delay:
+        response = client.post(f"/api/v1.0/items/{item.id!s}/duplicate/")
+
+    assert response.status_code == 201
+    mock_delay.assert_not_called()
+    assert response.json()["upload_state"] == models.ItemUploadStateChoices.READY
+    duplicated_item = models.Item.objects.get(id=response.json()["id"])
+    assert duplicated_item.blob == blob
+    assert duplicated_item.size == blob.size
+    assert duplicated_item.mimetype == "text/plain"
+    assert duplicated_item.filename == "myfile.txt"
+    assert duplicated_item.upload_state == models.ItemUploadStateChoices.READY
+    # The copy starts with its own history: the content that it took is its first version.
+    (version,) = duplicated_item.versions.all()
+    assert (version.rank, version.blob, version.author) == (0, blob, user)
+    assert not item.versions.exists()
+
+
+def test_api_items_duplicate_item_with_blob_in_analysis():
+    """The duplicate of a ready file whose blob has no verdict should wait for the analysis."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    # An editor keeps its file ready during the analysis of the content that it saved.
+    item, blob = _file_with_blob(user, blob_state=models.ItemUploadStateChoices.ANALYZING)
+
+    with mock.patch("core.tasks.item.duplicate_file.delay") as mock_delay:
+        response = client.post(f"/api/v1.0/items/{item.id!s}/duplicate/")
+
+    assert response.status_code == 201
+    mock_delay.assert_not_called()
+    duplicated_item = models.Item.objects.get(id=response.json()["id"])
+    assert duplicated_item.blob == blob
+    assert duplicated_item.upload_state == models.ItemUploadStateChoices.ANALYZING
+
+
+def test_api_items_duplicate_item_with_blob_content_saved_during_the_request():
+    """The duplicate should have the content and the size that the request read.
+    An editor that saves another content during the request does not change them."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    item, blob = _file_with_blob(user)
+    # The workers share the storage: no other test must use this content.
+    new_content = secrets.token_bytes(48)
+    can_upload = entitlements.get_entitlements_backend().can_upload
+
+    def save_content_then_check(*args, **kwargs):
+        """Save a new content, as an editor does, after the request read the file."""
+        with mock.patch.object(blobs.malware_detection, "analyse_file"):
+            blobs.write_item_content(models.Item.objects.get(pk=item.pk), new_content)
+        return can_upload(*args, **kwargs)
+
+    with mock.patch.object(
+        type(entitlements.get_entitlements_backend()),
+        "can_upload",
+        side_effect=save_content_then_check,
+    ):
+        response = client.post(f"/api/v1.0/items/{item.id!s}/duplicate/")
+
+    assert response.status_code == 201
+    item.refresh_from_db()
+    assert item.blob != blob
+    assert item.size == len(new_content)
+    duplicated_item = models.Item.objects.get(id=response.json()["id"])
+    assert duplicated_item.blob == blob
+    assert duplicated_item.size == blob.size
+    assert duplicated_item.upload_state == models.ItemUploadStateChoices.READY

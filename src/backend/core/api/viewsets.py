@@ -1,6 +1,7 @@
 """API endpoints"""
 # pylint: disable=too-many-lines
 
+import contextlib
 import json
 import logging
 import os
@@ -54,6 +55,7 @@ from rest_framework_api_key.permissions import HasAPIKey
 
 from core import enums, models
 from core.entitlements import get_entitlements_backend
+from core.services import blobs
 from core.services.accesses import (
     batch_share_process_rows,
     synchronize_descendants_accesses,
@@ -674,8 +676,15 @@ class ItemViewSet(
                 code="template_file_read_error",
             ) from e
 
+        mimetype = utils.detect_mimetype(template_content, item.filename)
         try:
-            default_storage.save(item.file_key, BytesIO(template_content))
+            if settings.BLOB_STORAGE_ENABLED:
+                # The blob gives the state of the item: a known content has its verdict.
+                blobs.attach_generated_content(
+                    item, template_content, from_template=True, mimetype=mimetype
+                )
+            else:
+                default_storage.save(item.file_key, BytesIO(template_content))
         except Exception as e:  # pylint: disable=broad-exception-caught
             logger.error(
                 "Error uploading template file to storage for item %s: %s",
@@ -689,10 +698,11 @@ class ItemViewSet(
                 code="storage_upload_error",
             ) from e
 
-        item.upload_state = models.ItemUploadStateChoices.READY
-        item.mimetype = utils.detect_mimetype(template_content, item.filename)
-        item.size = len(template_content)
-        item.save(update_fields=["upload_state", "mimetype", "size", "updated_at"])
+        if item.blob_id is None:
+            item.upload_state = models.ItemUploadStateChoices.READY
+            item.mimetype = mimetype
+            item.size = len(template_content)
+            item.save(update_fields=["upload_state", "mimetype", "size", "updated_at"])
 
         posthog_capture(
             "item_created_from_template",
@@ -730,6 +740,13 @@ class ItemViewSet(
         """Use the same admission check for root, child and external API uploads."""
         data = serializer.validated_data.copy()
         extension = data.pop("extension", None)
+        if (
+            not settings.BLOB_STORAGE_ENABLED
+            or extension
+            or data["type"] != models.ItemTypeChoices.FILE
+        ):
+            # Without a hash, the uploaded content stays under the key of the item.
+            data.pop("upload_hash", None)
         attributes = self.get_create_extra_attributes()
         if extension:
             source = models.ItemSourceChoices.TEMPLATE
@@ -956,6 +973,45 @@ class ItemViewSet(
 
         return self.get_response_for_queryset(queryset, with_ancestors_link_definition=True)
 
+    def _save_upload(self, item, upload_key, head_response, mimetype):
+        """Save a checked upload on its item, and move a content that has a hash to its blob."""
+        file_size = head_response["ContentLength"]
+        blob_context = (
+            blobs.uploaded_blob(upload_key, item.upload_hash, head_response)
+            if item.upload_hash
+            else contextlib.nullcontext()
+        )
+        try:
+            with blob_context as blob, transaction.atomic():
+                item = models.Item.objects.select_for_update().get(pk=item.pk)
+                if item.hard_deleted_at or item.ancestors_deleted_at:
+                    raise drf.exceptions.PermissionDenied()
+                if item.upload_state != models.ItemUploadStateChoices.PENDING:
+                    raise drf.exceptions.ValidationError(
+                        {"item": "This action is only available for items in PENDING state."},
+                        code="item_upload_state_not_pending",
+                    )
+                item.upload_state = models.ItemUploadStateChoices.ANALYZING
+                item.mimetype = mimetype
+                item.size = file_size
+                if blob:
+                    # A known content has its analysis result already.
+                    blobs.attach(item, blob, mimetype=mimetype, size=file_size)
+                    transaction.on_commit(lambda: default_storage.delete(upload_key), robust=True)
+                else:
+                    transaction.on_commit(
+                        lambda: malware_detection.analyse_file(item.file_key, item_id=item.id)
+                    )
+                    item.save(update_fields=["upload_state", "mimetype", "size"])
+        except blobs.ContentMismatch as error:
+            self._reject_upload(item, "file_hash_mismatch", mimetype=mimetype, size=file_size)
+            raise drf.exceptions.ValidationError(
+                detail="The file content does not match its hash.",
+                code="file_hash_mismatch",
+            ) from error
+
+        return item
+
     @drf.decorators.action(detail=True, methods=["post"], url_path="upload-ended")
     def upload_ended(self, request, *args, **kwargs):
         """
@@ -987,7 +1043,13 @@ class ItemViewSet(
 
         s3_client = default_storage.connection.meta.client
 
-        head_response = s3_client.head_object(Bucket=default_storage.bucket_name, Key=item.file_key)
+        # An item with a hash moves to a blob: the uploaded object is temporary.
+        upload_key = item.file_key
+        head_response = s3_client.head_object(
+            Bucket=default_storage.bucket_name,
+            Key=upload_key,
+            **({"ChecksumMode": "ENABLED"} if item.upload_hash else {}),
+        )
         file_size = head_response["ContentLength"]
 
         self._validate_uploaded_size(item, file_size)
@@ -1020,7 +1082,8 @@ class ItemViewSet(
                 code="file_type_not_allowed",
             )
 
-        if head_response["ContentType"] != mimetype:
+        # The proxy sends the mimetype of the item for a blob, not the one of the object.
+        if not item.upload_hash and head_response["ContentType"] != mimetype:
             logger.info(
                 "upload_ended: content type mismatch between object storage and item,"
                 " updating from %s to %s",
@@ -1049,22 +1112,7 @@ class ItemViewSet(
                     error.response["Error"]["Message"],
                 )
 
-        with transaction.atomic():
-            item = models.Item.objects.select_for_update().get(pk=item.pk)
-            if item.hard_deleted_at or item.ancestors_deleted_at:
-                raise drf.exceptions.PermissionDenied()
-            if item.upload_state != models.ItemUploadStateChoices.PENDING:
-                raise drf.exceptions.ValidationError(
-                    {"item": "This action is only available for items in PENDING state."},
-                    code="item_upload_state_not_pending",
-                )
-            item.upload_state = models.ItemUploadStateChoices.ANALYZING
-            item.mimetype = mimetype
-            item.size = file_size
-            item.save(update_fields=["upload_state", "mimetype", "size"])
-            transaction.on_commit(
-                lambda: malware_detection.analyse_file(item.file_key, item_id=item.id)
-            )
+        item = self._save_upload(item, upload_key, head_response, mimetype)
 
         serializer = self.get_serializer(item)
 
@@ -2369,7 +2417,13 @@ class ItemViewSet(
             # If the user cannot create files in the parent folder, then the
             # duplicated item must be created at the user's root
             parent = None
-        with transaction.atomic():
+        # The blob comes first, then the items: the result of an analysis locks in this order.
+        blob_context = (
+            blobs.locked(models.Blob.objects.filter(pk=item_to_duplicate.blob_id))
+            if item_to_duplicate.blob_id is not None
+            else contextlib.nullcontext()
+        )
+        with blob_context as blob, transaction.atomic():
             duplicated_item = models.Item.objects.create_child(
                 creator=user,
                 link_reach=None if parent else LinkReachChoices.RESTRICTED,
@@ -2393,11 +2447,18 @@ class ItemViewSet(
                     role=models.RoleChoices.OWNER,
                 )
 
-        # Then duplicate the file in async way
-        duplicate_file.delay(
-            item_to_duplicate_id=item_to_duplicate.id,
-            duplicated_item_id=duplicated_item.id,
-        )
+            if item_to_duplicate.blob_id is not None:
+                # Files with the same content share the object of a blob: nothing to copy.
+                # The copy takes now the content that the request read, with its size and
+                # its type: an editor can save another content at any time.
+                blobs.attach(duplicated_item, blob)
+
+        if item_to_duplicate.blob_id is None:
+            # Then duplicate the file in async way
+            duplicate_file.delay(
+                item_to_duplicate_id=item_to_duplicate.id,
+                duplicated_item_id=duplicated_item.id,
+            )
 
         posthog_capture("item_duplicate", user, {}, item=duplicated_item)
 
@@ -2877,6 +2938,7 @@ class ConfigView(drf.views.APIView):
         array_settings = [
             "ALLOW_SHARE_IMPORT_FILE",
             "AWS_S3_UPLOAD_ACL",
+            "BLOB_STORAGE_ENABLED",
             "CRISP_WEBSITE_ID",
             "DATA_UPLOAD_MAX_MEMORY_SIZE",
             "ENVIRONMENT",

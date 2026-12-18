@@ -7,7 +7,10 @@ from datetime import timedelta
 from io import BytesIO
 from unittest import mock
 
+from django.core.exceptions import ValidationError
 from django.core.files.storage import default_storage
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 import pytest
@@ -53,6 +56,43 @@ def test_services_blobs_stored_blob_reuses_an_existing_blob():
 
     mock_save.assert_not_called()
     assert models.Blob.objects.filter(hash=existing.hash).count() == 1
+
+
+def test_services_blobs_stored_blob_created_by_another_request():
+    """A blob that another request creates at the same time should be used, not refused."""
+    content = _content()
+    blob_hash = hashlib.sha256(content).hexdigest()
+    update_or_create = models.Blob.objects.update_or_create
+    other_blobs = []
+
+    def lose_the_race(**kwargs):
+        """Fail as the model validation does when the other request creates the blob first."""
+        if not other_blobs:
+            other_blobs.append(factories.BlobFactory(hash=blob_hash, size=len(content)))
+            raise ValidationError({"hash": ["Blob with this Hash already exists."]})
+        return update_or_create(**kwargs)
+
+    with mock.patch.object(models.Blob.objects, "update_or_create", side_effect=lose_the_race):
+        with blobs.stored_blob(content) as blob:
+            assert blob == other_blobs[0]
+            assert _read(blob) == content
+
+
+def test_services_blobs_stored_blob_lock_allows_foreign_key_checks():
+    """The lock of a blob should let another request reference this blob: two files that
+    exchange their contents at the same time must not wait for each other."""
+    with CaptureQueriesContext(connection) as queries:
+        with blobs.stored_blob(_content()):
+            pass
+
+    # The lock that the block keeps: the read of the row by its id.
+    locks = [
+        query["sql"]
+        for query in queries
+        if '"drive_blob"."id" = ' in query["sql"] and " FOR " in query["sql"]
+    ]
+    assert len(locks) == 1
+    assert locks[0].endswith("FOR NO KEY UPDATE")
 
 
 def test_services_blobs_stored_blob_unmarks_the_blob():
@@ -461,3 +501,58 @@ def test_services_blobs_reanalyse_analysis_in_progress(django_capture_on_commit_
     blob.refresh_from_db()
     assert blob.analysis_id is None
     mock_analyse_file.assert_not_called()
+
+
+def test_services_blobs_attach_generated_content():
+    """A trusted content should make its file ready without an analysis."""
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE)
+    content = _content()
+
+    with mock.patch.object(blobs.malware_detection, "analyse_file") as mock_analyse_file:
+        blobs.attach_generated_content(item, content, from_template=True, mimetype="text/plain")
+
+    item.refresh_from_db()
+    assert item.blob.hash == hashlib.sha256(content).hexdigest()
+    assert item.blob.upload_state == models.ItemUploadStateChoices.READY
+    assert item.upload_state == models.ItemUploadStateChoices.READY
+    assert item.size == len(content)
+    assert item.mimetype == "text/plain"
+    mock_analyse_file.assert_not_called()
+
+
+def test_services_blobs_attach_generated_content_two_executions():
+    """A second execution of a task that gives its content to a file should change nothing.
+    The file keeps the first content, and its first version has this content."""
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.CONVERTING,
+    )
+    # Each execution read the file before the other one gave it a content.
+    first_execution = models.Item.objects.get(pk=item.pk)
+    second_execution = models.Item.objects.get(pk=item.pk)
+    first_content, second_content = _content(), _content()
+
+    blobs.attach_generated_content(first_execution, first_content)
+    blobs.attach_generated_content(second_execution, second_content)
+
+    item.refresh_from_db()
+    assert item.blob.hash == hashlib.sha256(first_content).hexdigest()
+    assert item.size == len(first_content)
+    assert item.upload_state == models.ItemUploadStateChoices.ANALYZING
+    (version,) = item.versions.all()
+    assert (version.rank, version.blob) == (0, item.blob)
+
+
+def test_services_blobs_attach_generated_content_suspicious_content():
+    """A trusted content that the analysis refused already should make its file suspicious."""
+    content = _content()
+    with blobs.stored_blob(content) as blob:
+        blobs.set_verdict(blob, models.ItemUploadStateChoices.SUSPICIOUS, {"error": "virus"})
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE)
+
+    blobs.attach_generated_content(item, content, from_template=True)
+
+    item.refresh_from_db()
+    assert item.blob == blob
+    assert item.upload_state == models.ItemUploadStateChoices.SUSPICIOUS
+    assert item.malware_detection_info == {"error": "virus"}

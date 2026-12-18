@@ -686,6 +686,10 @@ class CreateItemSerializer(ItemSerializer):
         default=None,
         write_only=True,
     )
+    # SHA-256 of the content, in lowercase hexadecimal: the key of a blob uses this form.
+    upload_hash = serializers.RegexField(
+        r"^[0-9a-f]{64}$", required=False, allow_null=True, write_only=True
+    )
 
     class Meta:
         model = models.Item
@@ -722,6 +726,7 @@ class CreateItemSerializer(ItemSerializer):
             "description",
             "hard_delete_at",
             "extension",
+            "upload_hash",
         ]
         read_only_fields = [
             "abilities",
@@ -848,7 +853,8 @@ class CreateItemSerializer(ItemSerializer):
         if item.type != models.ItemTypeChoices.FILE:
             return None
 
-        if item.upload_state == models.ItemUploadStateChoices.READY:
+        # A file from a template has its content, in any state that its blob gives it.
+        if item.upload_state != models.ItemUploadStateChoices.PENDING:
             return None
 
         return utils.generate_upload_policy(item)

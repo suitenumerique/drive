@@ -602,6 +602,7 @@ export const useUploadZone = ({
             config.AWS_S3_UPLOAD_ACL === "default"
               ? undefined
               : config.AWS_S3_UPLOAD_ACL,
+          hashContent: config.BLOB_STORAGE_ENABLED,
           progressHandler: (progress) => {
             setUploadingState((prev) => ({
               ...prev,

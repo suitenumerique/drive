@@ -25,6 +25,7 @@ PERIODIC_COMMAND_SETTINGS = {
     "clean_pending_items": "CLEAN_PENDING_ITEMS_SCHEDULE",
     "purge_deleted_items": "PURGE_DELETED_ITEMS_SCHEDULE",
     "gc_unreferenced_blobs": "BLOB_GC_SCHEDULE",
+    "retry_blob_analyses": "BLOB_ANALYSIS_RETRY_SCHEDULE",
 }
 
 

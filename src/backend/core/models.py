@@ -1454,6 +1454,12 @@ class Item(TreeModel, BaseModel):
         default=dict,
         help_text=_("Malware detection info when the analysis status is unsafe."),
     )
+    upload_hash = models.CharField(
+        max_length=64,
+        null=True,
+        blank=True,
+        help_text=_("SHA-256 hash that the client gives for the content to upload."),
+    )
     source = models.CharField(
         max_length=255,
         null=True,
@@ -1644,6 +1650,10 @@ class Item(TreeModel, BaseModel):
         if self.blob_id is not None:
             return self.blob.file_key
 
+        if self.upload_hash:
+            # Only temporary objects belong under the bucket's expiration rule.
+            return f"blob-uploads/{self.pk}"
+
         return f"{self.key_base}/{self.filename}"
 
     def public_blob_key(self, blob, filename=None):
@@ -1654,7 +1664,7 @@ class Item(TreeModel, BaseModel):
     def public_file_key(self):
         """Return the path of the file in the media URLs."""
         if self.blob_id is None:
-            return self.file_key
+            return f"{self.key_base}/{self.filename}"
 
         return self.public_blob_key(self.blob)
 

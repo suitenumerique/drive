@@ -161,6 +161,25 @@ class RestrictionFactory(ItemFactory):
     )
 
 
+class ItemVersionFactory(factory.django.DjangoModelFactory):
+    """A factory to create versions of a file attached to a blob"""
+
+    class Meta:
+        model = models.ItemVersion
+
+    item = factory.SubFactory(
+        ItemFactory,
+        type=models.ItemTypeChoices.FILE,
+        blob=factory.SubFactory(BlobFactory),
+    )
+    blob = factory.SubFactory(BlobFactory)
+    filename = factory.SelfAttribute("item.filename")
+    mimetype = "text/plain"
+    author = factory.SubFactory(UserFactory)
+    # The next rank of the item: the last version created is the current one.
+    rank = factory.LazyAttribute(lambda version: models.ItemVersion.next_rank(version.item))
+
+
 class UserItemAccessFactory(factory.django.DjangoModelFactory):
     """Create fake item user accesses for testing."""
 
