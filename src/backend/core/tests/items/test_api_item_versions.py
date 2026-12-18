@@ -12,33 +12,11 @@ from rest_framework.test import APIClient
 from core import factories, models
 from core.api.viewsets import ItemVersionViewSet
 from core.services import blobs
+from core.tests.items.version_helpers import file_with_versions as _file_with_versions
+from core.tests.items.version_helpers import logged_in_client as _client
 from wopi.services.lock import LockService
 
 pytestmark = pytest.mark.django_db
-
-
-def _file_with_versions(**kwargs):
-    """Create a ready file attached to a blob, with its first content and its current one."""
-    first_blob = factories.BlobFactory(size=11, upload_state=models.ItemUploadStateChoices.READY)
-    item = factories.ItemFactory(
-        type=models.ItemTypeChoices.FILE,
-        filename="report.txt",
-        mimetype="text/plain",
-        blob=factories.BlobFactory(size=22),
-        size=22,
-        update_upload_state=models.ItemUploadStateChoices.READY,
-        **kwargs,
-    )
-    first = factories.ItemVersionFactory(item=item, blob=first_blob, mimetype="text/markdown")
-    current = factories.ItemVersionFactory(item=item, blob=item.blob)
-    return item, first, current
-
-
-def _client(user):
-    """Return an API client logged in as the user."""
-    client = APIClient()
-    client.force_login(user)
-    return client
 
 
 # List

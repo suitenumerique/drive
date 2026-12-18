@@ -43,6 +43,14 @@ class VersionNotReady(Exception):
     """The scanner has no verdict for this version."""
 
 
+class ScanCooldown(Exception):
+    """Wait before requesting another scan after an inconclusive result."""
+
+    def __init__(self, wait):
+        super().__init__()
+        self.wait = wait
+
+
 @contextmanager
 def _locked_blob(blob_hash, size):
     """Give the blob of a hash, locked until the end of the block."""
@@ -187,6 +195,27 @@ def reanalyse(blob):
         blob.upload_state = None
         analyse(blob)
     return True
+
+
+def analyse_version(version):
+    """Request a scan of a version and return whether the verdict is pending."""
+    with locked(models.Blob.objects.filter(pk=version.blob_id)) as blob:
+        if (
+            blob is None
+            or not models.ItemVersion.objects.filter(
+                pk=version.pk, item_id=version.item_id, blob=blob
+            ).exists()
+        ):
+            raise models.ItemVersion.DoesNotExist
+        if blob.upload_state in VERDICTS:
+            return False
+        if blob.analysis_id is None:
+            if blob.analysis_started_at:
+                wait = 60 - (timezone.now() - blob.analysis_started_at).total_seconds()
+                if wait > 0:
+                    raise ScanCooldown(wait)
+            reanalyse(blob)
+        return True
 
 
 def _take_verdict(item, blob):
@@ -348,12 +377,15 @@ def restore_version(item, version, author):
         if LockService(item).is_locked():
             raise ItemLocked()
         if item.blob_id == blob.pk:
-            return
+            return None
         if blob.upload_state == models.ItemUploadStateChoices.SUSPICIOUS:
             raise SuspiciousContent()
         if blob.upload_state not in USABLE_STATES:
             raise VersionNotReady()
 
         # The item keeps its name. The mimetype follows the content.
-        models.ItemVersion.add(item, blob, author, mimetype=version.mimetype, restored_from=version)
+        restored = models.ItemVersion.add(
+            item, blob, author, mimetype=version.mimetype, restored_from=version
+        )
         attach(item, blob, size=blob.size, mimetype=version.mimetype)
+        return restored

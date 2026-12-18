@@ -26,6 +26,7 @@ and this project adheres to
 - ✨(backend) migrate selected files and their S3 versions to blobs
 - ✨(backend) let users request a scan of a previous file version
 - ✨(backend) retry source cleanup after a configurable grace period
+- ✨(backend) show file versions and their scan results in the admin
 
 ### Changed
 

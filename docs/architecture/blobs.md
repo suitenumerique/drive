@@ -62,6 +62,25 @@ Drive protects the current version from deletion.
 The verdict on the requested blob determines whether a reader can open a past version.
 A reader can still open a clean past version when the current content is suspicious.
 
+### Check a file in the Django admin
+
+Open **Items** and select **Versions** in the storage column or on the file page.
+Staff with permission to view items can inspect the history of a file that uses blobs.
+Expand **Details** to compare the SHA-256 hashes and version IDs.
+An imported version can have an unknown author.
+
+On a live file, staff with permission to change items can select **Scan** for a version without a verdict.
+Select **Refresh** to check the result.
+Downloads require a Drive role on the file.
+To restore a version, staff need permission to change items and at least the editor role on the file.
+Select **Restore** and **Restore this version** to create a new version.
+Close the office editor first.
+
+Django superusers can also download and restore a version without a Drive role.
+The media proxy checks the superuser session, file, version and scan result on download.
+This permission lasts one minute and only covers the last download request in that session.
+The admin history records scan requests, download requests and restores.
+
 ## Share a verdict across files
 
 A blob owns the scan result.
@@ -87,8 +106,8 @@ The `retry_blob_analyses` command retries scans that give no verdict, including 
 It skips pending and processing detections.
 The command reports retry attempts, including failed submissions.
 Each failed submission counts toward the limit.
-After the last attempt, the file action in the Django admin can only restart a scan of the current content.
-If only past versions reference a blob, run `python manage.py retry_blob_analyses --attempts=6` after the default five attempts.
+After the last attempt, use **Versions** in the Django admin to request a scan of one past version.
+To retry all eligible blobs after the default five attempts, run `python manage.py retry_blob_analyses --attempts=6`.
 Use a limit above the number of attempts the blob has already made.
 The command applies to all eligible blobs and still observes the delay since the last attempt.
 See [the schedule and retry limits](../env.md).

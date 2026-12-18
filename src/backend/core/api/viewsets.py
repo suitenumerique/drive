@@ -55,7 +55,7 @@ from rest_framework_api_key.permissions import HasAPIKey
 
 from core import enums, models
 from core.entitlements import get_entitlements_backend
-from core.services import blob_sources, blobs, item_analyses
+from core.services import blob_sources, blobs, item_analyses, version_downloads
 from core.services.accesses import (
     batch_share_process_rows,
     synchronize_descendants_accesses,
@@ -2242,6 +2242,13 @@ class ItemViewSet(
 
         user_abilities = item.get_abilities(request.user)
 
+        if (
+            self.action == "media_auth"
+            and not url_params["preview"]
+            and version_downloads.allows_download(request, item, url_params["blob_hash"])
+        ):
+            user_abilities = {**user_abilities, "media_auth": True, "versions_view": True}
+
         if not user_abilities.get(self.action, False):
             logger.debug("User '%s' lacks permission for item '%s'", request.user.id, pk)
             raise drf.exceptions.PermissionDenied()
@@ -2843,19 +2850,15 @@ class ItemVersionViewSet(
     def analyse(self, request, *args, **kwargs):
         """Request a scan for a version without a verdict."""
         version = self.get_object()
-        with blobs.locked(models.Blob.objects.filter(pk=version.blob_id)) as blob:
-            if blob is None or not self.get_queryset().filter(pk=version.pk).exists():
-                raise drf.exceptions.NotFound()
-            if blob.upload_state in blobs.VERDICTS:
-                return drf_response.Response(status=status.HTTP_200_OK)
-            if blob.analysis_id is None:
-                if blob.analysis_started_at:
-                    # An inconclusive result must not allow a tight loop of scan requests.
-                    wait = 60 - (timezone.now() - blob.analysis_started_at).total_seconds()
-                    if wait > 0:
-                        raise drf.exceptions.Throttled(wait=wait)
-                blobs.reanalyse(blob)
-            return drf_response.Response(status=status.HTTP_202_ACCEPTED)
+        try:
+            pending = blobs.analyse_version(version)
+        except models.ItemVersion.DoesNotExist as error:
+            raise drf.exceptions.NotFound() from error
+        except blobs.ScanCooldown as error:
+            raise drf.exceptions.Throttled(wait=error.wait) from error
+        return drf_response.Response(
+            status=status.HTTP_202_ACCEPTED if pending else status.HTTP_200_OK
+        )
 
     @extend_schema(request=None, responses=serializers.ItemSerializer)
     @drf.decorators.action(detail=True, methods=["post"])

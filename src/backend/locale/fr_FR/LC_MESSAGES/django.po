@@ -246,6 +246,10 @@ msgstr ""
 "{sender} a partagé avec vous l'item suivant : <strong>{title}</strong>, et "
 "vous a attribué le rôle \"{role}\"."
 
+#: core/templates/core/admin/item_versions.html:38
+msgid "Same content as the current version"
+msgstr "Identique à la version courante"
+
 #: core/templates/mail/html/invitation.html
 msgid "Open the item"
 msgstr "Voir l'item"

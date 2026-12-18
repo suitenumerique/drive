@@ -1,0 +1,9 @@
+{% extends "admin/change_form.html" %}
+{% load i18n %}
+
+{% block object-tools-items %}
+  {% if original.blob_id %}
+    <li><a href="{% url 'admin:core_item_versions' original.pk %}">{% translate "Versions" %}</a></li>
+  {% endif %}
+  {{ block.super }}
+{% endblock %}

@@ -19,6 +19,7 @@ from django.contrib.auth import admin as auth_admin
 from django.contrib.auth import forms as auth_forms
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.core.validators import FileExtensionValidator, validate_email
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Subquery, UUIDField
@@ -41,7 +42,7 @@ from lasuite.malware_detection.models import MalwareDetection
 
 from core import models
 from core.entitlements import get_entitlements_backend
-from core.services import blob_migration, blobs, item_analyses
+from core.services import blob_migration, blobs, item_analyses, version_downloads
 from core.storage import get_storage_compute_backend
 from core.storage.cache import invalidate_storage_used_cache
 from core.tasks.item import cleanup_selected_sources, migrate_selected_files
@@ -1021,6 +1022,7 @@ class ItemAdmin(admin.ModelAdmin):
         ),
     )
     inlines = (ItemAccessInline,)
+    change_form_template = "core/admin/item_change_form.html"
     object_history_template = "core/admin/item_history.html"
     list_display = (
         "id",
@@ -1100,7 +1102,14 @@ class ItemAdmin(admin.ModelAdmin):
         """Show the storage type of files."""
         if obj.type != models.ItemTypeChoices.FILE:
             return None
-        return _("Blob") if obj.blob_id else _("Item key")
+        if not obj.blob_id:
+            return _("Item key")
+        return format_html(
+            '{} · <a href="{}">{}</a>',
+            _("Blob"),
+            reverse("admin:core_item_versions", args=[obj.pk]),
+            _("Versions"),
+        )
 
     @admin.display(description=_("last migration"))
     def migration_result(self, obj):
@@ -1368,9 +1377,112 @@ class ItemAdmin(admin.ModelAdmin):
             },
         )
 
+    def _scan_version(self, request, item, version):
+        """Request a scan without replacing an existing verdict."""
+        try:
+            pending = blobs.analyse_version(version)
+        except blobs.ScanCooldown:
+            self.message_user(request, _("Wait one minute between scans."), messages.WARNING)
+            return
+        if pending:
+            self.log_change(request, item, _("Requested a scan of version %s.") % version.pk)
+            self.message_user(request, _("Scan pending. Refresh this page to see the result."))
+        else:
+            self.message_user(request, _("This version already has a scan result."))
+
+    def _restore_version(self, request, item, version):
+        """Restore the selected content through the same checks as the API."""
+        try:
+            restored = blobs.restore_version(item, version, request.user)
+        except blobs.ItemLocked:
+            self.message_user(request, _("An editor has the item open."), messages.ERROR)
+        except blobs.SuspiciousContent:
+            self.message_user(
+                request, _("The content of the version is suspicious."), messages.ERROR
+            )
+        except blobs.VersionNotReady:
+            self.message_user(request, _("This version has no scan result yet."), messages.ERROR)
+        else:
+            if restored is None:
+                self.message_user(request, _("The file already has this content."))
+                return
+            self.log_change(request, item, _("Restored version %s.") % version.pk)
+            self.message_user(request, _("Drive restored the content as a new version."))
+
+    @transaction.atomic
+    def _version_action(self, request, item, permissions):
+        """Check the selected version and record the action in the admin history."""
+        action = request.POST.get("action")
+        if not permissions.get(action):
+            raise PermissionDenied
+        try:
+            version = item.versions.select_related("blob").get(pk=request.POST.get("version"))
+        except (ValidationError, models.ItemVersion.DoesNotExist) as error:
+            raise Http404 from error
+        if action == "download":
+            if version.blob.upload_state not in blobs.USABLE_STATES:
+                raise PermissionDenied
+            if request.user.is_superuser:
+                version_downloads.grant_download(request, version)
+            self.log_change(request, item, _("Requested a download of version %s.") % version.pk)
+            return redirect(item.get_version_url(version))
+        try:
+            if action == "scan":
+                self._scan_version(request, item, version)
+            elif action == "restore":
+                self._restore_version(request, item, version)
+        except models.ItemVersion.DoesNotExist as error:
+            raise Http404 from error
+        return redirect(request.get_full_path())
+
+    def versions_view(self, request, object_id):
+        """Show the versions of a file and the actions available to this user."""
+        item = self.get_object(request, object_id)
+        if item is None or item.type != models.ItemTypeChoices.FILE or not item.blob_id:
+            raise Http404
+        if not self.has_view_permission(request, item):
+            raise PermissionDenied
+
+        abilities = item.get_abilities(request.user)
+        live = not (item.ancestors_deleted_at or item.hard_deleted_at)
+        can_change = live and self.has_change_permission(request, item)
+        permissions = {
+            "scan": can_change,
+            "download": live and (request.user.is_superuser or abilities["versions_view"]),
+            "restore": can_change and (request.user.is_superuser or abilities["versions_restore"]),
+        }
+        if request.method == "POST":
+            return self._version_action(request, item, permissions)
+
+        versions = item.versions.select_related("blob", "author", "restored_from").annotate(
+            current_version_id=Subquery(item.versions.values("pk")[:1])
+        )
+        page = Paginator(versions, 25).get_page(request.GET.get("page"))
+        for version in page:
+            version.size_display = format_size(version.blob.size)
+        return TemplateResponse(
+            request,
+            "core/admin/item_versions.html",
+            {
+                **self.admin_site.each_context(request),
+                "opts": self.opts,
+                "title": _("Versions of %(file)s") % {"file": item.title},
+                "item": item,
+                "page": page,
+                "actions": permissions,
+                "usable_states": blobs.USABLE_STATES,
+                "verdicts": blobs.VERDICTS,
+            },
+        )
+
     def get_urls(self):
-        """Add the view loading a node of the item tree."""
+        """Add the item tree and file history views."""
         return [
+            path(
+                "<uuid:object_id>/versions/",
+                self.admin_site.admin_view(self.versions_view),
+                name="core_item_versions",
+            ),
             path(
                 "<uuid:object_id>/tree/",
                 self.admin_site.admin_view(self.tree_node_view),
