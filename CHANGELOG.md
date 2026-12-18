@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- ✨(backend) allow the resource server to create unknown users
+
 ### Changed
 
 - ⬆️(backend) upgrade django-lasuite to 1.4.0

@@ -1,11 +1,15 @@
 """Exceptions for the authentication module."""
 
 from rest_framework import status
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, PermissionDenied
 
 
-class UserCannotAccessApp(Exception):
-    """Exception raised when a user cannot access the app."""
+class UserCannotAccessApp(PermissionDenied):
+    """Exception raised when a user cannot access the app.
+
+    It is a permission error so that the external API answers a 403 when the resource server
+    refuses to create a user that cannot access the app.
+    """
 
 
 class IntrospectionUnavailable(APIException):

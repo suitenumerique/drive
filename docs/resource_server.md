@@ -102,6 +102,24 @@ Drive sends the access token of a request to the introspection endpoint of the a
 
 The cache and the 503 need `OIDC_RS_BACKEND_CLASS` set to `core.authentication.backends.ResourceServerBackend`. The default backend class does not have them.
 
+## Unknown users
+
+By default, a token whose user has never logged in to Drive is refused with a 401.
+
+Set `OIDC_RS_CREATE_USER=True` to create these users on the fly instead. Drive then requests
+the `OIDC_OP_USER_ENDPOINT` userinfo endpoint with the access token, so the token must carry
+the scopes needed for the claims of the user (e.g. `email`). The user is created with the same
+rules as a login: `OIDC_CREATE_USER` must stay `True`, and a user refused by the entitlements
+gets a 403 and is not created.
+
+Like a login, Drive first looks for an existing user with the email of the userinfo when
+`OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION` is `True` (the default). An unknown `sub` whose
+email belongs to an existing user then replaces the `sub` of that user, and the request acts
+as that user.
+
+`OIDC_RS_USER_CREATION_BACKEND_CLASS` sets the backend that creates the users. It defaults to
+`core.authentication.backends.OIDCAuthenticationBackend`, the login backend of Drive.
+
 ## Permissions
 
 A request acts on behalf of the user identified by the access token. Drive checks that:

@@ -1515,6 +1515,17 @@ class Base(Configuration):
         environ_prefix=None,
     )
 
+    OIDC_RS_CREATE_USER = values.BooleanValue(
+        default=False, environ_name="OIDC_RS_CREATE_USER", environ_prefix=None
+    )
+
+    # The Drive login backend checks the entitlements of the users it creates
+    OIDC_RS_USER_CREATION_BACKEND_CLASS = values.Value(
+        "core.authentication.backends.OIDCAuthenticationBackend",
+        environ_name="OIDC_RS_USER_CREATION_BACKEND_CLASS",
+        environ_prefix=None,
+    )
+
     OIDC_OP_URL = values.Value(None, environ_name="OIDC_OP_URL", environ_prefix=None)
 
     OIDC_VERIFY_SSL = values.BooleanValue(

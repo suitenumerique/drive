@@ -124,6 +124,8 @@ This document lists all configurable environment variables for the Drive applica
 | `OIDC_RP_SIGN_ALGO` | OIDC signing algorithm | `RS256` |
 | `OIDC_PKCE_CODE_CHALLENGE_METHOD` | OIDC PKCE challenge method | `S256` |
 | `OIDC_PKCE_CODE_VERIFIER_SIZE` | Length of the OIDC PKCE verifier code | `64` |
+| `OIDC_RS_CREATE_USER` | Create on the fly the users of resource server tokens who never logged in, see [resource_server.md](resource_server.md#unknown-users) | `False` |
+| `OIDC_RS_USER_CREATION_BACKEND_CLASS` | Backend that creates the users of `OIDC_RS_CREATE_USER`, see [resource_server.md](resource_server.md#unknown-users) | `core.authentication.backends.OIDCAuthenticationBackend` |
 | `OIDC_STORE_ACCESS_TOKEN` | Store OIDC access token | `False` |
 | `OIDC_STORE_ID_TOKEN` | Store OIDC ID token | `True` |
 | `OIDC_STORE_REFRESH_TOKEN` | Store OIDC refresh token | `False` |
