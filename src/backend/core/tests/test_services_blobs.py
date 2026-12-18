@@ -268,6 +268,7 @@ def test_services_blobs_write_item_content_same_content():
     content = _content()
     with blobs.stored_blob(content) as blob:
         item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, blob=blob)
+    version = models.ItemVersion.add(item, blob, None)
     updated_at = item.updated_at
 
     blobs.write_item_content(item, content)
@@ -275,7 +276,23 @@ def test_services_blobs_write_item_content_same_content():
     item.refresh_from_db()
     assert item.blob == blob
     assert item.updated_at == updated_at
-    assert not item.versions.exists()
+    assert list(item.versions.all()) == [version]
+
+
+def test_services_blobs_write_item_content_item_without_a_version(caplog):
+    """A write on a file that has no version should first keep its content as a version,
+    and log it. Each file gets its first version with its first content."""
+    content = _content()
+    with blobs.stored_blob(content) as blob:
+        item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, blob=blob)
+
+    with caplog.at_level("WARNING", logger="core.services.blobs"):
+        # The same content: the file keeps its blob, and gets the version that it lacks.
+        blobs.write_item_content(item, content)
+
+    (version,) = item.versions.all()
+    assert (version.rank, version.blob, version.author) == (0, blob, item.creator)
+    assert f"Item {item.pk} had no version" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -556,3 +573,75 @@ def test_services_blobs_attach_generated_content_suspicious_content():
     assert item.blob == blob
     assert item.upload_state == models.ItemUploadStateChoices.SUSPICIOUS
     assert item.malware_detection_info == {"error": "virus"}
+
+
+def test_services_blobs_restore_version_takes_the_verdict_of_the_content():
+    """A suspicious file should be ready again with the safe content of a former version."""
+    safe_blob = factories.BlobFactory(upload_state=models.ItemUploadStateChoices.READY)
+    suspicious_blob = factories.BlobFactory(
+        upload_state=models.ItemUploadStateChoices.SUSPICIOUS,
+        malware_detection_info={"error": "virus"},
+    )
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        blob=suspicious_blob,
+        update_upload_state=models.ItemUploadStateChoices.SUSPICIOUS,
+    )
+    models.Item.objects.filter(pk=item.pk).update(malware_detection_info={"error": "virus"})
+    version = models.ItemVersion.add(item, safe_blob, None, mimetype="text/plain")
+
+    blobs.restore_version(item, version, None)
+
+    item.refresh_from_db()
+    assert item.blob == safe_blob
+    assert item.size == safe_blob.size
+    assert item.upload_state == models.ItemUploadStateChoices.READY
+    assert item.malware_detection_info == {}
+
+
+def test_services_blobs_restore_version_keeps_its_origin():
+    """A restoration should add a version that tells which version it restored. This
+    version stays, without its origin, when the restored version is deleted."""
+    ready = models.ItemUploadStateChoices.READY
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, update_upload_state=ready)
+    for _ in range(3):
+        with blobs.locked(
+            models.Blob.objects.filter(pk=factories.BlobFactory(upload_state=ready).pk)
+        ) as blob:
+            models.ItemVersion.add(item, blob, None)
+            blobs.attach(item, blob)
+    first = item.versions.get(rank=0)
+    author = factories.UserFactory()
+
+    blobs.restore_version(item, first, author)
+
+    restored = item.versions.first()
+    assert (restored.rank, restored.blob, restored.author) == (3, first.blob, author)
+    assert restored.restored_from == first
+    assert item.versions.count() == 4
+
+    first.delete()
+
+    restored.refresh_from_db()
+    assert restored.restored_from is None
+    assert item.versions.first() == restored
+
+
+def test_services_blobs_restore_version_suspicious_content():
+    """The content of a version that became suspicious should not be restored."""
+    blob = factories.BlobFactory(upload_state=models.ItemUploadStateChoices.READY)
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        blob=blob,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    version = models.ItemVersion.add(
+        item, factories.BlobFactory(upload_state=models.ItemUploadStateChoices.SUSPICIOUS), None
+    )
+
+    with pytest.raises(blobs.SuspiciousContent):
+        blobs.restore_version(item, version, None)
+
+    item.refresh_from_db()
+    assert item.blob == blob
+    assert item.versions.count() == 1

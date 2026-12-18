@@ -1204,6 +1204,7 @@ class Base(Configuration):
             environ_name="SPECTACULAR_SETTINGS_ENABLE_DJANGO_DEPLOY_CHECK",
         ),
         "COMPONENT_SPLIT_REQUEST": True,
+        "ENUM_NAME_OVERRIDES": {"UploadStateEnum": "core.models.ItemUploadStateChoices"},
         # OTHER SETTINGS
         "SWAGGER_UI_DIST": "SIDECAR",  # shorthand to use the sidecar instead
         "SWAGGER_UI_FAVICON_HREF": "SIDECAR",

@@ -231,6 +231,53 @@ class ItemAccessLightSerializer(ItemAccessSerializer):
         ]
 
 
+class ItemVersionSerializer(serializers.ModelSerializer):
+    """Serialize the versions of a file. The view gives the item in the context."""
+
+    author = UserLightSerializer(read_only=True, allow_null=True)
+    size = serializers.IntegerField(source="blob.size", read_only=True)
+    blob_upload_state = serializers.ChoiceField(
+        source="blob.upload_state",
+        choices=models.ItemUploadStateChoices.choices,
+        read_only=True,
+        allow_null=True,
+        help_text=(
+            "Scan state of this version's content. The current item can remain ready "
+            "while its content is under analysis or too large to scan."
+        ),
+    )
+    is_current = serializers.SerializerMethodField()
+    url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = models.ItemVersion
+        fields = [
+            "id",
+            "created_at",
+            "filename",
+            "mimetype",
+            "size",
+            "author",
+            "is_current",
+            "blob_upload_state",
+            "restored_from",
+            "url",
+        ]
+        read_only_fields = fields
+
+    def get_is_current(self, version) -> bool:
+        """Return whether the version is the most recent one of the item."""
+        return version.pk == getattr(
+            version, "current_version_id", self.context.get("current_version_id")
+        )
+
+    def get_url(self, version) -> str:
+        """Return the media URL of the version: the blob of the version, under the item."""
+        item = self.context["item"]
+        key = item.public_blob_key(version.blob, version.filename)
+        return f"{settings.MEDIA_BASE_URL}{settings.MEDIA_URL}{quote(key)}"
+
+
 class RestrictionTargetSerializer(serializers.ModelSerializer):
     """Serialize the restricted folder a restriction points to."""
 

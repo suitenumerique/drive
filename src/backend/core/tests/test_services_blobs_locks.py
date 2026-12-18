@@ -11,10 +11,13 @@ from django.db import connection, transaction
 
 import pytest
 from lasuite.malware_detection.enums import ReportStatus
+from rest_framework.test import APIClient
 
 from core import factories, models
 from core.malware_detection import malware_detection_callback
 from core.services import blobs
+from wopi.services.access import AccessUserItemService
+from wopi.services.lock import LockService
 
 # Each thread has its connection: the data must be committed for the other one to read it.
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -36,6 +39,8 @@ def _wait_for_a_blocked_connection():
     """Wait until a connection waits for a lock that another connection holds."""
     for _ in range(200):
         with connection.cursor() as cursor:
+            # PostgreSQL keeps one activity snapshot per transaction.
+            cursor.execute("SELECT pg_stat_clear_snapshot()")
             cursor.execute(
                 "SELECT count(*) FROM pg_stat_activity "
                 "WHERE datname = current_database() AND wait_event_type = 'Lock'"
@@ -58,6 +63,80 @@ def _blob_with_files(state, count):
         for _ in range(count)
     ]
     return blob, files
+
+
+def test_services_blobs_locks_editor_during_restore():
+    """A WOPI lock cannot become visible before the restoration commits."""
+    _, (item,) = _blob_with_files("ready", 1)
+    version = factories.ItemVersionFactory(item=item, blob__upload_state="ready")
+    editor = factories.UserFactory()
+    factories.UserItemAccessFactory(item=item, user=editor, role=models.RoleChoices.EDITOR)
+    token, _ = AccessUserItemService().insert_new_access(item, editor)
+    lock = LockService(item)
+
+    def acquire():
+        response = APIClient().post(
+            f"/api/v1.0/wopi/files/{item.id}/",
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+            headers={"X-WOPI-Override": "LOCK", "X-WOPI-Lock": "editor"},
+        )
+        assert response.status_code == 200
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        with transaction.atomic():
+            blobs.restore_version(item, version, editor)
+            future = _run(executor, acquire)
+            _wait_for_a_blocked_connection()
+            assert not lock.is_locked()
+        future.result(timeout=10)
+    assert lock.is_lock_valid("editor")
+    lock.unlock()
+
+
+def test_services_blobs_locks_delete_during_restore():
+    """A delete must see the restoration before clearing its source reference."""
+    original, (item,) = _blob_with_files("ready", 1)
+    source = factories.ItemVersionFactory(item=item, blob__upload_state="ready")
+    models.ItemVersion.add(item, original, item.creator)
+    owner = factories.UserFactory()
+    factories.UserItemAccessFactory(item=item, user=owner, role=models.RoleChoices.OWNER)
+
+    def delete():
+        client = APIClient()
+        client.force_login(owner)
+        response = client.delete(f"/api/v1.0/items/{item.pk}/versions/{source.pk}/")
+        assert response.status_code == 204
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        with transaction.atomic():
+            blobs.restore_version(item, source, owner)
+            future = _run(executor, delete)
+            _wait_for_a_blocked_connection()
+        future.result(timeout=10)
+
+    restored = item.versions.first()
+    assert restored.blob_id == source.blob_id
+    assert restored.restored_from_id is None
+    assert not item.versions.filter(pk=source.pk).exists()
+
+
+def test_services_blobs_locks_restore_waiting_for_blob():
+    """An editor can acquire the file while a restoration waits for its target blob."""
+    original, (item,) = _blob_with_files("ready", 1)
+    version = factories.ItemVersionFactory(item=item, blob__upload_state="ready")
+    lock = LockService(item)
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        with transaction.atomic():
+            models.Blob.objects.select_for_update().get(pk=version.blob_id)
+            future = _run(executor, lambda: blobs.restore_version(item, version, None))
+            _wait_for_a_blocked_connection()
+            lock.lock("editor")
+        with pytest.raises(blobs.ItemLocked):
+            future.result(timeout=10)
+    lock.unlock()
+    item.refresh_from_db()
+    assert item.blob == original
 
 
 def test_services_blobs_locks_result_during_the_move_of_a_file_to_another_content():
@@ -101,3 +180,47 @@ def test_services_blobs_locks_result_during_the_move_of_a_file_to_another_conten
     assert moved.upload_state == models.ItemUploadStateChoices.READY
     assert moved.malware_detection_info == {}
     assert other.upload_state == models.ItemUploadStateChoices.SUSPICIOUS
+
+
+def test_services_blobs_locks_restore_during_the_result_of_the_content():
+    """The restoration of a content should wait for the verdict that another request saves at
+    the same time, and apply it."""
+    current_blob, (item,) = _blob_with_files(models.ItemUploadStateChoices.READY, 1)
+    blob, _files = _blob_with_files(models.ItemUploadStateChoices.ANALYZING, 0)
+    version = models.ItemVersion.add(item, blob, None)
+    has_verdict, can_commit = threading.Event(), threading.Event()
+    save_analysis_result = blobs.save_analysis_result
+
+    def save_result_then_wait(*args):
+        """Save the verdict, and wait before the commit."""
+        save_analysis_result(*args)
+        has_verdict.set()
+        can_commit.wait(timeout=10)
+
+    def give_result():
+        malware_detection_callback(
+            blob.file_key,
+            ReportStatus.UNSAFE,
+            {"error": "virus"},
+            analysis_id=str(blob.analysis_id),
+        )
+
+    def restore():
+        blobs.restore_version(models.Item.objects.get(pk=item.pk), version, None)
+
+    with (
+        mock.patch.object(blobs, "save_analysis_result", side_effect=save_result_then_wait),
+        ThreadPoolExecutor(max_workers=2) as executor,
+    ):
+        result_future = _run(executor, give_result)
+        assert has_verdict.wait(timeout=10)
+        restore_future = _run(executor, restore)
+        # The restoration waits for the row of the blob.
+        _wait_for_a_blocked_connection()
+        can_commit.set()
+        assert result_future.exception(timeout=10) is None
+        assert isinstance(restore_future.exception(timeout=10), blobs.SuspiciousContent)
+
+    item.refresh_from_db()
+    assert item.blob == current_blob
+    assert item.upload_state == models.ItemUploadStateChoices.READY

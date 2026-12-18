@@ -377,6 +377,18 @@ msgstr ""
 msgid "Item invitations"
 msgstr ""
 
+#: core/api/viewsets.py:2793
+msgid "The current version cannot be deleted."
+msgstr ""
+
+#: core/api/viewsets.py:2814
+msgid "The content of the version is suspicious."
+msgstr ""
+
+#: core/api/viewsets.py:2819
+msgid "This version has no scan result yet."
+msgstr ""
+
 #: drive/settings.py:250
 msgid "English"
 msgstr ""

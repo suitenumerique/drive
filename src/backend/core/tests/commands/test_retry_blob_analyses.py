@@ -1,5 +1,6 @@
 """Tests for the retry_blob_analyses management command."""
 
+import secrets
 import uuid
 from datetime import timedelta
 from io import StringIO
@@ -11,6 +12,7 @@ from django.utils import timezone
 import pytest
 from lasuite.malware_detection.enums import ReportStatus
 from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionStatus
+from rest_framework.test import APIClient
 
 from core import factories, models
 from core.malware_detection import malware_detection_callback
@@ -90,6 +92,62 @@ def test_retry_blob_analyses_blob_without_a_result(retry):
     item.refresh_from_db()
     assert item.upload_state == models.ItemUploadStateChoices.READY
     assert item.malware_detection_info == {}
+
+
+@pytest.mark.parametrize("lost_result", [False, True])
+def test_retry_blob_analyses_previous_version(retry, lost_result):
+    """A previous version should become readable and restorable after a successful retry."""
+    user = factories.UserFactory()
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        users=[(user, "editor")],
+        filename="report.txt",
+        mimetype="text/plain",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        blob=factories.BlobFactory(upload_state=models.ItemUploadStateChoices.READY),
+    )
+    models.ItemVersion.add(item, item.blob, item.creator)
+    blobs.write_item_content(item, secrets.token_bytes(32), user)
+    previous = item.versions.first()
+    blob = previous.blob
+    blobs.write_item_content(item, secrets.token_bytes(32), user)
+    current = item.blob
+    assert not blob.items.exists()
+    if lost_result:
+        MalwareDetection.objects.create(path=blob.file_key, status=MalwareDetectionStatus.FAILED)
+    malware_detection_callback(
+        blob.file_key,
+        ReportStatus.UNKNOWN,
+        {},
+        analysis_id=None if lost_result else str(blob.analysis_id),
+    )
+    models.Blob.objects.filter(pk=blob.pk).update(
+        analysis_started_at=timezone.now() - timedelta(minutes=90)
+    )
+    client = APIClient()
+    client.force_login(user)
+    versions = f"/api/v1.0/items/{item.pk}/versions/"
+    restore = f"{versions}{previous.pk}/restore/"
+    url = client.get(versions).json()["results"][1]["url"]
+    media = "/api/v1.0/items/media-auth/"
+    assert client.get(media, HTTP_X_ORIGINAL_URL=url).status_code == 403
+    assert client.post(restore).status_code == 400
+
+    _output, analyse_file = retry()
+
+    first_id = blob.analysis_id
+    blob.refresh_from_db()
+    assert blob.analysis_id not in (None, first_id)
+    analyse_file.assert_called_once_with(blob.file_key, analysis_id=str(blob.analysis_id))
+    malware_detection_callback(
+        blob.file_key, ReportStatus.SAFE, {}, analysis_id=str(blob.analysis_id)
+    )
+    assert client.get(media, HTTP_X_ORIGINAL_URL=url).status_code == 200
+    item.refresh_from_db()
+    assert item.blob == current
+    assert client.post(restore).status_code == 200
+    item.refresh_from_db()
+    assert item.blob == blob
 
 
 @pytest.mark.parametrize("attempts", [0, 5])

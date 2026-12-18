@@ -380,6 +380,18 @@ msgstr "Item uitnodiging"
 msgid "Item invitations"
 msgstr "Item uitnodigingen"
 
+#: core/api/viewsets.py:2793
+msgid "The current version cannot be deleted."
+msgstr "De huidige versie kan niet worden verwijderd."
+
+#: core/api/viewsets.py:2814
+msgid "The content of the version is suspicious."
+msgstr "De inhoud van deze versie is verdacht."
+
+#: core/api/viewsets.py:2819
+msgid "This version has no scan result yet."
+msgstr "Er is nog geen scanresultaat voor deze versie."
+
 #: drive/settings.py:250
 msgid "English"
 msgstr "Engels"

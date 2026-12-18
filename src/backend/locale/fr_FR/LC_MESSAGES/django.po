@@ -387,6 +387,18 @@ msgstr ""
 msgid "copy of {title}"
 msgstr "copie de {title}"
 
+#: core/api/viewsets.py:2793
+msgid "The current version cannot be deleted."
+msgstr "La version actuelle ne peut pas être supprimée."
+
+#: core/api/viewsets.py:2814
+msgid "The content of the version is suspicious."
+msgstr "Le contenu de cette version est suspect."
+
+#: core/api/viewsets.py:2819
+msgid "This version has no scan result yet."
+msgstr "Aucun résultat d’analyse n’est encore disponible pour cette version."
+
 #: drive/settings.py:250
 msgid "English"
 msgstr ""

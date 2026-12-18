@@ -564,6 +564,154 @@ def test_api_items_media_auth_blob_missing_in_url():
     assert response.status_code == 403
 
 
+def _version_url(version, preview=""):
+    """Return the media URL of a version of an item."""
+    return (
+        f"http://localhost/media/{preview:s}item/{version.item_id!s}"
+        f"/blob/{version.blob.hash}/{version.filename:s}"
+    )
+
+
+@pytest.mark.parametrize("preview", ["", "preview/"])
+@pytest.mark.parametrize(
+    "state",
+    [models.ItemUploadStateChoices.READY, models.ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE],
+)
+def test_api_items_media_auth_version(preview, state):
+    """A user with a role on the item should read the blob of one of its versions,
+    with the mimetype of this version."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    item = factories.ItemFactory(
+        users=[(user, "reader")],
+        type=models.ItemTypeChoices.FILE,
+        filename="image.png",
+        mimetype="image/png",
+        blob=factories.BlobFactory(),
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    version = factories.ItemVersionFactory(
+        item=item, mimetype="image/jpeg", blob__upload_state=state
+    )
+    default_storage.save(version.blob.file_key, BytesIO(b"first content"))
+
+    response = client.get(
+        "/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=_version_url(version, preview)
+    )
+
+    assert response.status_code == 200
+    assert response["X-Content-Type"] == "image/jpeg"
+
+    s3_url = urlparse(settings.AWS_S3_ENDPOINT_URL)
+    file_url = f"{settings.AWS_S3_ENDPOINT_URL:s}/drive-media-storage/{version.blob.file_key:s}"
+    response = requests.get(
+        file_url,
+        headers={
+            "authorization": response["Authorization"],
+            "x-amz-date": response["x-amz-date"],
+            "x-amz-content-sha256": response["x-amz-content-sha256"],
+            "Host": f"{s3_url.hostname:s}:{s3_url.port:d}",
+        },
+        timeout=1,
+    )
+    assert response.content.decode("utf-8") == "first content"
+
+
+def test_api_items_media_auth_clean_history_of_suspicious_file():
+    """A reader can access a clean version without access to the suspicious content."""
+    reader = factories.UserFactory()
+    client = APIClient()
+    client.force_login(reader)
+    item = factories.ItemFactory(
+        users=[(reader, "reader")],
+        type=models.ItemTypeChoices.FILE,
+        blob=factories.BlobFactory(upload_state=models.ItemUploadStateChoices.SUSPICIOUS),
+        update_upload_state=models.ItemUploadStateChoices.SUSPICIOUS,
+    )
+    previous = factories.ItemVersionFactory(item=item, blob__upload_state="ready")
+    current = factories.ItemVersionFactory(item=item, blob=item.blob)
+
+    url = "/api/v1.0/items/media-auth/"
+    assert client.get(url, HTTP_X_ORIGINAL_URL=_version_url(current)).status_code == 403
+    assert client.get(url, HTTP_X_ORIGINAL_URL=_version_url(previous)).status_code == 200
+
+
+@pytest.mark.parametrize("is_authenticated", [True, False])
+def test_api_items_media_auth_version_link_only(is_authenticated):
+    """A share link alone should not give the blob of a version."""
+    client = APIClient()
+    if is_authenticated:
+        client.force_login(factories.UserFactory())
+    item = factories.ItemFactory(
+        link_reach="public",
+        link_role="editor",
+        type=models.ItemTypeChoices.FILE,
+        blob=factories.BlobFactory(),
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    version = factories.ItemVersionFactory(
+        item=item, blob__upload_state=models.ItemUploadStateChoices.READY
+    )
+
+    response = client.get("/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=_version_url(version))
+
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "state",
+    [None, models.ItemUploadStateChoices.ANALYZING, models.ItemUploadStateChoices.SUSPICIOUS],
+)
+@pytest.mark.parametrize("preview", ["", "preview/"])
+def test_api_items_media_auth_version_unavailable(state, preview):
+    """An older version should stay unavailable until the scanner gives a usable verdict."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    item = factories.ItemFactory(
+        users=[(user, "owner")],
+        type=models.ItemTypeChoices.FILE,
+        blob=factories.BlobFactory(),
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    version = factories.ItemVersionFactory(
+        item=item, mimetype="image/jpeg", blob__upload_state=state
+    )
+
+    response = client.get(
+        "/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=_version_url(version, preview)
+    )
+
+    assert response.status_code == 403
+    assert "Authorization" not in response
+
+
+def test_api_items_media_auth_version_active_content():
+    """A version with an active content should be a download, also in a preview."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    item = factories.ItemFactory(
+        users=[(user, "reader")],
+        type=models.ItemTypeChoices.FILE,
+        filename="image.png",
+        mimetype="image/png",
+        blob=factories.BlobFactory(),
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+    version = factories.ItemVersionFactory(
+        item=item, mimetype="image/svg+xml", blob__upload_state=models.ItemUploadStateChoices.READY
+    )
+
+    response = client.get(
+        "/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=_version_url(version, "preview/")
+    )
+
+    assert response.status_code == 200
+    assert response["Content-Disposition"] == "attachment"
+
+
 @pytest.mark.parametrize(
     "preview,mimetype,content_type",
     [
