@@ -741,6 +741,17 @@ class ItemSerializer(ListItemSerializer):
         return instance
 
 
+class UploadChallengeRangeSerializer(serializers.Serializer):
+    """Describe the byte range for a proof of possession."""
+
+    offset = serializers.IntegerField(
+        read_only=True, min_value=0, help_text="Start offset in bytes, from zero."
+    )
+    length = serializers.IntegerField(
+        read_only=True, min_value=1, help_text="Number of bytes to hash."
+    )
+
+
 class CreateItemSerializer(ItemSerializer):
     """Serializer used to create a new item"""
 
@@ -762,6 +773,7 @@ class CreateItemSerializer(ItemSerializer):
     upload_hash = serializers.RegexField(
         r"^[0-9a-f]{64}$", required=False, allow_null=True, write_only=True
     )
+    upload_challenge = UploadChallengeRangeSerializer(read_only=True, allow_null=True)
 
     class Meta:
         model = models.Item
@@ -799,6 +811,7 @@ class CreateItemSerializer(ItemSerializer):
             "hard_delete_at",
             "extension",
             "upload_hash",
+            "upload_challenge",
         ]
         read_only_fields = [
             "abilities",
@@ -941,6 +954,13 @@ class CreateItemSerializer(ItemSerializer):
 
     def update(self, instance, validated_data):
         raise NotImplementedError("Update method can not be used.")
+
+
+class UploadChallengeSerializer(serializers.Serializer):
+    """Check the answer of a client to an upload challenge."""
+
+    # SHA-256 of the range of the challenge, in lowercase hexadecimal.
+    digest = serializers.RegexField(r"^[0-9a-f]{64}$")
 
 
 class BreadcrumbItemSerializer(serializers.ModelSerializer):

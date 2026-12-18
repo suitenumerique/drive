@@ -6,10 +6,13 @@ because the resource server viewsets inherit from the api viewsets.
 
 """
 
+import hashlib
+import secrets
 from datetime import timedelta
 from io import BytesIO
 from unittest import mock
 
+from django.core.cache import cache
 from django.core.files.storage import default_storage
 from django.test import override_settings
 from django.utils import timezone
@@ -18,6 +21,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from core import factories, models
+from core.services import blobs
 from core.tests.utils.urls import reload_urls
 
 pytestmark = pytest.mark.django_db
@@ -556,6 +560,112 @@ def test_api_items_move_resource_server_not_allowed(
     response = client.post(
         f"/external_api/v1.0/items/{item.id!s}/move/",
         {"target_item_id": factories.ItemFactory(link_reach=models.LinkReachChoices.RESTRICTED).id},
+    )
+
+    assert response.status_code == 403
+
+
+@pytest.fixture(name="challenge_client")
+def challenge_client_fixture(settings, user_token, resource_server_backend, user_specific_sub):
+    """Enable proof of possession without changing the external API permissions."""
+    settings.BLOB_STORAGE_ENABLED = True
+    settings.BLOB_UPLOAD_CHALLENGE_ENABLED = True
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {user_token}")
+    return client
+
+
+def _create_challenged_file(client, content, parent=None):
+    url = f"items/{parent.pk}/children/" if parent else "items/"
+    response = client.post(
+        f"/external_api/v1.0/{url}",
+        {
+            "type": "file",
+            "filename": "file.bin",
+            "size": len(content),
+            "upload_hash": hashlib.sha256(content).hexdigest(),
+        },
+    )
+    assert response.status_code == 201
+    assert response.json()["policy"]
+    return response.json()
+
+
+@pytest.mark.parametrize("child", [False, True])
+def test_api_items_upload_challenge_resource_server_not_allowed(
+    challenge_client, user_specific_sub, child
+):
+    """The default actions should offer the signed PUT alone and reject a challenge answer."""
+    parent = (
+        factories.ItemFactory(type="folder", users=[(user_specific_sub, "owner")])
+        if child
+        else None
+    )
+    item = _create_challenged_file(
+        challenge_client, secrets.token_bytes(blobs.UPLOAD_CHALLENGE_MIN_SIZE), parent
+    )
+    assert item["upload_challenge"] is None
+    assert cache.get(f"upload-challenge:{item['id']}") is None
+    response = challenge_client.post(
+        f"/external_api/v1.0/items/{item['id']}/upload-challenge/", {"digest": "0" * 64}
+    )
+    assert response.status_code == 403
+
+
+@pytest.fixture(name="authorized_challenge_client")
+def authorized_challenge_client_fixture(settings, challenge_client):
+    """Allow clients to answer challenges in addition to the signed PUT."""
+    items = settings.EXTERNAL_API["items"]
+    settings.EXTERNAL_API = {
+        **settings.EXTERNAL_API,
+        "items": {**items, "actions": [*items["actions"], "upload_challenge"]},
+    }
+    return challenge_client
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_api_items_upload_challenge_resource_server_allowed(authorized_challenge_client, known):
+    """An authorized client should attach known content or continue with the signed PUT."""
+    client = authorized_challenge_client
+    content = bytes(2048) + secrets.token_bytes(blobs.UPLOAD_CHALLENGE_MIN_SIZE - 2048)
+    if known:
+        blob = factories.BlobFactory(
+            hash=hashlib.sha256(content).hexdigest(),
+            size=len(content),
+            upload_state=models.ItemUploadStateChoices.READY,
+        )
+        default_storage.save(blob.file_key, BytesIO(content))
+    created = _create_challenged_file(client, content)
+    challenge = created["upload_challenge"]
+    offset = challenge["offset"]
+    digest = hashlib.sha256(content[offset : offset + challenge["length"]]).hexdigest()
+
+    response = client.post(
+        f"/external_api/v1.0/items/{created['id']}/upload-challenge/", {"digest": digest}
+    )
+
+    item = models.Item.objects.get(pk=created["id"])
+    if known:
+        assert response.status_code == 200
+        assert item.versions.get().blob == blob
+        assert item.upload_state == models.ItemUploadStateChoices.READY
+    else:
+        assert response.status_code == 400
+        assert response.json()["errors"][0]["code"] == "upload_challenge_failed"
+        assert item.upload_state == models.ItemUploadStateChoices.PENDING
+        default_storage.save(item.file_key, BytesIO(content))
+        assert client.post(f"/external_api/v1.0/items/{item.pk}/upload-ended/").status_code == 200
+
+
+def test_api_items_upload_challenge_resource_server_reader(
+    authorized_challenge_client, user_specific_sub
+):
+    """An allowed action should still require permission to upload to this file."""
+    item = factories.ItemFactory(
+        type="file", users=[(user_specific_sub, "reader")], update_upload_state="pending"
+    )
+    response = authorized_challenge_client.post(
+        f"/external_api/v1.0/items/{item.pk}/upload-challenge/", {"digest": "0" * 64}
     )
 
     assert response.status_code == 403

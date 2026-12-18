@@ -363,23 +363,22 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ListItemRequest"
+                                "$ref": "#/components/schemas/CreateItemRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/ListItemRequest"
+                                "$ref": "#/components/schemas/CreateItemRequest"
                             }
                         }
-                    },
-                    "required": true
+                    }
                 },
                 "responses": {
-                    "200": {
+                    "201": {
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/ListItem"
+                                    "$ref": "#/components/schemas/CreateItem"
                                 }
                             }
                         },
@@ -974,6 +973,54 @@
                         "multipart/form-data": {
                             "schema": {
                                 "$ref": "#/components/schemas/ItemRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Item"
+                                }
+                            }
+                        },
+                        "description": ""
+                    }
+                }
+            }
+        },
+        "/external_api/v1.0/items/{id}/upload-challenge/": {
+            "post": {
+                "operationId": "items_upload_challenge_create",
+                "description": "Attach a file to the blob of its content without an upload, when the client proves\nthat it has this content.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "id",
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "primary key for the record as UUID"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "items"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UploadChallengeRequest"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UploadChallengeRequest"
                             }
                         }
                     },
@@ -2645,6 +2692,15 @@
                     "hard_delete_at": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "upload_challenge": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/UploadChallengeRange"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -2669,6 +2725,7 @@
                     "path",
                     "policy",
                     "updated_at",
+                    "upload_challenge",
                     "upload_state",
                     "url",
                     "url_permalink",
@@ -3849,25 +3906,6 @@
                     "user_role"
                 ]
             },
-            "ListItemRequest": {
-                "type": "object",
-                "description": "Serialize items with limited fields for display in lists.",
-                "properties": {
-                    "title": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 255
-                    },
-                    "filename": {
-                        "type": "string",
-                        "nullable": true,
-                        "maxLength": 255
-                    }
-                },
-                "required": [
-                    "title"
-                ]
-            },
             "NullEnum": {
                 "enum": [
                     null
@@ -4413,6 +4451,42 @@
                 ],
                 "type": "string",
                 "description": "* `folder` - Folder\n* `file` - File\n* `restriction` - Restriction"
+            },
+            "UploadChallengeRange": {
+                "type": "object",
+                "description": "Describe the byte range for a proof of possession.",
+                "properties": {
+                    "offset": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "readOnly": true,
+                        "description": "Start offset in bytes, from zero."
+                    },
+                    "length": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "readOnly": true,
+                        "description": "Number of bytes to hash."
+                    }
+                },
+                "required": [
+                    "length",
+                    "offset"
+                ]
+            },
+            "UploadChallengeRequest": {
+                "type": "object",
+                "description": "Check the answer of a client to an upload challenge.",
+                "properties": {
+                    "digest": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "^[0-9a-f]{64}$"
+                    }
+                },
+                "required": [
+                    "digest"
+                ]
             },
             "UploadStateEnum": {
                 "enum": [

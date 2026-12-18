@@ -2,10 +2,14 @@
 
 import base64
 import hashlib
+import hmac
 import logging
+import secrets
 import uuid
 from contextlib import contextmanager
 
+from django.conf import settings
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
@@ -21,6 +25,12 @@ from core import models
 from wopi.services.lock import LockService
 
 logger = logging.getLogger(__name__)
+
+# A smaller file gets no challenge: its upload costs no more than the challenge.
+UPLOAD_CHALLENGE_MIN_SIZE = 1024 * 1024
+UPLOAD_CHALLENGE_RANGE_SIZE = 64 * 1024
+# Seconds that a client has to answer.
+UPLOAD_CHALLENGE_TTL = 300
 
 
 class ContentMismatch(Exception):
@@ -126,6 +136,65 @@ def uploaded_blob(key, head, announced_hash=None, *, version_id=None):
         raise ContentMismatch() from error
 
 
+def _upload_challenge_key(item):
+    """Return the cache key of the upload challenge of an item."""
+    return f"upload-challenge:{item.pk}"
+
+
+def create_upload_challenge(item):
+    """Return the range of its content that a client must prove it has, or None."""
+    if (
+        not settings.BLOB_UPLOAD_CHALLENGE_ENABLED
+        or not item.upload_hash
+        or (item.size or 0) < UPLOAD_CHALLENGE_MIN_SIZE
+    ):
+        return None
+
+    # A known content and an unknown one get a challenge: it must not tell which one it is.
+    challenge = {
+        "offset": secrets.randbelow(item.size - UPLOAD_CHALLENGE_RANGE_SIZE + 1),
+        "length": UPLOAD_CHALLENGE_RANGE_SIZE,
+    }
+    cache.set(_upload_challenge_key(item), challenge, UPLOAD_CHALLENGE_TTL)
+    return challenge
+
+
+def read_challenge_range(blob, offset, length):
+    """Read a range for the proof or the MIME check while the collector can still run."""
+    try:
+        return default_storage.connection.meta.client.get_object(
+            Bucket=default_storage.bucket_name,
+            Key=blob.file_key,
+            Range=f"bytes={offset}-{offset + length - 1}",
+        )["Body"].read()
+    except ClientError as error:
+        if error.response["Error"]["Code"] not in {"NoSuchKey", "NotFound", "404"}:
+            raise
+        raise ContentMismatch() from error
+
+
+def prove_possession(item, digest):
+    """Return the ready blob of the hash of an item if the digest answers its challenge."""
+    key = _upload_challenge_key(item)
+    challenge = cache.get(key)
+    # Two requests can read the challenge. Only one can delete it.
+    if challenge is None or not cache.delete(key):
+        raise ContentMismatch()
+    blob = models.Blob.objects.filter(
+        hash=item.upload_hash,
+        size=item.size,
+        upload_state=models.ItemUploadStateChoices.READY,
+    ).first()
+    if blob is None:
+        raise ContentMismatch()
+
+    content_range = read_challenge_range(blob, challenge["offset"], challenge["length"])
+    if not hmac.compare_digest(hashlib.sha256(content_range).hexdigest(), digest):
+        raise ContentMismatch()
+
+    return blob
+
+
 def _start_analysis(blob):
     """Start an analysis of a locked blob. The blob keeps the state that it has."""
     # The identifier tells the result of this analysis from the result of a former one.
@@ -172,6 +241,18 @@ def locked(queryset):
     """Give the first blob of a queryset, locked until the end of the block, or None."""
     with transaction.atomic():
         yield queryset.select_for_update(no_key=True).first()
+
+
+@contextmanager
+def ready_blob(blob):
+    """Lock the original blob and check its verdict again after the proof."""
+    with locked(models.Blob.objects.filter(pk=blob.pk)) as locked_blob:
+        if locked_blob is None or locked_blob.upload_state != models.ItemUploadStateChoices.READY:
+            raise ContentMismatch()
+        if locked_blob.unreferenced_at is not None:
+            locked_blob.unreferenced_at = None
+            locked_blob.save(update_fields=["unreferenced_at"])
+        yield locked_blob
 
 
 def reanalyse(blob):

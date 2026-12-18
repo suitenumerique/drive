@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { APIError } from "@/features/api/APIError";
 import { fetchAPI } from "@/features/api/fetchApi";
 import type { Item } from "../../types";
@@ -301,5 +302,112 @@ describe("StandardDriver.createFile", () => {
     });
     await expect(promise).rejects.toThrow("Missing version upload token");
     expect(FakeXMLHttpRequest.instances).toHaveLength(0);
+  });
+
+  describe("with an upload challenge", () => {
+    // The backend asks for the bytes 2 to 4 of "content": "nte".
+    const challenged = {
+      id: "item-1",
+      policy,
+      upload_challenge: { offset: 2, length: 3 },
+    };
+    const proof = createHash("sha256").update("nte").digest("hex");
+
+    const answerChallengeWith = (answer: () => Promise<unknown>) => {
+      (fetchAPI as jest.Mock).mockImplementation(async (url: string) =>
+        url.endsWith("/upload-challenge/")
+          ? answer()
+          : { ok: true, json: async () => challenged },
+      );
+    };
+
+    it("skips the upload when the backend accepts the proof", async () => {
+      answerChallengeWith(async () => ({
+        ok: true,
+        json: async () => ({ id: "item-1", upload_state: "ready" }),
+      }));
+      const progressHandler = jest.fn();
+
+      const item = await new StandardDriver().createFile({
+        file,
+        filename: "file.txt",
+        hashContent: true,
+        progressHandler,
+      }).promise;
+
+      expect(item.upload_state).toBe("ready");
+      expect(FakeXMLHttpRequest.instances).toHaveLength(0);
+      expect(fetchAPI).toHaveBeenCalledTimes(2);
+      const [url, init] = (fetchAPI as jest.Mock).mock.calls[1];
+      expect(url).toBe("items/item-1/upload-challenge/");
+      expect(JSON.parse(init.body)).toEqual({ digest: proof });
+      expect(progressHandler.mock.calls).toEqual([[10], [100]]);
+    });
+
+    it("uploads the file when the backend refuses the proof", async () => {
+      answerChallengeWith(async () => {
+        throw new APIError(400, {
+          errors: [{ code: "upload_challenge_failed" }],
+        });
+      });
+
+      const progressHandler = jest.fn();
+      const { promise } = new StandardDriver().createFile({
+        file,
+        filename: "file.txt",
+        hashContent: true,
+        progressHandler,
+      });
+
+      const xhr = await waitForUpload();
+      expect(xhr.headers["x-amz-checksum-sha256"]).toBe(checksum);
+      expect(xhr.open).toHaveBeenCalledWith("PUT", policy);
+      completeUpload(xhr);
+      await promise;
+      expect((fetchAPI as jest.Mock).mock.calls.map(([url]) => url)).toEqual([
+        "items/",
+        "items/item-1/upload-challenge/",
+        "items/item-1/upload-ended/",
+      ]);
+      expect(progressHandler.mock.calls).toEqual([[10], [90], [100]]);
+    });
+
+    it.each([
+      [400, "file_type_not_allowed"],
+      [403, "permission_denied"],
+      [500, "upload_challenge_failed"],
+    ] as const)(
+      "stops without a PUT on HTTP %i with %s",
+      async (status, code) => {
+        const error = new APIError(status, { errors: [{ code }] });
+        answerChallengeWith(async () => {
+          throw error;
+        });
+
+        const { promise } = new StandardDriver().createFile({
+          file,
+          filename: "file.txt",
+          hashContent: true,
+        });
+
+        await expect(promise).rejects.toBe(error);
+        expect(FakeXMLHttpRequest.instances).toHaveLength(0);
+      },
+    );
+
+    it("cancels the proof without starting a PUT", async () => {
+      answerChallengeWith(async () => {
+        const signal = (fetchAPI as jest.Mock).mock.calls[1][1].signal;
+        await upload.abort();
+        signal.throwIfAborted();
+      });
+      const upload = new StandardDriver().createFile({
+        file,
+        filename: "file.txt",
+        hashContent: true,
+      });
+      await expect(upload.promise).rejects.toMatchObject({ name: "AbortError" });
+      expect(FakeXMLHttpRequest.instances).toHaveLength(0);
+    });
   });
 });

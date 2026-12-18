@@ -23,6 +23,8 @@ and this project adheres to
 - ✨(backend) add the API of the versions of a file
 - ✨(backend) let editors restore versions and admins and owners delete them
 - ✨(backend) count distinct file contents in the creator's storage quota
+- ✨(backend) attach a file to a known content without an upload
+- ✨(frontend) skip the upload of a file when the backend has its content
 - ✨(backend) migrate selected files and their S3 versions to blobs
 - ✨(backend) let users request a scan of a previous file version
 - ✨(backend) retry source cleanup after a configurable grace period

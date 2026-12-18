@@ -20,7 +20,7 @@ This document lists all configurable environment variables for the Drive applica
 | `AWS_S3_REGION_NAME` | AWS S3 region name for file storage | `None` |
 | `AWS_S3_SECRET_ACCESS_KEY` | AWS S3 secret access key for file storage | `None` |
 | `AWS_S3_UPLOAD_ACL` | ACL applied to uploaded objects, set to `default` for storages that do not support ACLs (e.g. GCS based providers). With `default`, objects get the bucket's default object ACL: make sure it keeps objects private | `private` |
-| `AWS_S3_UPLOAD_POLICY_EXPIRATION` | AWS S3 upload policy expiration time in seconds | `86400` (24h) |
+| `AWS_S3_UPLOAD_POLICY_EXPIRATION` | Lifetime of the signed S3 upload URL in seconds | `60` |
 | `AWS_STORAGE_BUCKET_NAME` | AWS S3 bucket name for file storage | `drive-media-storage` |
 | `CACHES_DEFAULT_TIMEOUT` | Default cache timeout in seconds | `30` |
 | `CACHES_SOCKET_CONNECT_TIMEOUT` | Timeout in seconds to connect to the Redis cache | `2` |
@@ -175,6 +175,7 @@ This document lists all configurable environment variables for the Drive applica
 | `CLEAN_PENDING_ITEMS_SCHEDULE` | Schedule `clean_pending_items` with celery beat: a crontab expression (m h dom mon dow) followed by the command arguments, e.g. `30 0 * * * --hours=48`. Do not set it if the command already runs as a cron job (the Helm chart does), it would run twice. An invalid value stops the application at startup | |
 | `PURGE_DELETED_ITEMS_SCHEDULE` | Schedule `purge_deleted_items` with celery beat, same format, e.g. `45 0 * * *`. Do not set it if the command already runs as a cron job (the Helm chart does), it would run twice | |
 | `BLOB_STORAGE_ENABLED` | Use shared blobs for uploads with a SHA-256 hash, templates and conversions (see [upgrade instructions](../UPGRADE.md)) | `False` |
+| `BLOB_UPLOAD_CHALLENGE_ENABLED` | Allow [upload challenges](resource_server.md#skip-a-file-transfer-with-a-proof-of-possession) across organizations. Keep this off pending security review | `False` |
 | `BLOB_GC_SCHEDULE` | Schedule `gc_unreferenced_blobs` with Celery Beat, e.g. `15 1 * * *` | |
 | `BLOB_MIGRATION_PILOT_ENABLED` | Allow migration of selected files without enabling blobs for new uploads | `False` |
 | `BLOB_MIGRATION_SCHEDULE` | Schedule `migrate_items_to_blobs` with Celery Beat, e.g. `*/30 * * * * --limit=10` (requires `BLOB_STORAGE_ENABLED`) | |
