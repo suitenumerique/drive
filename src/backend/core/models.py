@@ -9,6 +9,7 @@ from datetime import timedelta
 from enum import StrEnum
 from logging import getLogger
 from os.path import splitext
+from urllib.parse import quote
 
 from django.conf import settings
 from django.contrib.auth import models as auth_models
@@ -1659,6 +1660,11 @@ class Item(TreeModel, BaseModel):
     def public_blob_key(self, blob, filename=None):
         """Return the media path for the current content or a version of this item."""
         return f"{self.key_base}/blob/{blob.hash}/{filename or self.filename}"
+
+    def get_version_url(self, version):
+        """Return the media URL for a version of this file."""
+        key = self.public_blob_key(version.blob, version.filename)
+        return f"{settings.MEDIA_BASE_URL}{settings.MEDIA_URL}{quote(key)}"
 
     @property
     def public_file_key(self):

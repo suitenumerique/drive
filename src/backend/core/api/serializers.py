@@ -273,9 +273,7 @@ class ItemVersionSerializer(serializers.ModelSerializer):
 
     def get_url(self, version) -> str:
         """Return the media URL of the version: the blob of the version, under the item."""
-        item = self.context["item"]
-        key = item.public_blob_key(version.blob, version.filename)
-        return f"{settings.MEDIA_BASE_URL}{settings.MEDIA_URL}{quote(key)}"
+        return self.context["item"].get_version_url(version)
 
 
 class RestrictionTargetSerializer(serializers.ModelSerializer):

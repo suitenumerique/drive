@@ -111,11 +111,11 @@ msgstr ""
 
 #: core/models.py:123
 msgid "created on"
-msgstr ""
+msgstr "date de création"
 
 #: core/models.py:124
 msgid "date and time at which a record was created"
-msgstr ""
+msgstr "Date et heure de création de l’enregistrement."
 
 #: core/models.py:129
 msgid "updated on"
@@ -245,6 +245,134 @@ msgid ""
 msgstr ""
 "{sender} a partagé avec vous l'item suivant : <strong>{title}</strong>, et "
 "vous a attribué le rôle \"{role}\"."
+
+#: core/templates/core/admin/storage_breadcrumbs.html:4 drive/admin_site.py:48
+msgid "Storage"
+msgstr "Stockage"
+
+#: core/admin.py:927
+msgid "View blob"
+msgstr "Voir le blob"
+
+#: core/admin_storage.py:38
+msgid "usage"
+msgstr "utilisation"
+
+#: core/admin_storage.py:43
+msgid "Shared by current files"
+msgstr "Partagés par plusieurs fichiers actuels"
+
+#: core/admin_storage.py:44
+msgid "Shared by versions"
+msgstr "Partagés par plusieurs versions"
+
+#: core/admin_storage.py:45
+msgid "Past versions only"
+msgstr "Anciennes versions uniquement"
+
+#: core/admin_storage.py:46
+msgid "No references"
+msgstr "Sans référence"
+
+#: core/admin_storage.py:78
+msgid "Enter a SHA-256 hash or its first characters."
+msgstr "Saisissez une empreinte SHA-256 ou ses premiers caractères."
+
+#: core/admin_storage.py:100
+msgid "Size"
+msgstr "Taille"
+
+#: core/admin_storage.py:105
+msgid "Size in bytes"
+msgstr "Taille en octets"
+
+#: core/templates/core/admin/storage_change_form.html:14 core/admin_storage.py:110
+msgid "Current files"
+msgstr "Fichiers actuels"
+
+#: core/templates/core/admin/storage_change_form.html:21 core/templates/core/admin/storage_change_form.html:46 core/admin.py:1124 core/admin_storage.py:115
+msgid "Versions"
+msgstr "Versions"
+
+#: core/admin_storage.py:120
+msgid "Estimated savings"
+msgstr "Économie estimée"
+
+#: core/admin_storage.py:125
+msgid "Scan result"
+msgstr "Résultat de l’analyse"
+
+#: core/admin_storage.py:130
+msgid "Scan in progress"
+msgstr "Analyse en cours"
+
+#: core/admin_storage.py:130
+msgid "No scan result"
+msgstr "Aucun résultat d’analyse"
+
+#: core/templates/core/admin/storage_change_form.html:12
+msgid "Estimated savings compare one blob with one copy per version. They exclude temporary objects and do not reduce file quotas."
+msgstr "L’estimation compare le stockage d’un seul blob à celui d’une copie par version. Elle exclut les objets temporaires et ne réduit pas les quotas."
+
+#: core/templates/core/admin/storage_change_form.html:19 core/templates/core/admin/storage_change_form.html:51
+msgid "File ID"
+msgstr "Identifiant du fichier"
+
+#: core/templates/core/admin/storage_change_form.html:20
+msgid "Creator"
+msgstr "Créateur"
+
+#: core/templates/core/admin/storage_change_form.html:30
+msgid "View versions"
+msgstr "Voir les versions"
+
+#: core/templates/core/admin/storage_change_form.html:33
+msgid "No current file uses this blob."
+msgstr "Aucun fichier n’utilise actuellement ce blob."
+
+#: core/templates/core/admin/storage_change_form.html:53
+msgid "Author"
+msgstr "Auteur"
+
+#: core/templates/core/admin/storage_change_form.html:54
+msgid "Rank"
+msgstr "Rang"
+
+#: core/templates/core/admin/storage_change_form.html:55
+msgid "Blob source"
+msgstr "Source du blob"
+
+#: core/templates/core/admin/storage_change_form.html:64
+msgid "Unknown author"
+msgstr "Auteur inconnu"
+
+#: core/templates/core/admin/storage_change_form.html:68
+msgid "View source"
+msgstr "Voir la source"
+
+#: core/templates/core/admin/storage_change_form.html:73
+msgid "No version uses this blob."
+msgstr "Aucune version n’utilise ce blob."
+
+#: core/models.py:112 core/models.py:455
+msgid "Ready"
+msgstr "Prêt"
+
+#: core/models.py:107
+msgid "Suspicious"
+msgstr "Suspect"
+
+#: core/models.py:106
+msgid "Analyzing"
+msgstr "Analyse en cours"
+
+#: core/models.py:110
+msgid "File too large to analyze"
+msgstr "Fichier trop volumineux pour l’analyse"
+
+#: core/templates/core/admin/item_versions.html:38
+msgid "Same content as the current version"
+msgstr "Identique à la version courante"
 
 #: core/templates/mail/html/invitation.html
 msgid "Open the item"

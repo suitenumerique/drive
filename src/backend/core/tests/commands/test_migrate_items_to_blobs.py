@@ -389,11 +389,12 @@ def test_migration_admin_confirmation(pilot, settings):
     assert client.post(url, _confirm(preview)).status_code == 302
     assert models.BlobMigration.objects.get().item_id == selected.pk
     page = client.get(url + "?storage=blob").content.decode()
-    assert str(selected.pk) in page
+    assert f"/admin/core/item/{selected.pk}/versions/" in page
     assert "Moved" in page
     assert str(other.pk) not in page
     page = client.get(url + "?storage=item").content.decode()
     assert str(other.pk) in page
+    assert f"/admin/core/item/{other.pk}/versions/" not in page
     assert str(selected.pk) not in page
 
 

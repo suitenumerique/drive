@@ -1,0 +1,86 @@
+{% extends "admin/change_form.html" %}
+{% load admin_urls i18n %}
+
+{% block breadcrumbs %}
+  {% url opts|admin_urlname:'changelist' as list_url %}
+  {% include "core/admin/storage_breadcrumbs.html" %}
+{% endblock %}
+
+{% block after_field_sets %}
+  {{ block.super }}
+  {% if versions != None %}
+    <p>{% translate "Estimated savings compare one blob with one copy per version. They exclude temporary objects and do not reduce file quotas." %}</p>
+    <div class="module">
+      <h2>{% translate "Current files" %} ({{ files.paginator.count }})</h2>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{% translate "File" %}</th>
+            <th scope="col">{% translate "File ID" %}</th>
+            <th scope="col">{% translate "Creator" %}</th>
+            <th scope="col">{% translate "Versions" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in files %}
+            <tr>
+              <th scope="row"><a href="{% url 'admin:core_item_change' item.pk %}">{{ item.title }}</a></th>
+              <td><code>{{ item.pk }}</code></td>
+              <td>{{ item.creator|default:"—" }}</td>
+              <td><a href="{% url 'admin:core_item_versions' item.pk %}">{% translate "View versions" %}</a></td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4">{% translate "No current file uses this blob." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if files.has_other_pages %}
+        <p class="paginator">
+          {% if files.has_previous %}<a href="{% querystring files=files.previous_page_number %}">{% translate "Previous" %}</a>{% endif %}
+          {% blocktranslate with number=files.number total=files.paginator.num_pages %}Page {{ number }} of {{ total }}{% endblocktranslate %}
+          {% if files.has_next %}<a href="{% querystring files=files.next_page_number %}">{% translate "Next" %}</a>{% endif %}
+        </p>
+      {% endif %}
+    </div>
+    <div class="module">
+      <h2>{% translate "Versions" %} ({{ versions.paginator.count }})</h2>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{% translate "File" %}</th>
+            <th scope="col">{% translate "File ID" %}</th>
+            <th scope="col">{% translate "Date/time" %}</th>
+            <th scope="col">{% translate "Author" %}</th>
+            <th scope="col">{% translate "Rank" %}</th>
+            <th scope="col">{% translate "Blob source" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for version in versions %}
+            <tr>
+              <th scope="row"><a href="{% url 'admin:core_item_versions' version.item_id %}">{{ version.item.title }}</a></th>
+              <td><code>{{ version.item_id }}</code></td>
+              <td>{{ version.created_at|date:"Y-m-d H:i:s" }}</td>
+              <td>{% if version.author %}{{ version.author }}{% else %}{% translate "Unknown author" %}{% endif %}</td>
+              <td>{{ version.rank }}</td>
+              <td>
+                {% if version.source_id %}
+                  <a href="{% url 'admin:core_blobsource_change' version.source_id %}">{% translate "View source" %}</a>
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6">{% translate "No version uses this blob." %}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% if versions.has_other_pages %}
+        <p class="paginator">
+          {% if versions.has_previous %}<a href="{% querystring versions=versions.previous_page_number %}">{% translate "Previous" %}</a>{% endif %}
+          {% blocktranslate with number=versions.number total=versions.paginator.num_pages %}Page {{ number }} of {{ total }}{% endblocktranslate %}
+          {% if versions.has_next %}<a href="{% querystring versions=versions.next_page_number %}">{% translate "Next" %}</a>{% endif %}
+        </p>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,105 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+  &rsaquo; <a href="{% url 'admin:core_item_changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; <a href="{% url 'admin:core_item_change' item.pk %}">{{ item.title }}</a>
+  &rsaquo; {% translate "Versions" %}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <p>
+    {% blocktranslate count count=page.paginator.count %}{{ count }} version{% plural %}{{ count }} versions{% endblocktranslate %}
+    · <a href="">{% translate "Refresh" %}</a>
+  </p>
+  <div class="module">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">{% translate "Version" %}</th>
+          <th scope="col">{% translate "Author" %}</th>
+          <th scope="col">{% translate "File" %}</th>
+          <th scope="col">{% translate "Size" %}</th>
+          <th scope="col">{% translate "Scan result" %}</th>
+          <th scope="col">{% translate "Actions" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for version in page %}
+        <tr>
+          <th scope="row">
+            {% if version.pk == version.current_version_id %}<strong>{% translate "Current" %}</strong><br>{% endif %}
+            {{ version.created_at|date:"Y-m-d H:i:s" }}
+            {% if version.pk != version.current_version_id and version.blob_id == item.blob_id %}
+              <br>{% translate "Same content as the current version" %}
+            {% endif %}
+            {% if version.restored_from_id %}
+              <br>{% blocktranslate with date=version.restored_from.created_at|date:"Y-m-d H:i:s" %}Restored from {{ date }}{% endblocktranslate %}
+            {% endif %}
+          </th>
+          <td>{% if version.author %}{{ version.author }}{% else %}{% translate "Unknown author" %}{% endif %}</td>
+          <td style="max-width: 20rem; overflow-wrap: anywhere">
+            {{ version.filename|default:"—" }}
+            <details>
+              <summary>{% translate "Details" %}</summary>
+              {{ version.mimetype|default:"—" }} · {{ version.blob.size }} {% translate "bytes" %}<br>
+              {% translate "Version ID" %} <code>{{ version.pk }}</code><br>
+              {% if version.restored_from_id %}
+                {% translate "Source version ID" %} <code>{{ version.restored_from_id }}</code><br>
+              {% endif %}
+              SHA-256
+              {% if user.is_superuser %}
+                <a href="{% url 'admin:core_blob_change' version.blob_id %}"><code>{{ version.blob.hash }}</code></a>
+              {% else %}
+                <code>{{ version.blob.hash }}</code>
+              {% endif %}
+            </details>
+          </td>
+          <td>{{ version.size_display }}</td>
+          <td>
+            {% if version.blob.upload_state in verdicts %}
+              {{ version.blob.get_upload_state_display }}
+            {% elif version.blob.analysis_id %}
+              {% translate "Scan in progress" %}
+            {% else %}
+              {% translate "No scan result" %}
+            {% endif %}
+          </td>
+          <td>
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="version" value="{{ version.pk }}">
+              {% if version.blob.upload_state in usable_states %}
+                {% if actions.download %}
+                  <button type="submit" class="button" name="action" value="download">{% translate "Download" %}</button>
+                {% endif %}
+                {% if actions.restore and version.blob_id != item.blob_id %}
+                  <details>
+                    <summary>{% translate "Restore" %}</summary>
+                    <p>{% translate "Drive will create a new version and keep the current file name." %}</p>
+                    <button type="submit" class="button" name="action" value="restore">{% translate "Restore this version" %}</button>
+                  </details>
+                {% endif %}
+              {% elif actions.scan and version.blob.upload_state not in verdicts and not version.blob.analysis_id %}
+                <button type="submit" class="button" name="action" value="scan">{% translate "Scan" %}</button>
+              {% endif %}
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if page.has_other_pages %}
+    <p class="paginator">
+      {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">{% translate "Previous" %}</a>{% endif %}
+      {% blocktranslate with number=page.number total=page.paginator.num_pages %}Page {{ number }} of {{ total }}{% endblocktranslate %}
+      {% if page.has_next %}<a href="?page={{ page.next_page_number }}">{% translate "Next" %}</a>{% endif %}
+    </p>
+  {% endif %}
+</div>
+{% endblock %}

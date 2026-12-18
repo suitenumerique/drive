@@ -1062,7 +1062,7 @@ class Base(Configuration):
         "django_ltree",
         "easy_thumbnails",
         # Django
-        "django.contrib.admin",
+        "drive.admin_site.DriveAdminConfig",
         "django.contrib.auth",
         "django.contrib.contenttypes",
         "django.contrib.postgres",

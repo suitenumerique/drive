@@ -144,6 +144,9 @@ the following command inside your docker container:
   `blob_upload_state` in the version list before downloading or restoring.
   After an inconclusive scan, a request within 60 seconds of the start
   of that scan returns 429. Wait for the interval in `Retry-After`.
+  Staff with permission to change the file can also open **Versions** in
+  the Django admin and select **Scan**.
+  Select **Refresh** to check the result.
 - Review backups and source retention before scheduling `cleanup_blob_sources`
   with `BLOB_SOURCE_CLEANUP_SCHEDULE`. It permanently deletes the imported
   object versions after `BLOB_MIGRATION_GRACE_HOURS` (168 by default).
