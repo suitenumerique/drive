@@ -39,7 +39,12 @@ def export_descendants(folder):
     a directory entry (`file_key=None`, trailing slash) for folders or a file
     entry for `FILE` items in the `READY` upload state.
     """
-    descendants = folder.descendants().filter(ancestors_deleted_at__isnull=True).order_by("path")
+    descendants = (
+        folder.descendants()
+        .filter(ancestors_deleted_at__isnull=True)
+        .select_related("blob")
+        .order_by("path")
+    )
 
     relative_paths = {str(folder.path): ""}
     for descendant in descendants:

@@ -21,6 +21,7 @@ from sentry_sdk import capture_exception
 
 from core.api.utils import get_item_file_head_object, is_extension_allowed
 from core.models import Item
+from core.services import blobs
 from core.utils.analytics import posthog_capture
 from wopi.authentication import WopiAccessTokenAuthentication, get_access_token
 from wopi.exceptions import WopiRequestSignatureError
@@ -175,7 +176,7 @@ class WopiViewSet(viewsets.ViewSet):
             "SupportsGetLock": True,
             "SupportsLocks": True,
             "SupportsUserInfo": False,
-            "DownloadUrl": f"/media/{item.file_key}",
+            "DownloadUrl": f"/media/{item.public_file_key}",
         }
 
         return Response(properties, status=200)
@@ -265,13 +266,19 @@ class WopiViewSet(viewsets.ViewSet):
             return Response(status=413)
 
         s3_client = default_storage.connection.meta.client
-        default_storage.save(item.file_key, file)
-        item.size = file.size
         # Keep the item READY during re-analysis: non-creators cannot open
         # non-READY files in WOPI.
-        item.save(update_fields=["size", "updated_at"])
-
-        malware_detection.analyse_file(item.file_key, item_id=item.id)
+        if item.blob_id is not None:
+            # Other items and versions can use the object of a blob: never write to it.
+            # The service starts the analysis: its result belongs to the blob.
+            blobs.write_item_content(
+                item, request.body, request.user if request.user.is_authenticated else None
+            )
+        else:
+            default_storage.save(item.file_key, file)
+            item.size = file.size
+            item.save(update_fields=["size", "updated_at"])
+            malware_detection.analyse_file(item.file_key, item_id=item.id)
 
         wopi_client_config = get_wopi_client_config(item, request.user)
         posthog_capture(
@@ -428,6 +435,54 @@ class WopiViewSet(viewsets.ViewSet):
 
         return Response(status=200)
 
+    @staticmethod
+    def _save_new_filename(item, filename, title):
+        """Save the new name of a file and move its object in the storage."""
+        if item.blob_id is not None:
+            # The key of a blob has no filename: nothing moves in the storage.
+            item.filename = filename
+            item.title = title
+            item.save(update_fields=["filename", "title", "updated_at"])
+            return
+
+        head_object = get_item_file_head_object(item)
+
+        file_key = item.file_key
+        item.filename = filename
+        item.title = title
+
+        # ensure renaming the file in the database and on the storage are done atomically
+        with transaction.atomic():
+            item.save(update_fields=["filename", "title", "updated_at"])
+
+            # Rename the file in the storage
+            s3_client = default_storage.connection.meta.client
+            # Don't catch any s3 error, if failing let the exception raises to sentry
+            # the transaction will be rolled back
+            s3_client.copy_object(
+                Bucket=default_storage.bucket_name,
+                CopySource={
+                    "Bucket": default_storage.bucket_name,
+                    "Key": file_key,
+                },
+                Key=item.file_key,
+                MetadataDirective="COPY",
+            )
+
+        try:
+            delete_object_args = {
+                "Bucket": default_storage.bucket_name,
+                "Key": file_key,
+            }
+            version_id = head_object.get(S3_VERSION_ID)
+            if version_id:
+                delete_object_args[S3_VERSION_ID] = version_id
+
+            s3_client.delete_object(**delete_object_args)
+        except Exception as e:  # noqa  # pylint: disable=broad-exception-caught
+            capture_exception(e)
+            logger.warning("Error deleting old file for item %s in the storage: %s", item.id, e)
+
     def _rename_file(self, request, pk=None):
         """
         Rename the file
@@ -489,42 +544,6 @@ class WopiViewSet(viewsets.ViewSet):
                 status=400,
                 headers={X_WOPI_INVALIDFILENAMERROR: "Filename already exists"},
             )
-        head_object = get_item_file_head_object(item)
-
-        file_key = item.file_key
-        item.filename = new_filename_with_extension
-        item.title = new_filename
-
-        # ensure renaming the file in the database and on the storage are done atomically
-        with transaction.atomic():
-            item.save(update_fields=["filename", "title", "updated_at"])
-
-            # Rename the file in the storage
-            s3_client = default_storage.connection.meta.client
-            # Don't catch any s3 error, if failing let the exception raises to sentry
-            # the transaction will be rolled back
-            s3_client.copy_object(
-                Bucket=default_storage.bucket_name,
-                CopySource={
-                    "Bucket": default_storage.bucket_name,
-                    "Key": file_key,
-                },
-                Key=item.file_key,
-                MetadataDirective="COPY",
-            )
-
-        try:
-            delete_object_args = {
-                "Bucket": default_storage.bucket_name,
-                "Key": file_key,
-            }
-            version_id = head_object.get(S3_VERSION_ID)
-            if version_id:
-                delete_object_args[S3_VERSION_ID] = version_id
-
-            s3_client.delete_object(**delete_object_args)
-        except Exception as e:  # noqa  # pylint: disable=broad-exception-caught
-            capture_exception(e)
-            logger.warning("Error deleting old file for item %s in the storage: %s", item.id, e)
+        self._save_new_filename(item, new_filename_with_extension, new_filename)
 
         return self._rename_file_response(request, new_filename)

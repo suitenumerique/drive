@@ -1,0 +1,208 @@
+"""Store contents as blobs and attach them to items."""
+
+import hashlib
+import uuid
+from contextlib import contextmanager
+
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.db import transaction
+from django.utils import timezone
+
+from lasuite.malware_detection import malware_detection
+from lasuite.malware_detection.enums import ReportStatus
+from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionStatus
+
+from core import models
+
+
+@contextmanager
+def stored_blob(content):
+    """Give the blob of a content, locked until the end of the block."""
+    # The row comes first: if a later step fails, the garbage collector finds the blob.
+    blob, _ = models.Blob.objects.update_or_create(
+        hash=hashlib.sha256(content).hexdigest(),
+        defaults={"unreferenced_at": None},
+        create_defaults={"size": len(content)},
+    )
+
+    with transaction.atomic():
+        # The garbage collector takes the same lock before it deletes a blob.
+        # With a grace period of 0, it can delete the row before this lock: the caller fails.
+        blob = models.Blob.objects.select_for_update().get(pk=blob.pk)
+        if not default_storage.exists(blob.file_key):
+            default_storage.save(blob.file_key, ContentFile(content))
+        yield blob
+
+
+def analyse(blob):
+    """Start the analysis of a locked blob that has no result."""
+    if blob.upload_state is not None:
+        return
+
+    blob.upload_state = models.ItemUploadStateChoices.ANALYZING
+    # The identifier tells the result of this analysis from the result of a former one.
+    blob.analysis_id = uuid.uuid4()
+    blob.analysis_started_at = timezone.now()
+    blob.analysis_attempts += 1
+    blob.save(
+        update_fields=["analysis_id", "analysis_started_at", "analysis_attempts", "upload_state"]
+    )
+    blob_id, key, analysis_id = blob.pk, blob.file_key, str(blob.analysis_id)
+
+    def submit():
+        # A manual verdict can cancel the request before the transaction commits.
+        if models.Blob.objects.filter(pk=blob_id, analysis_id=analysis_id).exists():
+            malware_detection.analyse_file(key, analysis_id=analysis_id)
+
+    transaction.on_commit(submit)
+
+
+# The upload states of a blob that are the verdict of an analysis or of an administrator.
+VERDICTS = (
+    models.ItemUploadStateChoices.READY,
+    models.ItemUploadStateChoices.SUSPICIOUS,
+    models.ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE,
+)
+USABLE_STATES = (
+    models.ItemUploadStateChoices.READY,
+    models.ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE,
+)
+
+
+@contextmanager
+def locked(queryset):
+    """Give the first blob of a queryset, locked until the end of the block, or None."""
+    with transaction.atomic():
+        yield queryset.select_for_update(no_key=True).first()
+
+
+def reanalyse(blob):
+    """Start a new analysis of a locked blob. Return False if it has one in progress."""
+    # The identifier reserves the analysis until the library creates its record after commit.
+    if blob.analysis_id is not None:
+        return False
+
+    # The library keeps one analysis for a path: a second one would lose its identifier.
+    if MalwareDetection.objects.filter(
+        path=blob.file_key,
+        status__in=[MalwareDetectionStatus.PENDING, MalwareDetectionStatus.PROCESSING],
+    ).exists():
+        return False
+
+    verdict = blob.upload_state if blob.upload_state in VERDICTS else None
+    blob.upload_state = None
+    blob.analysis_attempts = 0
+    analyse(blob)
+    if verdict:
+        # The blob keeps its verdict until the result of the new analysis.
+        blob.upload_state = verdict
+        blob.save(update_fields=["upload_state"])
+    return True
+
+
+def _take_verdict(item, blob):
+    """Give the verdict of a blob and its diagnostic to an item. Return False without one."""
+    if blob.upload_state not in VERDICTS:
+        return False
+
+    item.upload_state = blob.upload_state
+    item.malware_detection_info = blob.malware_detection_info
+    return True
+
+
+def set_verdict(blob, state, info=None):
+    """Save a verdict on a locked blob and on all its files, and end its analysis."""
+    blob.upload_state = state
+    blob.malware_detection_info = info or {}
+    # The result of an analysis that started before this verdict must not replace it.
+    blob.analysis_id = None
+    blob.analysis_attempts = 0
+    blob.save(
+        update_fields=["upload_state", "malware_detection_info", "analysis_id", "analysis_attempts"]
+    )
+    # The lock leaves out a file that another request moves to another blob.
+    # Each file is saved, not updated in bulk: the search indexer listens to the save.
+    for item in blob.items.select_for_update():
+        _take_verdict(item, blob)
+        item.save(update_fields=["upload_state", "malware_detection_info"])
+
+
+def save_analysis_result(blob, status, error_info):
+    """Save the result of the analysis that a locked blob expects."""
+    error_info = error_info or {}
+    # The diagnostic names the result: an analysis without a result is not an unsafe content.
+    info = {**error_info, "file_hash": blob.hash, "status": status}
+    if status == ReportStatus.SAFE:
+        set_verdict(blob, models.ItemUploadStateChoices.READY)
+    elif status in (ReportStatus.UNSAFE, ReportStatus.PARTIAL):
+        # A content that could not be fully scanned blocks its files as an unsafe one.
+        set_verdict(blob, models.ItemUploadStateChoices.SUSPICIOUS, info)
+    elif blob.upload_state in VERDICTS:
+        # The analysis gave no result: the blob keeps the verdict that it has.
+        blob.analysis_id = None
+        blob.save(update_fields=["analysis_id"])
+    else:
+        # A content too large for the analysis has this verdict. Another analysis without a
+        # result gives no verdict: a later analysis can give one.
+        too_large = error_info.get("error_code") == 413
+        blob.upload_state = (
+            models.ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE if too_large else None
+        )
+        blob.analysis_id = None
+        blob.save(update_fields=["upload_state", "analysis_id"])
+        # The file that an editor keeps usable stays open to the other users.
+        files = blob.items.select_for_update()
+        waiting_files = files.filter(upload_state=models.ItemUploadStateChoices.ANALYZING)
+        # A file that a former analysis without a result blocked waits for a verdict too.
+        files_without_result = files.filter(
+            upload_state=models.ItemUploadStateChoices.SUSPICIOUS,
+            malware_detection_info__status=ReportStatus.UNKNOWN,
+        )
+        for item in (*waiting_files, *files_without_result):
+            item.upload_state = blob.upload_state or models.ItemUploadStateChoices.SUSPICIOUS
+            item.malware_detection_info = {} if too_large else info
+            item.save(update_fields=["upload_state", "malware_detection_info"])
+
+
+def attach(item, blob, **values):
+    """Attach a locked item to a locked blob and update the item's upload state."""
+    for field, value in values.items():
+        setattr(item, field, value)
+    if not item.versions.exists():
+        # The first content of a file is its first version, with the name, the type and
+        # the creator that the file has now. A later rename or transfer does not change it.
+        models.ItemVersion.add(item, blob, item.creator)
+    item.blob = blob
+    if (
+        item.upload_state == models.ItemUploadStateChoices.READY
+        and blob.upload_state == models.ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE
+    ):
+        # Keep the file open to its editors, as for a 413 after a WOPI save.
+        item.malware_detection_info = {}
+    elif not _take_verdict(item, blob):
+        # The item waits for the result of the analysis.
+        analyse(blob)
+        item.malware_detection_info = {}
+        # An editor keeps its file usable during the analysis of the content that it saved.
+        if item.upload_state not in USABLE_STATES:
+            item.upload_state = models.ItemUploadStateChoices.ANALYZING
+    item.save(
+        update_fields=["blob", "upload_state", "malware_detection_info", *values, "updated_at"]
+    )
+
+
+def write_item_content(item, content, author=None):
+    """Attach an item to the blob of a new content and keep its versions."""
+    with stored_blob(content) as blob:
+        item.refresh_from_db(from_queryset=models.Item.objects.select_for_update())
+        if item.blob_id == blob.pk:
+            return
+
+        if not item.versions.exists():
+            # The content that the item had before its first write.
+            models.ItemVersion.add(item, item.blob, item.creator)
+        models.ItemVersion.add(item, blob, author)
+
+        attach(item, blob, size=len(content))
+        analyse(blob)

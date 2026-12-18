@@ -1,0 +1,463 @@
+"""Tests for the blobs service."""
+
+import hashlib
+import secrets
+import uuid
+from datetime import timedelta
+from io import BytesIO
+from unittest import mock
+
+from django.core.files.storage import default_storage
+from django.utils import timezone
+
+import pytest
+from lasuite.malware_detection.models import MalwareDetection, MalwareDetectionStatus
+
+from core import factories, models
+from core.services import blobs
+
+pytestmark = pytest.mark.django_db
+
+
+def _content():
+    """Return a content that no other test uses: the workers share the storage."""
+    return secrets.token_bytes(32)
+
+
+def _read(blob):
+    """Return the content of the object of a blob."""
+    with default_storage.open(blob.file_key, "rb") as file:
+        return file.read()
+
+
+def test_services_blobs_stored_blob_creates_the_row_and_the_object():
+    """A new content should get a blob and an object under its hash."""
+    content = _content()
+
+    with blobs.stored_blob(content) as blob:
+        assert blob.hash == hashlib.sha256(content).hexdigest()
+        assert blob.size == len(content)
+        assert blob.unreferenced_at is None
+        assert _read(blob) == content
+
+
+def test_services_blobs_stored_blob_reuses_an_existing_blob():
+    """A content already stored should keep its blob, and its object should not be written."""
+    content = _content()
+    existing = factories.BlobFactory(hash=hashlib.sha256(content).hexdigest(), size=len(content))
+    default_storage.save(existing.file_key, BytesIO(content))
+
+    with mock.patch.object(default_storage, "save") as mock_save:
+        with blobs.stored_blob(content) as blob:
+            assert blob.pk == existing.pk
+
+    mock_save.assert_not_called()
+    assert models.Blob.objects.filter(hash=existing.hash).count() == 1
+
+
+def test_services_blobs_stored_blob_unmarks_the_blob():
+    """A marked blob that a content takes again should be unmarked."""
+    content = _content()
+    existing = factories.BlobFactory(
+        hash=hashlib.sha256(content).hexdigest(),
+        size=len(content),
+        unreferenced_at=timezone.now() - timedelta(days=30),
+    )
+    default_storage.save(existing.file_key, BytesIO(content))
+
+    with blobs.stored_blob(content) as blob:
+        assert blob.unreferenced_at is None
+
+    existing.refresh_from_db()
+    assert existing.unreferenced_at is None
+
+
+def test_services_blobs_stored_blob_writes_a_missing_object():
+    """A blob without its object should get the object again."""
+    content = _content()
+    existing = factories.BlobFactory(hash=hashlib.sha256(content).hexdigest(), size=len(content))
+    assert not default_storage.exists(existing.file_key)
+
+    with blobs.stored_blob(content) as blob:
+        assert blob.pk == existing.pk
+
+    assert _read(existing) == content
+
+
+def test_services_blobs_stored_blob_keeps_the_row_when_the_object_write_fails():
+    """A failed write should leave the blob: the garbage collector finds it."""
+    content = _content()
+
+    with (
+        mock.patch.object(default_storage, "save", side_effect=RuntimeError("storage down")),
+        pytest.raises(RuntimeError),
+    ):
+        with blobs.stored_blob(content):
+            pass
+
+    assert models.Blob.objects.filter(hash=hashlib.sha256(content).hexdigest()).exists()
+
+
+def test_services_blobs_write_item_content():
+    """A new content should move the item to a new blob and keep the two contents as versions."""
+    initial = _content()
+    with blobs.stored_blob(initial) as initial_blob:
+        item = factories.ItemFactory(
+            type=models.ItemTypeChoices.FILE,
+            filename="file.txt",
+            mimetype="text/plain",
+            blob=initial_blob,
+            size=len(initial),
+        )
+    author = factories.UserFactory()
+    content = _content() + b"more"
+
+    blobs.write_item_content(item, content, author)
+
+    assert item.blob.hash == hashlib.sha256(content).hexdigest()
+    assert item.size == len(content)
+    item.refresh_from_db()
+    assert item.blob.hash == hashlib.sha256(content).hexdigest()
+    assert item.size == len(content)
+    assert _read(item.blob) == content
+    # The first content stays in the storage.
+    assert _read(initial_blob) == initial
+
+    initial_version, version = item.versions.order_by("rank")
+    assert initial_version.blob == initial_blob
+    assert initial_version.author == item.creator
+    assert initial_version.filename == "file.txt"
+    assert initial_version.mimetype == "text/plain"
+    assert version.blob == item.blob
+    assert version.author == author
+    assert version.filename == "file.txt"
+    assert version.mimetype == "text/plain"
+
+
+def test_services_blobs_write_item_content_with_versions():
+    """A new content of an item that has versions should add one version only."""
+    with blobs.stored_blob(_content()) as blob:
+        item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, blob=blob)
+    blobs.write_item_content(item, _content())
+    assert item.versions.count() == 2
+
+    blobs.write_item_content(item, _content())
+
+    assert item.versions.count() == 3
+    assert item.versions.first().blob == item.blob
+
+
+def test_services_blobs_write_item_content_starts_the_analysis(django_capture_on_commit_callbacks):
+    """A new content should start the analysis of its blob."""
+    with blobs.stored_blob(_content()) as blob:
+        item = factories.ItemFactory(
+            type=models.ItemTypeChoices.FILE,
+            blob=blob,
+            update_upload_state=models.ItemUploadStateChoices.READY,
+        )
+
+    with mock.patch.object(blobs.malware_detection, "analyse_file") as mock_analyse_file:
+        with django_capture_on_commit_callbacks(execute=True):
+            blobs.write_item_content(item, _content())
+
+    assert item.blob.upload_state == models.ItemUploadStateChoices.ANALYZING
+    mock_analyse_file.assert_called_once_with(
+        item.blob.file_key, analysis_id=str(item.blob.analysis_id)
+    )
+    # An editor keeps its file usable during the analysis of the content that it saved.
+    item.refresh_from_db()
+    assert item.upload_state == models.ItemUploadStateChoices.READY
+
+
+def test_services_blobs_write_item_content_suspicious_content():
+    """A content that the analysis refused already should make the item suspicious."""
+    content = _content()
+    with blobs.stored_blob(content) as suspicious_blob:
+        blobs.set_verdict(
+            suspicious_blob, models.ItemUploadStateChoices.SUSPICIOUS, {"error": "virus"}
+        )
+    item = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        blob=factories.BlobFactory(upload_state=models.ItemUploadStateChoices.READY),
+        update_upload_state=models.ItemUploadStateChoices.READY,
+    )
+
+    blobs.write_item_content(item, content)
+
+    item.refresh_from_db()
+    assert item.blob == suspicious_blob
+    assert item.upload_state == models.ItemUploadStateChoices.SUSPICIOUS
+    assert item.malware_detection_info == {"error": "virus"}
+
+
+def test_services_blobs_analyse(django_capture_on_commit_callbacks):
+    """A blob without a result should start its analysis one time only."""
+    blob = factories.BlobFactory()
+
+    with mock.patch.object(blobs.malware_detection, "analyse_file") as mock_analyse_file:
+        with django_capture_on_commit_callbacks(execute=True):
+            blobs.analyse(blob)
+            blobs.analyse(blob)
+
+    blob.refresh_from_db()
+    assert blob.upload_state == models.ItemUploadStateChoices.ANALYZING
+    assert blob.analysis_attempts == 1
+    assert blob.analysis_started_at is not None
+    mock_analyse_file.assert_called_once_with(blob.file_key, analysis_id=str(blob.analysis_id))
+
+
+@pytest.mark.parametrize(
+    "state",
+    [models.ItemUploadStateChoices.READY, models.ItemUploadStateChoices.SUSPICIOUS],
+)
+def test_services_blobs_analyse_blob_with_a_result(state, django_capture_on_commit_callbacks):
+    """A blob that has a result should keep it."""
+    blob = factories.BlobFactory(upload_state=state)
+
+    with mock.patch.object(blobs.malware_detection, "analyse_file") as mock_analyse_file:
+        with django_capture_on_commit_callbacks(execute=True):
+            blobs.analyse(blob)
+
+    blob.refresh_from_db()
+    assert blob.upload_state == state
+    mock_analyse_file.assert_not_called()
+
+
+def test_services_blobs_write_item_content_same_content():
+    """The content that the item has already should change nothing."""
+    content = _content()
+    with blobs.stored_blob(content) as blob:
+        item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, blob=blob)
+    updated_at = item.updated_at
+
+    blobs.write_item_content(item, content)
+
+    item.refresh_from_db()
+    assert item.blob == blob
+    assert item.updated_at == updated_at
+    assert not item.versions.exists()
+
+
+@pytest.mark.parametrize(
+    "verdict,info",
+    [
+        (models.ItemUploadStateChoices.READY, {}),
+        (models.ItemUploadStateChoices.SUSPICIOUS, {"error": "virus"}),
+        (models.ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE, {}),
+    ],
+)
+@pytest.mark.parametrize(
+    "item_state",
+    [
+        models.ItemUploadStateChoices.PENDING,
+        models.ItemUploadStateChoices.READY,
+        models.ItemUploadStateChoices.SUSPICIOUS,
+    ],
+)
+def test_services_blobs_attach_blob_with_a_verdict(
+    verdict, info, item_state, django_capture_on_commit_callbacks
+):
+    """Files should take the blob verdict unless a size limit would close a ready file."""
+    blob = factories.BlobFactory(upload_state=verdict, malware_detection_info=info)
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, update_upload_state=item_state)
+    models.Item.objects.filter(pk=item.pk).update(malware_detection_info={"error": "former"})
+    item.refresh_from_db()
+
+    with mock.patch.object(blobs.malware_detection, "analyse_file") as mock_analyse_file:
+        with django_capture_on_commit_callbacks(execute=True):
+            blobs.attach(item, blob, size=12)
+
+    item.refresh_from_db()
+    assert item.blob == blob
+    assert item.size == 12
+    if (
+        item_state == models.ItemUploadStateChoices.READY
+        and verdict == models.ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE
+    ):
+        assert item.upload_state == models.ItemUploadStateChoices.READY
+    else:
+        assert item.upload_state == verdict
+    assert item.malware_detection_info == info
+    mock_analyse_file.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "item_state,expected_state",
+    [
+        (models.ItemUploadStateChoices.PENDING, models.ItemUploadStateChoices.ANALYZING),
+        (models.ItemUploadStateChoices.DUPLICATING, models.ItemUploadStateChoices.ANALYZING),
+        (models.ItemUploadStateChoices.SUSPICIOUS, models.ItemUploadStateChoices.ANALYZING),
+        (models.ItemUploadStateChoices.READY, models.ItemUploadStateChoices.READY),
+        (
+            models.ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE,
+            models.ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE,
+        ),
+    ],
+)
+@pytest.mark.parametrize("blob_state", [None, models.ItemUploadStateChoices.ANALYZING])
+def test_services_blobs_attach_blob_without_a_verdict(
+    blob_state, item_state, expected_state, django_capture_on_commit_callbacks
+):
+    """A file that attaches to a blob without a verdict should wait for the analysis, but a
+    usable file stays usable."""
+    blob = factories.BlobFactory(
+        upload_state=blob_state, analysis_id=uuid.uuid4() if blob_state else None
+    )
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, update_upload_state=item_state)
+    models.Item.objects.filter(pk=item.pk).update(malware_detection_info={"error": "former"})
+    item.refresh_from_db()
+
+    with mock.patch.object(blobs.malware_detection, "analyse_file") as mock_analyse_file:
+        with django_capture_on_commit_callbacks(execute=True):
+            blobs.attach(item, blob)
+
+    item.refresh_from_db()
+    blob.refresh_from_db()
+    assert item.blob == blob
+    assert item.upload_state == expected_state
+    assert item.malware_detection_info == {}
+    assert blob.upload_state == models.ItemUploadStateChoices.ANALYZING
+    # The blob that has an analysis in progress does not start another one.
+    assert mock_analyse_file.call_count == (0 if blob_state else 1)
+
+
+def test_services_blobs_attach_adds_the_first_version():
+    """The first content of a file should be its first version.
+    This version has the name, the type and the creator that the file has at this time."""
+    blob = factories.BlobFactory(upload_state=models.ItemUploadStateChoices.READY)
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, filename="first.txt")
+
+    blobs.attach(item, blob, mimetype="text/plain")
+
+    (version,) = item.versions.all()
+    assert (version.rank, version.blob, version.author) == (0, blob, item.creator)
+    assert (version.filename, version.mimetype) == ("first.txt", "text/plain")
+
+
+def test_services_blobs_first_version_after_a_rename_and_a_transfer():
+    """A rename and a transfer of a file should not change its first version.
+    A later content should add a version with the new name."""
+    blob = factories.BlobFactory(upload_state=models.ItemUploadStateChoices.READY)
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE, filename="first.txt")
+    blobs.attach(item, blob, mimetype="text/plain")
+    first_creator = item.creator
+    first_date = item.versions.get().created_at
+    item.filename = "renamed.txt"
+    item.creator = factories.UserFactory()
+    item.save(update_fields=["filename", "creator"])
+    author = factories.UserFactory()
+
+    with mock.patch.object(blobs.malware_detection, "analyse_file"):
+        blobs.write_item_content(item, _content(), author)
+
+    first, current = item.versions.order_by("rank")
+    assert (first.blob, first.filename, first.author) == (blob, "first.txt", first_creator)
+    assert first.created_at == first_date
+    assert (current.rank, current.blob, current.filename) == (1, item.blob, "renamed.txt")
+    assert current.author == author
+    assert list(item.versions.all()) == [current, first]
+
+
+def test_services_blobs_set_verdict():
+    """A verdict should go to the blob and to all its files, and end the analysis."""
+    blob = factories.BlobFactory(
+        upload_state=models.ItemUploadStateChoices.ANALYZING,
+        analysis_id=uuid.uuid4(),
+        analysis_attempts=3,
+    )
+    files = [
+        factories.ItemFactory(
+            type=models.ItemTypeChoices.FILE, blob=blob, update_upload_state=state
+        )
+        for state in (
+            models.ItemUploadStateChoices.ANALYZING,
+            models.ItemUploadStateChoices.READY,
+            models.ItemUploadStateChoices.SUSPICIOUS,
+        )
+    ]
+    other = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        blob=factories.BlobFactory(),
+        update_upload_state=models.ItemUploadStateChoices.ANALYZING,
+    )
+
+    with blobs.locked(models.Blob.objects.filter(pk=blob.pk)) as locked_blob:
+        blobs.set_verdict(locked_blob, models.ItemUploadStateChoices.SUSPICIOUS, {"error": "virus"})
+
+    blob.refresh_from_db()
+    assert blob.upload_state == models.ItemUploadStateChoices.SUSPICIOUS
+    assert blob.malware_detection_info == {"error": "virus"}
+    assert blob.analysis_id is None
+    assert blob.analysis_attempts == 0
+    for item in files:
+        item.refresh_from_db()
+        assert item.upload_state == models.ItemUploadStateChoices.SUSPICIOUS
+        assert item.malware_detection_info == {"error": "virus"}
+    other.refresh_from_db()
+    assert other.upload_state == models.ItemUploadStateChoices.ANALYZING
+
+
+def test_services_blobs_reanalyse(django_capture_on_commit_callbacks):
+    """A new analysis of a blob should keep its verdict and give the attempts again."""
+    blob = factories.BlobFactory(
+        upload_state=models.ItemUploadStateChoices.SUSPICIOUS, analysis_attempts=5
+    )
+
+    with mock.patch.object(blobs.malware_detection, "analyse_file") as mock_analyse_file:
+        with django_capture_on_commit_callbacks(execute=True):
+            assert blobs.reanalyse(blob) is True
+
+    blob.refresh_from_db()
+    assert blob.upload_state == models.ItemUploadStateChoices.SUSPICIOUS
+    assert blob.analysis_attempts == 1
+    mock_analyse_file.assert_called_once_with(blob.file_key, analysis_id=str(blob.analysis_id))
+
+
+def test_services_blobs_reanalyse_before_submission(django_capture_on_commit_callbacks):
+    """Two requests before scanner submission should share the same analysis."""
+    blob = factories.BlobFactory(upload_state=models.ItemUploadStateChoices.READY)
+    with (
+        mock.patch.object(blobs.malware_detection, "analyse_file") as submit,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        with blobs.locked(models.Blob.objects.filter(pk=blob.pk)) as first:
+            assert blobs.reanalyse(first)
+            analysis_id = first.analysis_id
+        with blobs.locked(models.Blob.objects.filter(pk=blob.pk)) as second:
+            assert not blobs.reanalyse(second)
+            assert second.analysis_id == analysis_id
+
+    submit.assert_called_once_with(blob.file_key, analysis_id=str(analysis_id))
+
+
+def test_services_blobs_reanalyse_superseded_before_commit(django_capture_on_commit_callbacks):
+    """A manual verdict should prevent submission of an obsolete analysis."""
+    blob = factories.BlobFactory(upload_state=models.ItemUploadStateChoices.READY)
+    with (
+        mock.patch.object(blobs.malware_detection, "analyse_file") as submit,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        with blobs.locked(models.Blob.objects.filter(pk=blob.pk)) as locked_blob:
+            assert blobs.reanalyse(locked_blob)
+            blobs.set_verdict(locked_blob, models.ItemUploadStateChoices.READY)
+
+    submit.assert_not_called()
+
+
+def test_services_blobs_reanalyse_analysis_in_progress(django_capture_on_commit_callbacks):
+    """A blob should join the analysis that the library has in progress for it."""
+    analysis_id = uuid.uuid4()
+    blob = factories.BlobFactory(upload_state=models.ItemUploadStateChoices.ANALYZING)
+    MalwareDetection.objects.create(
+        path=blob.file_key,
+        status=MalwareDetectionStatus.PROCESSING,
+        parameters={"analysis_id": str(analysis_id)},
+    )
+
+    with mock.patch.object(blobs.malware_detection, "analyse_file") as mock_analyse_file:
+        with django_capture_on_commit_callbacks(execute=True):
+            assert blobs.reanalyse(blob) is False
+
+    blob.refresh_from_db()
+    assert blob.analysis_id is None
+    mock_analyse_file.assert_not_called()

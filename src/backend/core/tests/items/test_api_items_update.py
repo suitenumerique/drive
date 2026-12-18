@@ -2,7 +2,9 @@
 Tests for items API endpoint in drive's core app: update
 """
 
+import hashlib
 import random
+import secrets
 from io import BytesIO
 from unittest import mock
 
@@ -15,6 +17,7 @@ from rest_framework.test import APIClient
 from core import factories, models
 from core.api import serializers
 from core.api.viewsets import rename_file
+from core.services import blobs
 from core.tests.conftest import TEAM, USER, VIA
 
 pytestmark = pytest.mark.django_db
@@ -772,3 +775,50 @@ def test_api_items_update_quota_excluded_read_only():
     assert response.json()["quota_excluded"] is False
     item.refresh_from_db()
     assert item.quota_excluded is False
+
+
+@pytest.mark.parametrize("data", [{"title": "renamed.txt"}, {"description": "A description"}])
+def test_api_items_update_keeps_a_content_saved_during_the_request(data):
+    """An update should not put back the content that the file had when the request read it."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    # The workers share the storage: no other test must use these contents.
+    first_content = secrets.token_bytes(32)
+    new_content = secrets.token_bytes(48)
+    with blobs.stored_blob(first_content) as blob:
+        item = factories.ItemFactory(
+            users=[(user, models.RoleChoices.OWNER)],
+            type=models.ItemTypeChoices.FILE,
+            title="file.txt",
+            filename="file.txt",
+            blob=blob,
+            size=len(first_content),
+            update_upload_state=models.ItemUploadStateChoices.READY,
+        )
+    is_valid = serializers.ItemSerializer.is_valid
+
+    def save_content_then_validate(serializer, *args, **kwargs):
+        """Save a new content, as an editor does, after the view read the item."""
+        blobs.write_item_content(models.Item.objects.get(pk=item.pk), new_content)
+        return is_valid(serializer, *args, **kwargs)
+
+    with mock.patch.object(
+        serializers.ItemSerializer,
+        "is_valid",
+        autospec=True,
+        side_effect=save_content_then_validate,
+    ):
+        response = client.patch(f"/api/v1.0/items/{item.id!s}/", data, format="json")
+
+    assert response.status_code == 200
+    item.refresh_from_db()
+    new_hash = hashlib.sha256(new_content).hexdigest()
+    assert item.blob.hash == new_hash
+    assert item.size == len(new_content)
+    assert item.versions.first().blob == item.blob
+    for field, value in data.items():
+        assert getattr(item, field) == value
+    # The response describes the content that the file has now.
+    assert response.json()["size"] == len(new_content)
+    assert new_hash in response.json()["url"]

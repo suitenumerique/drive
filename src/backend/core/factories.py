@@ -2,6 +2,7 @@
 Core application factories
 """
 
+import secrets
 from io import BytesIO
 
 from django.conf import settings
@@ -52,6 +53,17 @@ class ParentNodeFactory(factory.declarations.ParameteredAttribute):
             return None
         subfactory = step.builder.factory_meta.factory
         return step.recurse(subfactory, params)
+
+
+class BlobFactory(factory.django.DjangoModelFactory):
+    """A factory to create blobs"""
+
+    class Meta:
+        model = models.Blob
+
+    # A sequence collides between the xdist workers.
+    hash = factory.LazyFunction(lambda: secrets.token_hex(32))
+    size = factory.fuzzy.FuzzyInteger(1, 10**9)
 
 
 class ItemFactory(factory.django.DjangoModelFactory):

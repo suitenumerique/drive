@@ -61,7 +61,8 @@ def process_item_purge(item_id):
 
     # Get descendants, leaf first. Don't burst memory
     for item in Item.objects.filter(path__descendants=root.path).order_by("-path").iterator():
-        if item.type == ItemTypeChoices.FILE and item.file_key:
+        # Other items can use the object of a blob: only the garbage collector deletes it.
+        if item.type == ItemTypeChoices.FILE and item.blob_id is None and item.file_key:
             try:
                 default_storage.delete(item.file_key)
             except FileNotFoundError:
@@ -111,6 +112,10 @@ def rename_file(item_id, new_title):
     item.filename = new_filename
     item.save(update_fields=["filename", "updated_at"])
 
+    if item.blob_id is not None:
+        # The key of a blob has no filename: nothing moves in the storage.
+        return
+
     to_file_key = item.file_key
 
     s3_client = default_storage.connection.meta.client
@@ -144,6 +149,10 @@ def update_suspicious_item_file_hash(item_id):
         return
     if item.upload_state != ItemUploadStateChoices.SUSPICIOUS:
         logger.error("updating suspicious item file hash: Item %s is not suspicious", item_id)
+        return
+    if item.blob_id is not None:
+        # The diagnostic of a blob has the hash already. A save here could put back a
+        # diagnostic that a later verdict replaced.
         return
     with default_storage.open(item.file_key, "rb") as file:
         file_hash = hashlib.file_digest(file, "sha256").hexdigest()

@@ -50,7 +50,15 @@ from core.utils.item_title import manage_unique_title as manage_unique_title_uti
 logger = getLogger(__name__)
 
 # Item fields whose update can change the storage used by a user.
-STORAGE_USED_FIELDS = {"size", "creator", "creator_id", "hard_deleted_at", "quota_excluded"}
+STORAGE_USED_FIELDS = {
+    "size",
+    "blob",
+    "blob_id",
+    "creator",
+    "creator_id",
+    "hard_deleted_at",
+    "quota_excluded",
+}
 
 # ASCII only: other characters are kept as received.
 _ASCII_LOWERCASE_TABLE = str.maketrans(
@@ -1322,6 +1330,61 @@ class ItemManager(TreeManager.from_queryset(ItemQuerySet)):
         return item
 
 
+class Blob(BaseModel):
+    """Store a file content once, under the SHA-256 hash of this content."""
+
+    hash = models.CharField(_("hash"), max_length=64, unique=True)
+    size = models.BigIntegerField(_("size"))
+    upload_state = models.CharField(
+        max_length=25,
+        choices=ItemUploadStateChoices.choices,
+        null=True,
+        blank=True,
+    )
+    malware_detection_info = models.JSONField(
+        null=True,
+        blank=True,
+        default=dict,
+        help_text=_("Malware detection info when the analysis status is unsafe."),
+    )
+    analysis_id = models.UUIDField(
+        _("analysis id"),
+        null=True,
+        blank=True,
+        help_text=_("Identifier of the analysis whose result the blob expects."),
+    )
+    analysis_started_at = models.DateTimeField(
+        _("analysis started at"),
+        null=True,
+        blank=True,
+        help_text=_("Date and time of the start of the last analysis."),
+    )
+    analysis_attempts = models.PositiveSmallIntegerField(
+        _("analysis attempts"),
+        default=0,
+        help_text=_("Number of analyses started since the last result."),
+    )
+    unreferenced_at = models.DateTimeField(
+        _("unreferenced at"),
+        null=True,
+        blank=True,
+        help_text=_("Date and time when the garbage collector found no reference to the blob."),
+    )
+
+    class Meta:
+        db_table = "drive_blob"
+        verbose_name = _("Blob")
+        verbose_name_plural = _("Blobs")
+
+    def __str__(self):
+        return self.hash
+
+    @property
+    def file_key(self):
+        """Return the key of the blob in object storage."""
+        return f"blobs/{self.hash}"
+
+
 # pylint: disable=too-many-public-methods,too-many-instance-attributes
 class Item(TreeModel, BaseModel):
     """Item in the tree."""
@@ -1362,6 +1425,15 @@ class Item(TreeModel, BaseModel):
         blank=True,
     )
     mimetype = models.CharField(max_length=255, null=True, blank=True)
+    blob = models.ForeignKey(
+        Blob,
+        on_delete=models.PROTECT,
+        related_name="items",
+        null=True,
+        blank=True,
+        # See item_blob_idx.
+        db_index=False,
+    )
     target = models.OneToOneField(
         "self",
         on_delete=models.CASCADE,
@@ -1437,6 +1509,12 @@ class Item(TreeModel, BaseModel):
             ),
             # Orders the admin item list without reading the whole table.
             models.Index(fields=["created_at"], name="item_created_at_idx"),
+            # Finds the items of a blob. The items stored under their own key have none.
+            models.Index(
+                fields=["blob"],
+                condition=models.Q(blob__isnull=False),
+                name="item_blob_idx",
+            ),
         ]
 
     def __str__(self):
@@ -1563,7 +1641,22 @@ class Item(TreeModel, BaseModel):
         if self.filename is None:
             raise RuntimeError("The item must have a filename to generate a file key.")
 
+        if self.blob_id is not None:
+            return self.blob.file_key
+
         return f"{self.key_base}/{self.filename}"
+
+    def public_blob_key(self, blob, filename=None):
+        """Return the media path for the current content or a version of this item."""
+        return f"{self.key_base}/blob/{blob.hash}/{filename or self.filename}"
+
+    @property
+    def public_file_key(self):
+        """Return the path of the file in the media URLs."""
+        if self.blob_id is None:
+            return self.file_key
+
+        return self.public_blob_key(self.blob)
 
     @property
     def depth(self):
@@ -2317,6 +2410,64 @@ class Item(TreeModel, BaseModel):
         item.invalidate_nb_accesses_cache()
 
         return item
+
+
+class ItemVersion(BaseModel):
+    """Keep a content that an item has or had."""
+
+    item = models.ForeignKey(Item, on_delete=models.CASCADE, related_name="versions")
+    blob = models.ForeignKey(Blob, on_delete=models.PROTECT, related_name="versions")
+    filename = models.CharField(max_length=255, null=True, blank=True)
+    mimetype = models.CharField(max_length=255, null=True, blank=True)
+    author = models.ForeignKey(
+        User,
+        on_delete=models.RESTRICT,
+        related_name="item_versions",
+        blank=True,
+        null=True,
+    )
+    rank = models.IntegerField(
+        _("rank"),
+        help_text=_("Order of the version in its item. The highest rank is the current version."),
+    )
+    restored_from = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        related_name="restorations",
+        blank=True,
+        null=True,
+        help_text=_("Version whose content a restoration gave to this version."),
+    )
+
+    class Meta:
+        db_table = "drive_item_version"
+        verbose_name = _("Item version")
+        verbose_name_plural = _("Item versions")
+        # Two versions can have the same date: the rank gives the order.
+        ordering = ("-rank",)
+        constraints = [
+            models.UniqueConstraint(fields=["item", "rank"], name="item_version_unique_rank"),
+        ]
+
+    def __str__(self):
+        return f"{self.item_id!s} at {self.created_at}"
+
+    @classmethod
+    def next_rank(cls, item):
+        """Return the rank of the next version of an item: one more than its highest rank."""
+        last_rank = cls.objects.filter(item=item).aggregate(rank=models.Max("rank"))["rank"]
+        return 0 if last_rank is None else last_rank + 1
+
+    @classmethod
+    def add(cls, item, blob, author, **values):
+        """Add the next version of a locked item, with the name and the type of this item."""
+        return cls.objects.create(
+            item=item,
+            blob=blob,
+            author=author,
+            rank=cls.next_rank(item),
+            **{"filename": item.filename, "mimetype": item.mimetype, **values},
+        )
 
 
 class MirrorItemTask(BaseModel):

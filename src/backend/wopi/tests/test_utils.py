@@ -1,14 +1,17 @@
 """Tests for the wopi utils."""
 
 from urllib.parse import quote_plus
+from uuid import uuid4
 
 from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
 
 import pytest
+from lasuite.malware_detection.enums import ReportStatus
 
 from core import models
-from core.factories import ItemFactory, UserFactory
+from core.factories import BlobFactory, ItemFactory, UserFactory
+from core.malware_detection import malware_detection_callback
 from wopi.tasks.configure_wopi import WOPI_CONFIGURATION_CACHE_KEY
 from wopi.utils import (
     compute_wopi_launch_url,
@@ -693,3 +696,31 @@ def test_compute_wopi_launch_url_placeholders(settings):
     assert compute_wopi_launch_url(launch_url, get_file_info_path) == (
         f"{expected_launch_url}?WOPISrc={quote_plus(get_file_info_path)}&closebutton=false&dchat=1"
     )
+
+
+@pytest.mark.usefixtures("configure_wopi_clients")
+def test_get_wopi_client_config_content_too_large_to_analyze():
+    """A user who is not the creator should still open in the editor a ready file whose new
+    content is too large to analyze."""
+    blob = BlobFactory(upload_state=models.ItemUploadStateChoices.ANALYZING, analysis_id=uuid4())
+    # An editor keeps its file ready during the analysis of the content that it saved.
+    item = ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        mimetype="text/plain",
+        filename="test.txt",
+        blob=blob,
+    )
+    user = UserFactory()
+    assert get_wopi_client_config(item, user) is not None
+
+    malware_detection_callback(
+        blob.file_key,
+        ReportStatus.UNKNOWN,
+        {"error": "too large", "error_code": 413},
+        analysis_id=str(blob.analysis_id),
+    )
+
+    item.refresh_from_db()
+    assert item.blob.upload_state == models.ItemUploadStateChoices.FILE_TOO_LARGE_TO_ANALYZE
+    assert get_wopi_client_config(item, user) is not None

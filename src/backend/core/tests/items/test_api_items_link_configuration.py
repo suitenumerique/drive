@@ -1,6 +1,9 @@
 """Tests for link configuration of items on API endpoint"""
 
+import hashlib
+import secrets
 from datetime import timedelta
+from unittest import mock
 
 from django.utils import timezone
 
@@ -9,6 +12,7 @@ from rest_framework.test import APIClient
 
 from core import factories, models
 from core.api import serializers
+from core.services import blobs
 from core.tests.conftest import TEAM, USER, VIA
 
 pytestmark = pytest.mark.django_db
@@ -857,3 +861,53 @@ def test_api_items_link_configuration_sync_password_descendants():
     child.refresh_from_db()
     assert child.link_reach is None
     assert child.link_password is None
+
+
+def test_api_items_link_configuration_keeps_a_content_saved_during_the_request():
+    """A link change should not put back the content that the file had when the request
+    read it."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    # The workers share the storage: no other test must use these contents.
+    first_content = secrets.token_bytes(32)
+    new_content = secrets.token_bytes(48)
+    with blobs.stored_blob(first_content) as blob:
+        item = factories.ItemFactory(
+            users=[(user, models.RoleChoices.OWNER)],
+            type=models.ItemTypeChoices.FILE,
+            link_reach=models.LinkReachChoices.RESTRICTED,
+            blob=blob,
+            size=len(first_content),
+            update_upload_state=models.ItemUploadStateChoices.READY,
+        )
+    is_valid = serializers.LinkItemSerializer.is_valid
+
+    def save_content_then_validate(serializer, *args, **kwargs):
+        """Save a new content, as an editor does, after the view read the item."""
+        blobs.write_item_content(models.Item.objects.get(pk=item.pk), new_content)
+        return is_valid(serializer, *args, **kwargs)
+
+    with mock.patch.object(
+        serializers.LinkItemSerializer,
+        "is_valid",
+        autospec=True,
+        side_effect=save_content_then_validate,
+    ):
+        response = client.put(
+            f"/api/v1.0/items/{item.id!s}/link-configuration/",
+            {
+                "link_reach": models.LinkReachChoices.PUBLIC,
+                "link_role": models.LinkRoleChoices.READER,
+                "link_password": "s3cret",
+            },
+            format="json",
+        )
+
+    assert response.status_code == 200
+    item.refresh_from_db()
+    assert item.blob.hash == hashlib.sha256(new_content).hexdigest()
+    assert item.size == len(new_content)
+    assert item.link_reach == models.LinkReachChoices.PUBLIC
+    assert item.link_role == models.LinkRoleChoices.READER
+    assert item.check_link_password("s3cret")
