@@ -45,6 +45,23 @@ export const POLLED_UPLOAD_STATES: string[] = [
   ...TRANSIENT_UPLOAD_STATES,
 ];
 
+export enum ItemExportState {
+  PENDING = "pending",
+  BUILDING = "building",
+  READY = "ready",
+  FAILED = "failed",
+}
+
+export type ItemExport = {
+  id: string;
+  item: string;
+  state: ItemExportState;
+  error: string | null;
+  download_url: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type ItemBreadcrumb = {
   id: string;
   originalId?: string; // Used to identify all occurrences of the same item in the tree

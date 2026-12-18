@@ -1,35 +1,45 @@
 """
-Tests for the recursive folder export endpoint.
+Tests for the asynchronous folder export endpoints.
 """
 
 import io
+import uuid
 import zipfile
 from unittest import mock
 
+from django.conf import settings
 from django.core.files.storage import default_storage
 
 import pytest
 from rest_framework.test import APIClient
 
 from core import factories, models
+from core.services.item_exports import export_storage_key
 from core.tests.conftest import TEAM, USER, VIA
 
 pytestmark = pytest.mark.django_db
 
 
-def _zip_names(response):
-    """Return the filenames contained in a streamed zip response."""
-    payload = b"".join(response.streaming_content)
-    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-        return archive.namelist()
+def _read_archive(file_key):
+    """Open the ZIP archive stored at file_key."""
+    with default_storage.open(file_key, "rb") as fh:
+        payload = fh.read()
+    return zipfile.ZipFile(io.BytesIO(payload))
 
 
-def _zip_content(response, name):
-    """Return the bytes stored at `name` in a streamed zip response."""
-    payload = b"".join(response.streaming_content)
-    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
-        with archive.open(name) as fh:
-            return fh.read()
+def test_api_items_export_get_method_not_allowed():
+    """The export endpoint only accepts POST: the archive is built in the background."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    folder = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER,
+        users=[(user, models.RoleChoices.OWNER)],
+    )
+
+    response = client.get(f"/api/v1.0/items/{folder.pk}/export/")
+
+    assert response.status_code == 405
 
 
 def test_api_items_export_anonymous_public():
@@ -47,12 +57,22 @@ def test_api_items_export_anonymous_public():
         upload_bytes__filename="hello.txt",
     )
 
-    response = APIClient().get(f"/api/v1.0/items/{folder.pk}/export/")
+    response = APIClient().post(f"/api/v1.0/items/{folder.pk}/export/")
 
-    assert response.status_code == 200
-    assert response["Content-Type"] == "application/zip"
-    assert "public-folder.zip" in response["Content-Disposition"]
-    assert _zip_names(response) == ["hello.txt"]
+    assert response.status_code == 201
+    data = response.json()
+    # Celery runs eagerly in tests, so the archive is already built
+    assert data["state"] == models.ItemExportStateChoices.READY
+    assert data["item"] == str(folder.pk)
+    assert data["download_url"].endswith(
+        f"/api/v1.0/items/{folder.pk}/export/{data['id']}/download/"
+    )
+
+    export = models.ItemExport.objects.get(pk=data["id"])
+    assert export.file_key == export_storage_key(folder.pk, export.pk)
+    with _read_archive(export.file_key) as archive:
+        assert archive.namelist() == ["hello.txt"]
+        assert archive.read("hello.txt") == b"hello"
 
 
 @pytest.mark.parametrize("reach", ["authenticated", "restricted"])
@@ -60,7 +80,7 @@ def test_api_items_export_anonymous_authenticated_or_restricted(reach):
     """Anonymous users cannot export folders that are not public."""
     folder = factories.ItemFactory(link_reach=reach, type=models.ItemTypeChoices.FOLDER)
 
-    response = APIClient().get(f"/api/v1.0/items/{folder.pk}/export/")
+    response = APIClient().post(f"/api/v1.0/items/{folder.pk}/export/")
 
     assert response.status_code == 401
 
@@ -72,7 +92,7 @@ def test_api_items_export_authenticated_restricted():
     client = APIClient()
     client.force_login(user)
 
-    response = client.get(f"/api/v1.0/items/{folder.pk}/export/")
+    response = client.post(f"/api/v1.0/items/{folder.pk}/export/")
 
     assert response.status_code == 403
 
@@ -99,10 +119,12 @@ def test_api_items_export_related(via, mock_user_teams):
         mock_user_teams.return_value = ["lasuite", "unknown"]
         factories.TeamItemAccessFactory(item=folder, team="lasuite")
 
-    response = client.get(f"/api/v1.0/items/{folder.pk}/export/")
+    response = client.post(f"/api/v1.0/items/{folder.pk}/export/")
 
-    assert response.status_code == 200
-    assert _zip_content(response, "readme.md") == b"# readme"
+    assert response.status_code == 201
+    export = models.ItemExport.objects.get(pk=response.json()["id"])
+    with _read_archive(export.file_key) as archive:
+        assert archive.read("readme.md") == b"# readme"
 
 
 def test_api_items_export_item_not_a_folder():
@@ -117,7 +139,7 @@ def test_api_items_export_item_not_a_folder():
         users=[(user, models.RoleChoices.OWNER)],
     )
 
-    response = client.get(f"/api/v1.0/items/{item.pk}/export/")
+    response = client.post(f"/api/v1.0/items/{item.pk}/export/")
 
     assert response.status_code == 403
 
@@ -149,10 +171,12 @@ def test_api_items_export_preserves_hierarchy():
         upload_bytes__filename="nested.txt",
     )
 
-    response = client.get(f"/api/v1.0/items/{root.pk}/export/")
+    response = client.post(f"/api/v1.0/items/{root.pk}/export/")
 
-    assert response.status_code == 200
-    assert sorted(_zip_names(response)) == ["sub/", "sub/nested.txt", "top.txt"]
+    assert response.status_code == 201
+    export = models.ItemExport.objects.get(pk=response.json()["id"])
+    with _read_archive(export.file_key) as archive:
+        assert sorted(archive.namelist()) == ["sub/", "sub/nested.txt", "top.txt"]
 
 
 def test_api_items_export_skips_soft_deleted_descendants():
@@ -181,10 +205,12 @@ def test_api_items_export_skips_soft_deleted_descendants():
     )
     drop.soft_delete()
 
-    response = client.get(f"/api/v1.0/items/{folder.pk}/export/")
+    response = client.post(f"/api/v1.0/items/{folder.pk}/export/")
 
-    assert response.status_code == 200
-    assert _zip_names(response) == [keep.filename]
+    assert response.status_code == 201
+    export = models.ItemExport.objects.get(pk=response.json()["id"])
+    with _read_archive(export.file_key) as archive:
+        assert archive.namelist() == [keep.filename]
 
 
 @pytest.mark.parametrize(
@@ -219,10 +245,12 @@ def test_api_items_export_skips_non_uploaded_files(upload_state):
         upload_state=upload_state,
     )
 
-    response = client.get(f"/api/v1.0/items/{folder.pk}/export/")
+    response = client.post(f"/api/v1.0/items/{folder.pk}/export/")
 
-    assert response.status_code == 200
-    assert _zip_names(response) == ["ready.txt"]
+    assert response.status_code == 201
+    export = models.ItemExport.objects.get(pk=response.json()["id"])
+    with _read_archive(export.file_key) as archive:
+        assert archive.namelist() == ["ready.txt"]
 
 
 def test_api_items_export_file_missing_from_storage():
@@ -251,11 +279,11 @@ def test_api_items_export_file_missing_from_storage():
     )
     default_storage.delete(orphan.file_key)
 
-    response = client.get(f"/api/v1.0/items/{folder.pk}/export/")
+    response = client.post(f"/api/v1.0/items/{folder.pk}/export/")
 
-    assert response.status_code == 200
-    payload = b"".join(response.streaming_content)
-    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+    assert response.status_code == 201
+    export = models.ItemExport.objects.get(pk=response.json()["id"])
+    with _read_archive(export.file_key) as archive:
         assert sorted(archive.namelist()) == ["gone.txt", "kept.txt"]
         assert archive.read("kept.txt") == b"kept"
         assert archive.read("gone.txt") == b""
@@ -281,10 +309,12 @@ def test_api_items_export_skips_restrictions():
     client = APIClient()
     client.force_login(user)
 
-    response = client.get(f"/api/v1.0/items/{folder.pk}/export/")
+    response = client.post(f"/api/v1.0/items/{folder.pk}/export/")
 
-    assert response.status_code == 200
-    assert _zip_names(response) == ["kept.txt"]
+    assert response.status_code == 201
+    export = models.ItemExport.objects.get(pk=response.json()["id"])
+    with _read_archive(export.file_key) as archive:
+        assert archive.namelist() == ["kept.txt"]
 
 
 def test_api_items_export_empty_folder():
@@ -298,10 +328,12 @@ def test_api_items_export_empty_folder():
         users=[(user, models.RoleChoices.OWNER)],
     )
 
-    response = client.get(f"/api/v1.0/items/{folder.pk}/export/")
+    response = client.post(f"/api/v1.0/items/{folder.pk}/export/")
 
-    assert response.status_code == 200
-    assert _zip_names(response) == []
+    assert response.status_code == 201
+    export = models.ItemExport.objects.get(pk=response.json()["id"])
+    with _read_archive(export.file_key) as archive:
+        assert archive.namelist() == []
 
 
 def test_api_items_export_includes_empty_subfolders():
@@ -318,29 +350,91 @@ def test_api_items_export_includes_empty_subfolders():
     sub = factories.ItemFactory(parent=root, type=models.ItemTypeChoices.FOLDER, title="sub")
     factories.ItemFactory(parent=sub, type=models.ItemTypeChoices.FOLDER, title="nested")
 
-    response = client.get(f"/api/v1.0/items/{root.pk}/export/")
+    response = client.post(f"/api/v1.0/items/{root.pk}/export/")
 
-    assert response.status_code == 200
-    assert sorted(_zip_names(response)) == ["sub/", "sub/nested/"]
+    assert response.status_code == 201
+    export = models.ItemExport.objects.get(pk=response.json()["id"])
+    with _read_archive(export.file_key) as archive:
+        assert sorted(archive.namelist()) == ["sub/", "sub/nested/"]
 
 
-def test_api_items_export_filename_with_unicode():
-    """The Content-Disposition header must encode unicode folder names safely."""
+def test_api_items_export_detail():
+    """The export detail endpoint returns the export state and download url."""
     user = factories.UserFactory()
     client = APIClient()
     client.force_login(user)
-
     folder = factories.ItemFactory(
         type=models.ItemTypeChoices.FOLDER,
-        title="été 2026",
+        users=[(user, models.RoleChoices.OWNER)],
+    )
+    export = factories.ItemExportFactory(item=folder, created_by=user)
+
+    response = client.get(f"/api/v1.0/items/{folder.pk}/export/{export.pk}/")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == str(export.pk)
+    assert data["state"] == models.ItemExportStateChoices.PENDING
+    assert data["download_url"] is None
+
+
+def test_api_items_export_detail_not_found():
+    """An unknown export id or an export of another item returns a 404."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    folder = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER,
+        users=[(user, models.RoleChoices.OWNER)],
+    )
+    other = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER,
+        users=[(user, models.RoleChoices.OWNER)],
+    )
+    export = factories.ItemExportFactory(item=other)
+
+    response = client.get(f"/api/v1.0/items/{folder.pk}/export/{export.pk}/")
+    assert response.status_code == 404
+
+    response = client.get(f"/api/v1.0/items/{folder.pk}/export/{uuid.uuid4()}/")
+    assert response.status_code == 404
+
+
+def test_api_items_export_download_redirects_to_media_url():
+    """A ready export redirects to the media URL of its archive."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    folder = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER,
         users=[(user, models.RoleChoices.OWNER)],
     )
 
-    response = client.get(f"/api/v1.0/items/{folder.pk}/export/")
+    response = client.post(f"/api/v1.0/items/{folder.pk}/export/")
+    assert response.status_code == 201
+    export = models.ItemExport.objects.get(pk=response.json()["id"])
 
-    assert response.status_code == 200
-    disposition = response["Content-Disposition"]
-    assert disposition == "attachment; filename*=UTF-8''%C3%A9t%C3%A9%202026.zip"
+    response = client.get(f"/api/v1.0/items/{folder.pk}/export/{export.pk}/download/")
+
+    assert response.status_code == 302
+    expected = f"{settings.MEDIA_BASE_URL}{settings.MEDIA_URL}{export.file_key}"
+    assert response["Location"] == expected
+
+
+def test_api_items_export_download_not_ready():
+    """Downloading an export that is not ready returns a 409."""
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    folder = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER,
+        users=[(user, models.RoleChoices.OWNER)],
+    )
+    export = factories.ItemExportFactory(item=folder, state=models.ItemExportStateChoices.BUILDING)
+
+    response = client.get(f"/api/v1.0/items/{folder.pk}/export/{export.pk}/download/")
+
+    assert response.status_code == 409
 
 
 def test_api_items_export_posthog_event(posthog_capture_mock):
@@ -354,9 +448,9 @@ def test_api_items_export_posthog_event(posthog_capture_mock):
     client = APIClient()
     client.force_login(user)
 
-    response = client.get(f"/api/v1.0/items/{folder.pk}/export/")
+    response = client.post(f"/api/v1.0/items/{folder.pk}/export/")
 
-    assert response.status_code == 200
+    assert response.status_code == 201
     posthog_capture_mock.assert_called_once_with(
         "item_exported", distinct_id=user.email, properties=mock.ANY
     )
@@ -368,8 +462,8 @@ def test_api_items_export_posthog_event_anonymous(posthog_capture_mock):
     """Exporting a public folder anonymously should send an event without distinct id."""
     folder = factories.ItemFactory(link_reach="public", type=models.ItemTypeChoices.FOLDER)
 
-    response = APIClient().get(f"/api/v1.0/items/{folder.pk}/export/")
+    response = APIClient().post(f"/api/v1.0/items/{folder.pk}/export/")
 
-    assert response.status_code == 200
+    assert response.status_code == 201
     posthog_capture_mock.assert_called_once()
     assert posthog_capture_mock.call_args.kwargs["distinct_id"] is None

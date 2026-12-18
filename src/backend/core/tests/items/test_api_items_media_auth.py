@@ -481,3 +481,62 @@ def test_api_items_media_auth_security_headers_on_active_content_preview():
 
     assert response.status_code == 200
     assert response["Content-Disposition"] == "attachment"
+
+
+def test_api_items_media_auth_export_archive_anonymous_public():
+    """Anonymous users can download the archive of a ready export on a public folder."""
+    folder = factories.ItemFactory(
+        link_reach="public",
+        type=models.ItemTypeChoices.FOLDER,
+    )
+    export = factories.ItemExportFactory(
+        item=folder,
+        state=models.ItemExportStateChoices.READY,
+        file_key=f"export/{folder.id!s}/{uuid.uuid4()!s}.zip",
+    )
+    original_url = f"http://localhost/media/{export.file_key:s}"
+
+    response = APIClient().get("/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=original_url)
+
+    assert response.status_code == 200
+    assert "AWS4-HMAC-SHA256 Credential=" in response["Authorization"]
+
+
+def test_api_items_media_auth_export_archive_not_ready():
+    """An export archive can only be downloaded once its build is ready."""
+    folder = factories.ItemFactory(
+        link_reach="public",
+        type=models.ItemTypeChoices.FOLDER,
+    )
+    export = factories.ItemExportFactory(
+        item=folder,
+        state=models.ItemExportStateChoices.BUILDING,
+        file_key=f"export/{folder.id!s}/{uuid.uuid4()!s}.zip",
+    )
+    original_url = f"http://localhost/media/{export.file_key:s}"
+
+    response = APIClient().get("/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=original_url)
+
+    assert response.status_code == 403
+
+
+def test_api_items_media_auth_export_archive_restricted():
+    """Users without the export ability cannot download an export archive."""
+    folder = factories.ItemFactory(
+        link_reach="restricted",
+        type=models.ItemTypeChoices.FOLDER,
+    )
+    export = factories.ItemExportFactory(
+        item=folder,
+        state=models.ItemExportStateChoices.READY,
+        file_key=f"export/{folder.id!s}/{uuid.uuid4()!s}.zip",
+    )
+    original_url = f"http://localhost/media/{export.file_key:s}"
+
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    response = client.get("/api/v1.0/items/media-auth/", HTTP_X_ORIGINAL_URL=original_url)
+
+    assert response.status_code == 403

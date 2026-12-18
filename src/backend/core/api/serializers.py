@@ -861,6 +861,27 @@ class BreadcrumbItemSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class ItemExportSerializer(serializers.ModelSerializer):
+    """Serialize folder export archives built in the background."""
+
+    download_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = models.ItemExport
+        fields = ["id", "item", "state", "error", "download_url", "created_at", "updated_at"]
+        read_only_fields = fields
+
+    def get_download_url(self, obj) -> str | None:
+        """Return the download endpoint URL once the archive is ready."""
+        if obj.state != models.ItemExportStateChoices.READY:
+            return None
+        return reverse(
+            "items-export-download",
+            kwargs={"pk": obj.item_id, "export_id": obj.id},
+            request=self.context.get("request"),
+        )
+
+
 class UserMeSerializer(UserSerializer):
     """Serialize users for me endpoint."""
 

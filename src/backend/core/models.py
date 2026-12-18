@@ -122,6 +122,15 @@ class MirrorItemTaskStatusChoices(models.TextChoices):
     FAILED = "failed", _("Failed")
 
 
+class ItemExportStateChoices(models.TextChoices):
+    """Defines the possible states of a folder export archive build."""
+
+    PENDING = "pending", _("Pending")
+    BUILDING = "building", _("Building")
+    READY = "ready", _("Ready")
+    FAILED = "failed", _("Failed")
+
+
 class DuplicateEmailError(Exception):
     """Raised when an email is already associated with a pre-existing user."""
 
@@ -2402,6 +2411,40 @@ class ItemFavorite(BaseModel):
 
     def __str__(self):
         return f"{self.user!s} favorite on item {self.item!s}"
+
+
+class ItemExport(BaseModel):
+    """A folder export archive built in the background by a celery task."""
+
+    item = models.ForeignKey(
+        Item,
+        on_delete=models.CASCADE,
+        related_name="exports",
+    )
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="item_exports",
+    )
+    state = models.CharField(
+        _("state"),
+        max_length=20,
+        choices=ItemExportStateChoices.choices,
+        default=ItemExportStateChoices.PENDING,
+    )
+    file_key = models.CharField(_("file key"), max_length=1024, null=True, blank=True)
+    error = models.TextField(_("error"), null=True, blank=True)
+
+    class Meta:
+        db_table = "drive_item_export"
+        verbose_name = _("Item export")
+        verbose_name_plural = _("Item exports")
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"export {self.id!s} of item {self.item_id!s} ({self.state:s})"
 
 
 class ItemAccessQuerySet(AnnotateUserRoleQuerySetMixin, models.QuerySet):
