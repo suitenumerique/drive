@@ -15,6 +15,7 @@ from core.api.viewsets import (
     ItemAccessViewSet,
     ItemCreateThrottleBurst,
     ItemCreateThrottleSustained,
+    ItemVersionViewSet,
     ItemViewSet,
     UserViewSet,
 )
@@ -123,3 +124,18 @@ class ResourceServerInvitationViewSet(ResourceServerRestrictionMixin, Invitation
     def resource_server_actions(self):
         """Get resource_server_actions from settings."""
         return self._get_resource_server_actions("item_invitation")
+
+
+class ResourceServerItemVersionViewSet(ResourceServerRestrictionMixin, ItemVersionViewSet):
+    """Apply the external API configuration and the user's file permissions to versions."""
+
+    authentication_classes = [ResourceServerAuthentication]
+
+    @property
+    def resource_server_actions(self):
+        """Return the version actions that the operator enabled."""
+        return self._get_resource_server_actions("item_version")
+
+    def _can_cancel_upload(self, request):
+        """Keep a denied client from cancelling the user's reservation."""
+        return ResourceServerClientPermission().has_permission(request, self)

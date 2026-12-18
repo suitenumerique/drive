@@ -29,6 +29,7 @@ import {
   ItemType,
   User,
   UserLight,
+  VersionUploadPolicy,
   WopiInfo,
 } from "../types";
 import { DTODeleteAccess } from "../DTOs/AccessesDTO";
@@ -391,15 +392,9 @@ export class StandardDriver extends Driver {
     });
   }
 
-  createFile(data: {
-    parentId?: string;
-    file: File;
-    filename: string;
-    uploadAcl?: string;
-    hashContent?: boolean;
-    progressHandler?: (progress: number) => void;
-  }): { promise: Promise<Item>; abort: () => Promise<void> } {
+  createFile(data: Parameters<Driver["createFile"]>[0]) {
     let abortUpload: (() => void) | undefined;
+    let cancelReservation: (() => Promise<Response>) | undefined;
     let aborted = false;
     const abortController = new AbortController();
 
@@ -410,8 +405,9 @@ export class StandardDriver extends Driver {
     };
 
     const promise = (async () => {
-      const { parentId, file, uploadAcl, hashContent, progressHandler, ...rest } =
+      const { parentId, file, uploadAcl, versionOf, progressHandler, filename } =
         data;
+      const hashContent = Boolean(versionOf || data.hashContent);
       // Reserve the first 10% for hashing and the last 10% for upload-ended.
       const hashShare = hashContent ? 10 : 0;
       let lastProgress = 0;
@@ -424,14 +420,20 @@ export class StandardDriver extends Driver {
             }
           })
         : undefined;
-      const url = parentId ? `items/${parentId}/children/` : `items/`;
+      if (aborted) throw new DOMException("Upload cancelled", "AbortError");
+      const url = versionOf
+        ? `items/${versionOf.id}/versions/`
+        : parentId
+          ? `items/${parentId}/children/`
+          : "items/";
       const response = await fetchAPI(
         url,
         {
           method: "POST",
+          // A cancellation still needs the token if the server already reserved space.
+          signal: versionOf ? undefined : abortController.signal,
           body: JSON.stringify({
-            type: ItemType.FILE,
-            ...rest,
+            ...(!versionOf && { type: ItemType.FILE, filename }),
             size: file.size,
             upload_hash: uploadHash,
           }),
@@ -440,9 +442,27 @@ export class StandardDriver extends Driver {
           redirectOn40x: false,
         },
       );
-      const item = jsonToItem(await response.json());
-      if (!item.policy) {
-        throw new Error("No policy found");
+      const reservation: Item | VersionUploadPolicy = await response.json();
+      if (!reservation.policy) throw new Error("No policy found");
+
+      let confirmUrl: string;
+      let confirmBody: string | undefined;
+      if (versionOf) {
+        if (!("upload_token" in reservation) || !reservation.upload_token) {
+          throw new Error("Missing version upload token");
+        }
+        confirmUrl = `${url}upload-ended/`;
+        confirmBody = JSON.stringify({ upload_token: reservation.upload_token });
+        cancelReservation = () =>
+          fetchAPI(
+            `${url}cancel-upload/`,
+            { method: "POST", body: confirmBody, keepalive: true },
+            { redirectOn40x: false },
+          );
+      } else {
+        if (!("id" in reservation)) throw new Error("Missing item ID");
+        const item = jsonToItem(reservation);
+        confirmUrl = `items/${item.id}/upload-ended/`;
       }
 
       if (aborted) {
@@ -454,7 +474,7 @@ export class StandardDriver extends Driver {
       };
 
       const upload = uploadFile(
-        item.policy,
+        reservation.policy,
         file,
         uploadAcl,
         progressHandlerProxy,
@@ -474,22 +494,36 @@ export class StandardDriver extends Driver {
       }
 
       const uploadEndedResponse = await fetchAPI(
-        `items/${item.id}/upload-ended/`,
+        confirmUrl,
         {
           method: "POST",
           signal: abortController.signal,
+          body: confirmBody,
         },
         {
           redirectOn40x: false,
         },
       );
 
+      cancelReservation = undefined;
       progressHandler?.(100);
+
+      if (versionOf) {
+        // Confirmation returns a version. A failed refresh must not retry a committed upload.
+        return this.getItem(versionOf.id, { redirectOn40x: false }).catch(
+          () => versionOf,
+        );
+      }
 
       // Return the item as finalized by upload-ended (url, mimetype, upload
       // state...) rather than the pending one returned at creation.
       return jsonToItem(await uploadEndedResponse.json());
-    })();
+    })().finally(async () => {
+      if (cancelReservation) {
+        // Preserve the original failure if cleanup must wait for the daily job.
+        await cancelReservation().catch(() => undefined);
+      }
+    });
 
     return { promise, abort };
   }

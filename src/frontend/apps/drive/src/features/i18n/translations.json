@@ -527,6 +527,13 @@
             "toast_no_rights": "You don't have the necessary rights to transfer files in {{title}}",
             "file_too_large": "The file \"{{name}}\" is too large. Maximum allowed size is {{maxSize}}.",
             "folders_created": "All folders have been created successfully.",
+            "conflict": {
+              "title": "A file with this name already exists",
+              "description": "Add a version to keep the sharing link, access and history. If you keep both files, Drive renames the new file.",
+              "version": "Add a version",
+              "copy": "Keep both files",
+              "cancel": "Cancel"
+            },
             "steps": {
               "preparing": "Preparing the transfer...",
               "create_folders": "Creation of folders in progress..."
@@ -540,6 +547,14 @@
               "error_count_one": "{{count}} file could not be uploaded",
               "error_count_other": "{{count}} files could not be uploaded",
               "error_reasons": {
+                "creator_quota_exceeded": "The file creator has reached their storage limit. Ask them to free up space.",
+                "creator_organization_quota_exceeded": "The file creator’s organization has reached its storage limit.",
+                "creator_no_organization": "The file creator’s account is not linked to an organization.",
+                "creator_not_activated": "Uploads are not enabled for the file creator’s organization.",
+                "version_conflict": "The file changed during the upload. Check its latest version and try again.",
+                "item_locked": "Close the file in the editor and try again.",
+                "version_suspicious": "Drive blocked this version because the content looks suspicious.",
+                "throttled": "Too many uploads. Try again later.",
                 "file_size_exceeded": "The file exceeds the maximum allowed size.",
                 "file_type_not_allowed": "This file type is not allowed.",
                 "item_create_file_extension_not_allowed": "This file extension is not allowed.",
@@ -552,6 +567,14 @@
                 "unknown": "An unexpected error occurred."
               },
               "error_short": {
+                "creator_quota_exceeded": "File creator’s quota reached",
+                "creator_organization_quota_exceeded": "Creator’s organization quota reached",
+                "creator_no_organization": "Creator has no organization",
+                "creator_not_activated": "Uploads disabled for the creator’s organization",
+                "version_conflict": "Version conflict",
+                "item_locked": "File locked",
+                "version_suspicious": "Suspicious content",
+                "throttled": "Too many uploads",
                 "file_too_large": "File too large",
                 "user_quota_exceeded": "Quota exceeded",
                 "user_override_quota_exceeded": "Quota exceeded",
@@ -1281,6 +1304,13 @@
             "toast_no_rights": "Vous n'avez pas les droits nécessaires pour transférer des fichiers dans {{title}}",
             "file_too_large": "Le fichier \"{{name}}\" est trop volumineux. La taille maximale autorisée est {{maxSize}}.",
             "folders_created": "Tous les dossiers ont été créés avec succès.",
+            "conflict": {
+              "title": "Un fichier porte déjà ce nom",
+              "description": "Ajoutez une version pour conserver le lien, les partages et l’historique. Si vous gardez les deux fichiers, Drive renomme le nouveau.",
+              "version": "Ajouter une version",
+              "copy": "Garder les deux fichiers",
+              "cancel": "Annuler"
+            },
             "steps": {
               "preparing": "Préparation du transfert...",
               "create_folders": "Création des dossiers en cours..."
@@ -1294,6 +1324,14 @@
               "error_count_one": "{{count}} fichier n'a pas pu être transféré",
               "error_count_other": "{{count}} fichiers n'ont pas pu être transférés",
               "error_reasons": {
+                "creator_quota_exceeded": "Le créateur du fichier a atteint sa limite de stockage. Demandez-lui de libérer de l’espace.",
+                "creator_organization_quota_exceeded": "L’organisation du créateur du fichier a atteint sa limite de stockage.",
+                "creator_no_organization": "Le compte du créateur du fichier n’est rattaché à aucune organisation.",
+                "creator_not_activated": "Le téléversement de fichiers n’est pas activé pour l’organisation du créateur du fichier.",
+                "version_conflict": "Le fichier a changé pendant le transfert. Vérifiez la dernière version et réessayez.",
+                "item_locked": "Fermez le fichier dans l’éditeur et réessayez.",
+                "version_suspicious": "Drive a bloqué cette version car son contenu semble suspect.",
+                "throttled": "Trop de transferts. Réessayez plus tard.",
                 "file_size_exceeded": "Le fichier dépasse la taille maximale autorisée.",
                 "file_type_not_allowed": "Ce type de fichier n'est pas autorisé.",
                 "item_create_file_extension_not_allowed": "Cette extension de fichier n'est pas autorisée.",
@@ -1306,6 +1344,14 @@
                 "unknown": "Une erreur inattendue est survenue."
               },
               "error_short": {
+                "creator_quota_exceeded": "Quota du créateur atteint",
+                "creator_organization_quota_exceeded": "Quota de l’organisation du créateur atteint",
+                "creator_no_organization": "Créateur sans organisation",
+                "creator_not_activated": "Envoi désactivé pour l’organisation du créateur",
+                "version_conflict": "Conflit de versions",
+                "item_locked": "Fichier verrouillé",
+                "version_suspicious": "Contenu suspect",
+                "throttled": "Trop de transferts",
                 "file_too_large": "Fichier trop volumineux",
                 "user_quota_exceeded": "Quota atteint",
                 "user_override_quota_exceeded": "Quota atteint",
@@ -2035,6 +2081,13 @@
             "toast_no_rights": "U beschikt niet over de benodigde rechten om bestanden over te dragen in {{title}}",
             "file_too_large": "Het bestand \"{{name}}\" is te groot. De maximale toegestane grootte is {{maxSize}}.",
             "folders_created": "Alle mappen zijn succesvol aangemaakt.",
+            "conflict": {
+              "title": "Er bestaat al een bestand met deze naam",
+              "description": "Voeg een versie toe om de link, de toegangsrechten en de geschiedenis te behouden. Als u beide bestanden behoudt, geeft Drive het nieuwe bestand een andere naam.",
+              "version": "Een versie toevoegen",
+              "copy": "Beide bestanden behouden",
+              "cancel": "Annuleren"
+            },
             "steps": {
               "preparing": "Voorbereiding van de overdracht...",
               "create_folders": "Creatie van mappen in progress..."
@@ -2048,6 +2101,14 @@
               "error_count_one": "{{count}} bestand kon niet worden geüpload",
               "error_count_other": "{{count}} bestanden konden niet worden geüpload",
               "error_reasons": {
+                "creator_quota_exceeded": "De maker van het bestand heeft de opslaglimiet bereikt. Vraag de maker om ruimte vrij te maken.",
+                "creator_organization_quota_exceeded": "De organisatie van de maker van het bestand heeft de opslaglimiet bereikt.",
+                "creator_no_organization": "Het account van de maker van het bestand is niet gekoppeld aan een organisatie.",
+                "creator_not_activated": "Het uploaden van bestanden is niet ingeschakeld voor de organisatie van de maker van het bestand.",
+                "version_conflict": "Het bestand is tijdens het uploaden gewijzigd. Controleer de laatste versie en probeer het opnieuw.",
+                "item_locked": "Sluit het bestand in de editor en probeer het opnieuw.",
+                "version_suspicious": "Drive heeft deze versie geblokkeerd omdat de inhoud verdacht lijkt.",
+                "throttled": "Te veel uploads. Probeer het later opnieuw.",
                 "file_size_exceeded": "Het bestand overschrijdt de maximale toegestane grootte.",
                 "file_type_not_allowed": "Dit bestandstype is niet toegestaan.",
                 "item_create_file_extension_not_allowed": "Deze bestandsextensie is niet toegestaan.",
@@ -2060,6 +2121,14 @@
                 "unknown": "Er is een onverwachte fout opgetreden."
               },
               "error_short": {
+                "creator_quota_exceeded": "Quotum van de maker bereikt",
+                "creator_organization_quota_exceeded": "Organisatiequotum van de maker bereikt",
+                "creator_no_organization": "Maker zonder organisatie",
+                "creator_not_activated": "Uploaden uitgeschakeld voor de organisatie van de maker",
+                "version_conflict": "Versieconflict",
+                "item_locked": "Bestand vergrendeld",
+                "version_suspicious": "Verdachte inhoud",
+                "throttled": "Te veel uploads",
                 "file_too_large": "Bestand te groot",
                 "user_quota_exceeded": "Quotum bereikt",
                 "user_override_quota_exceeded": "Quotum bereikt",

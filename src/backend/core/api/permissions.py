@@ -130,6 +130,8 @@ class ItemVersionPermission(IsAuthenticated):
         abilities = view.item.get_abilities(request.user)
         if view.action in ("list", "analyse", "metadata", None):
             return abilities["versions_view"]
+        if view.action == "upload_ended":
+            return abilities.get("versions_create", False)
         return abilities.get(f"versions_{view.action}", False)
 
 

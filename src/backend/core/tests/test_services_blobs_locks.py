@@ -1,5 +1,6 @@
 """Tests for the locks of the blob service, with two database connections."""
 
+import hashlib
 import secrets
 import threading
 import time
@@ -17,7 +18,7 @@ from rest_framework.test import APIClient
 
 from core import factories, models
 from core.malware_detection import malware_detection_callback
-from core.services import blob_migration, blobs, item_analyses
+from core.services import blob_migration, blobs, item_analyses, version_uploads
 from core.tasks.item import rename_file
 from wopi.services.access import AccessUserItemService
 from wopi.services.lock import LockService
@@ -293,3 +294,55 @@ def test_migration_rename_waits_for_attachment(operation):
     assert item.filename == "new.txt"
     assert default_storage.exists(key)
     assert not default_storage.exists(f"{item.key_base}/new.txt")
+
+
+def test_services_blobs_locks_version_upload_waits_for_concurrent_write(settings):
+    """A save that commits while a version upload waits should prevent the replacement."""
+    settings.BLOB_STORAGE_ENABLED = True
+    user = factories.UserFactory()
+    item = factories.ItemFactory(
+        type="file",
+        filename="report.txt",
+        blob=factories.BlobFactory(),
+        update_upload_state="ready",
+        users=[(user, "editor")],
+    )
+    models.ItemVersion.add(item, item.blob, item.creator)
+    content = secrets.token_hex(16).encode()
+    reservation = version_uploads.reserve(
+        item, user, len(content), hashlib.sha256(content).hexdigest()
+    )
+    pending = models.Item.objects.get(upload_state="pending", creator=item.creator)
+    default_storage.save(pending.file_key, ContentFile(content))
+
+    written, release = threading.Event(), threading.Event()
+    saved = models.Item.objects.get(pk=item.pk)
+
+    def write():
+        """Keep the editor's version uncommitted until confirmation waits for its lock."""
+        with transaction.atomic():
+            blobs.write_item_content(saved, secrets.token_bytes(32), author=user)
+            written.set()
+            release.wait(timeout=15)
+
+    def confirm():
+        """Confirm the upload from a different connection."""
+        version_uploads.confirm(item, user, reservation["upload_token"])
+
+    with (
+        mock.patch.object(blobs.malware_detection, "analyse_file"),
+        ThreadPoolExecutor(max_workers=2) as executor,
+    ):
+        writer = _run(executor, write)
+        assert written.wait(timeout=10)
+        attempt = _run(executor, confirm)
+        try:
+            _wait_for_a_blocked_connection()
+        finally:
+            release.set()
+        writer.result(timeout=10)
+        assert isinstance(attempt.exception(timeout=10), version_uploads.VersionConflict)
+
+    item.refresh_from_db()
+    assert item.blob_id == saved.blob_id
+    assert item.versions.count() == 2

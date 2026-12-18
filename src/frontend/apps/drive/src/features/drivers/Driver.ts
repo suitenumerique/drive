@@ -179,6 +179,7 @@ export abstract class Driver {
   abstract updateWorkspace(item: Partial<Item>): Promise<Item>;
   abstract deleteWorkspace(id: string): Promise<void>;
   abstract createFile(data: {
+    versionOf?: Item;
     parentId?: string;
     filename: string;
     file: File;

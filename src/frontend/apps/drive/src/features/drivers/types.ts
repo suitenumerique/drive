@@ -124,11 +124,17 @@ export type Item = {
     tree: boolean;
     update: boolean;
     upload_ended: boolean;
+    versions_create?: boolean;
     convert?: boolean;
     restrict?: boolean;
     leave?: boolean;
   };
   policy?: string;
+};
+
+export type VersionUploadPolicy = {
+  policy: string;
+  upload_token: string;
 };
 
 export type TreeItemData = Omit<Item, "children"> & {

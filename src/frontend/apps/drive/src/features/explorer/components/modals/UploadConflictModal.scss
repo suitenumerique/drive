@@ -1,0 +1,10 @@
+.upload-conflict-modal {
+  &__filename {
+    overflow-wrap: anywhere;
+  }
+
+  &__actions {
+    display: grid;
+    gap: var(--c--globals--spacings--sm);
+  }
+}

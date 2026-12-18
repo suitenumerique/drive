@@ -3,7 +3,6 @@
 from datetime import timedelta
 from unittest import mock
 
-from django.conf import settings
 from django.utils import timezone
 
 import pytest
@@ -42,7 +41,7 @@ def test_api_item_versions_list_link_only(link_role):
 
 
 @pytest.mark.parametrize("role", ["reader", "editor", "administrator", "owner"])
-def test_api_item_versions_list(role, django_assert_num_queries):
+def test_api_item_versions_list(role, django_assert_num_queries, settings):
     """A user with a role on the item should list its versions, the most recent first."""
     user = factories.UserFactory()
     item, first, current = _file_with_versions(users=[(user, role)])
@@ -517,7 +516,6 @@ def test_api_item_versions_retrieve_and_update_not_allowed():
     assert client.get(url).status_code == 405
     assert client.put(url, {}).status_code == 405
     assert client.patch(url, {}).status_code == 405
-    assert client.post(f"/api/v1.0/items/{item.id!s}/versions/", {}).status_code == 405
 
 
 @pytest.mark.parametrize("attempts", [0, 5])

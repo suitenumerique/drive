@@ -242,6 +242,12 @@ class ItemAbilities:  # pylint: disable=too-many-public-methods,too-many-instanc
             "partial_update": self.can_update(),
             "update": self.can_update(),
             "upload_ended": self.can_upload_ended(),
+            "versions_create": (
+                settings.BLOB_STORAGE_ENABLED
+                and self.item.blob_id is not None
+                and self.item.creator_id is not None
+                and self.can_restore_versions()
+            ),
             "versions_destroy": self.can_manage(),
             "versions_restore": self.can_restore_versions(),
             "versions_view": self.has_access_role(),

@@ -77,6 +77,7 @@ export const FileRow = ({
           <Tooltip
             content={t(
               `explorer.actions.upload.files.error_reasons.${meta.error ?? "unknown"}`,
+              t("explorer.actions.upload.files.error_reasons.unknown"),
             )}
           >
             <div className="file-upload-toast__files__item__progress">

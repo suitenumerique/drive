@@ -47,6 +47,7 @@ def test_models_sub_item_abilities_downgraded():
     assert child.get_abilities(user) == {
         "accesses_manage": False,
         "accesses_view": True,
+        "versions_create": False,
         "versions_destroy": False,
         "versions_restore": True,
         "versions_view": True,
@@ -89,6 +90,7 @@ def test_models_sub_item_abilities_downgraded():
     assert child.get_abilities(user) == {
         "accesses_manage": False,
         "accesses_view": True,
+        "versions_create": False,
         "versions_destroy": False,
         "versions_restore": False,
         "versions_view": True,
@@ -155,6 +157,7 @@ def test_models_items_root_get_abilities_owner(
     expected_abilities = {
         "accesses_manage": True,
         "accesses_view": True,
+        "versions_create": False,
         "versions_destroy": True,
         "versions_restore": True,
         "versions_view": True,
@@ -193,6 +196,7 @@ def test_models_items_root_get_abilities_owner(
     assert item.get_abilities(user) == {
         "accesses_manage": False,
         "accesses_view": False,
+        "versions_create": False,
         "versions_destroy": False,
         "versions_restore": False,
         "versions_view": False,
@@ -258,6 +262,7 @@ def test_models_items_root_get_abilities_administrator(
     expected_abilities = {
         "accesses_manage": True,
         "accesses_view": True,
+        "versions_create": False,
         "versions_destroy": True,
         "versions_restore": True,
         "versions_view": True,
@@ -334,6 +339,7 @@ def test_models_items_root_get_abilities_editor_user(
     expected_abilities = {
         "accesses_manage": False,
         "accesses_view": True,
+        "versions_create": False,
         "versions_destroy": False,
         "versions_restore": True,
         "versions_view": True,
@@ -396,6 +402,7 @@ def test_models_items_root_get_abilities_reader_user(
         "accesses_manage": False,
         "accesses_view": True,
         # A reader does not manage the versions, also when a link gives the editor role.
+        "versions_create": False,
         "versions_destroy": False,
         "versions_restore": False,
         "versions_view": True,
