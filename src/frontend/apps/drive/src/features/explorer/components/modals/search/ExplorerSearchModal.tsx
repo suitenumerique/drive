@@ -54,6 +54,10 @@ export const ExplorerSearchModal = (props: ExplorerSearchModalProps) => {
   );
 
   const searchUserTimeoutRef = useRef<NodeJS.Timeout>(null);
+  // Every search gets a number, and only the latest one may show its results:
+  // a request cannot be cancelled, and its response must not bring back the
+  // results of a keyword or a filter that changed since, e.g. a reset filter.
+  const lastSearchIdRef = useRef(0);
   const [items, setItems] = useState<Item[]>([]);
 
   const driver = getDriver();
@@ -61,12 +65,14 @@ export const ExplorerSearchModal = (props: ExplorerSearchModalProps) => {
   const { onNavigate, setPreviewItem, setPreviewItems } = useGlobalExplorer();
 
   const onSearch = () => {
+    const searchId = ++lastSearchIdRef.current;
     if (searchUserTimeoutRef.current) {
       clearTimeout(searchUserTimeoutRef.current);
     }
 
     if (inputValue === "" && Object.keys(filters).length === 0) {
       setItems([]);
+      setLoading(false);
       return;
     }
 
@@ -76,6 +82,9 @@ export const ExplorerSearchModal = (props: ExplorerSearchModalProps) => {
         ...filters,
         title: inputValue,
       });
+      if (searchId !== lastSearchIdRef.current) {
+        return;
+      }
       setItems(items);
       setLoading(false);
     }, 300);

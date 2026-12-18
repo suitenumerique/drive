@@ -22,6 +22,7 @@ and this project adheres to
 ### Fixed
 
 - 💚(backend) fix a flaky test
+- 🐛(frontend) ignore the search responses made stale by a later change
 
 ### Security
 

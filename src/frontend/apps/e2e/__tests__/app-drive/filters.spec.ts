@@ -264,6 +264,53 @@ test("Filter search results by source app", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("Search ignores a response made stale by a filter reset", async ({
+  page,
+}) => {
+  // 1. Load the filters fixture, whose Migrator items the search would return,
+  // and open the search modal. Search requests are held until released, so the
+  // filter can be reset while one is still running.
+  await clearDb();
+  await runFixture("e2e_fixture_filters");
+  await login(page, "drive@example.com");
+  await page.goto("/");
+
+  let releaseSearch = () => {};
+  const searchReleased = new Promise<void>((resolve) => {
+    releaseSearch = resolve;
+  });
+  let heldSearches = 0;
+  await page.route(/\/api\/v1\.0\/items\/search\//, async (route) => {
+    heldSearches += 1;
+    await searchReleased;
+    await route.continue();
+  });
+
+  await page.getByRole("button", { name: "Search" }).click();
+  const searchModal = page.locator(".explorer__search__modal");
+
+  // 2. Selecting the Migrator, without any keyword, starts a search: it is held.
+  await searchModal.getByRole("button", { name: /^App/ }).click();
+  await page.getByRole("option", { name: "Migrator" }).click();
+  await expect.poll(() => heldSearches).toBe(1);
+
+  // 3. Resetting the filter leaves no keyword and no filter: the results are
+  // cleared without any new request.
+  await searchModal.getByRole("button", { name: /^App/ }).click();
+  await page.getByRole("button", { name: "Reset the app filter" }).click();
+
+  // 4. The Migrator response then arrives, with its items. It must not bring
+  // them back with no filter selected. The short wait lets a wrong render
+  // happen, since the count is already 0 before the response.
+  const staleResponse = page.waitForResponse(/\/api\/v1\.0\/items\/search\//);
+  releaseSearch();
+  const staleResults = await (await staleResponse).json();
+  expect(staleResults.results.length).toBeGreaterThan(0);
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId("search-item")).toHaveCount(0);
+  expect(heldSearches).toBe(1);
+});
+
 test("Public folder — anonymous visitor sees filters without the contact filter", async ({
   page,
   browser,
