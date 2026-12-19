@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+from django.test import override_settings
 from django.utils import timezone
 
 import pytest
@@ -255,6 +256,72 @@ def test_api_items_link_configuration_update_link_reach_required():
         ],
         "type": "validation_error",
     }
+
+
+@override_settings(ALLOW_LINK_SHARING=False)
+@pytest.mark.parametrize(
+    "reach", [models.LinkReachChoices.AUTHENTICATED, models.LinkReachChoices.PUBLIC]
+)
+def test_api_items_link_configuration_update_link_sharing_disabled(reach):
+    """
+    When link sharing is disabled on the instance, the link of an item can not
+    be opened, even by its owner.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    item = factories.ItemFactory(link_reach=models.LinkReachChoices.RESTRICTED)
+    factories.UserItemAccessFactory(item=item, user=user, role=models.RoleChoices.OWNER)
+
+    response = client.put(
+        f"/api/v1.0/items/{item.id!s}/link-configuration/",
+        {"link_reach": reach, "link_role": models.LinkRoleChoices.READER},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert response.json() == {
+        "errors": [
+            {
+                "attr": "link_reach",
+                "code": "invalid",
+                "detail": "Link sharing is disabled on this instance.",
+            }
+        ],
+        "type": "validation_error",
+    }
+
+    item.refresh_from_db()
+    assert item.link_reach == models.LinkReachChoices.RESTRICTED
+
+
+@override_settings(ALLOW_LINK_SHARING=False)
+@pytest.mark.parametrize(
+    "reach", [models.LinkReachChoices.AUTHENTICATED, models.LinkReachChoices.PUBLIC]
+)
+def test_api_items_link_configuration_update_link_sharing_disabled_close_link(reach):
+    """
+    When link sharing is disabled on the instance, a link opened beforehand can
+    still be closed.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    item = factories.ItemFactory(link_reach=reach, link_role=models.LinkRoleChoices.READER)
+    factories.UserItemAccessFactory(item=item, user=user, role=models.RoleChoices.OWNER)
+
+    response = client.put(
+        f"/api/v1.0/items/{item.id!s}/link-configuration/",
+        {"link_reach": models.LinkReachChoices.RESTRICTED},
+        format="json",
+    )
+
+    assert response.status_code == 200
+
+    item.refresh_from_db()
+    assert item.link_reach == models.LinkReachChoices.RESTRICTED
 
 
 def test_api_items_link_configuration_update_restricted_without_role_success():

@@ -365,6 +365,14 @@ export const ItemShareModal = ({
 
   const linkExpirationReset = item ? getLinkExpirationReset(item) : {};
 
+  // When link sharing is disabled on the instance, the link settings are
+  // hidden. They only stay for a link opened beforehand, so that it can still
+  // be closed.
+  const currentLinkReach = item?.computed_link_reach ?? item?.link_reach;
+  const showLinkSettings =
+    (config.ALLOW_LINK_SHARING ?? true) ||
+    (!!currentLinkReach && currentLinkReach !== LinkReach.RESTRICTED);
+
   return (
     <DragEventBarrier>
       <ShareModal
@@ -541,7 +549,7 @@ export const ItemShareModal = ({
             />
           </>
         }
-        linkSettings={true}
+        linkSettings={showLinkSettings}
         accessRoleKey="max_role"
         linkReachChoices={linkReachChoices}
         linkRoleChoices={linkRoleChoices}

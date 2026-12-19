@@ -12,6 +12,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.test import override_settings
 from django.utils import timezone
 
 import pytest
@@ -1757,3 +1758,19 @@ def test_models_items_get_abilities_link_password_inherited_from_ancestor():
     user = AnonymousUser()
     user.unlocked_link_items = {parent.link_unlock_key}
     assert child.get_abilities(user)["retrieve"] is True
+
+
+@override_settings(ALLOW_LINK_SHARING=False)
+@pytest.mark.parametrize("reach", LinkReachChoices.values)
+def test_models_items_get_abilities_link_sharing_disabled(reach):
+    """
+    When link sharing is disabled on the instance, the only link reach
+    selectable on an item is "restricted", whatever its current reach.
+    """
+    user = factories.UserFactory()
+    item = factories.ItemFactory(users=[(user, "owner")], link_reach=reach)
+
+    abilities = item.get_abilities(user)
+
+    assert abilities["link_configuration"] is True
+    assert abilities["link_select_options"] == {"restricted": None}
