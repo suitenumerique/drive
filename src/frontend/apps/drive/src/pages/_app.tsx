@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactElement,
@@ -33,7 +34,10 @@ import { useTranslation } from "react-i18next";
 import { AnalyticsProvider } from "@/features/analytics/AnalyticsProvider";
 import { capitalizeRegion } from "@/features/i18n/utils";
 import { ConfigProvider } from "@/features/config/ConfigProvider";
-import { DEFAULT_FRONTEND_THEME } from "@/features/ui/cunningham/resolveFrontendTheme";
+import {
+  DEFAULT_FRONTEND_THEME,
+  isGovernmentTheme,
+} from "@/features/ui/cunningham/resolveFrontendTheme";
 import {
   removeQuotes,
   useCunninghamTheme,
@@ -130,6 +134,12 @@ const MyAppInner = ({ Component, pageProps }: AppPropsWithLayout) => {
     () => router.pathname.startsWith("/sdk"),
     [router.pathname],
   );
+
+  useEffect(() => {
+    if (isGovernmentTheme(theme)) {
+      void import("@gouvfr-lasuite/ui-components/fonts/marianne");
+    }
+  }, [theme]);
 
   return (
     <>

@@ -29,4 +29,4 @@ declare module "*.webp" {
 }
 
 declare module "*.scss";
-
+declare module "@gouvfr-lasuite/ui-components/fonts/marianne";

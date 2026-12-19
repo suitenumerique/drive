@@ -18,6 +18,7 @@ and this project adheres to
 ### Changed
 
 - ⬆️(backend) upgrade django-lasuite to 1.4.0
+- 💄(frontend) keep the French State logo and Marianne out of the default theme
 
 ### Fixed
 
