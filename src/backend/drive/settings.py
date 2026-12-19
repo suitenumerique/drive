@@ -1321,6 +1321,9 @@ class Base(Configuration):
     FRONTEND_HIDE_GAUFRE = values.BooleanValue(
         default=False, environ_name="FRONTEND_HIDE_GAUFRE", environ_prefix=None
     )
+    FRONTEND_HIDE_FOOTER = values.BooleanValue(
+        default=False, environ_name="FRONTEND_HIDE_FOOTER", environ_prefix=None
+    )
     FRONTEND_SILENT_LOGIN_ENABLED = values.BooleanValue(
         default=False, environ_name="FRONTEND_SILENT_LOGIN_ENABLED", environ_prefix=None
     )
