@@ -8,3 +8,6 @@ export const resolveFrontendTheme = (theme?: string | null) => {
 
   return theme;
 };
+
+export const isGovernmentTheme = (theme: string) =>
+  theme.startsWith("dsfr") || theme.startsWith("anct");
