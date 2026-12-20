@@ -10,7 +10,7 @@ from celery import Celery
 from celery.schedules import crontab
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicNumbers
-from defusedxml.ElementTree import fromstring
+from defusedxml.ElementTree import ParseError, fromstring
 
 from drive.celery_app import app as celery_app
 
@@ -59,7 +59,7 @@ def configure_wopi_clients():
                 settings.WOPI_CLIENTS_CONFIGURATION[client]["discovery_url"],
                 wopi_configuration,
             )
-        except Exception as error:  # pylint: disable=broad-exception-caught
+        except (RuntimeError, ValueError, ParseError, requests.RequestException) as error:
             errors.append(error)
             _keep_client_configuration(client, previous_configuration, wopi_configuration)
 
