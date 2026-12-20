@@ -15,8 +15,8 @@ from defusedxml.ElementTree import ParseError, fromstring
 from drive.celery_app import app as celery_app
 
 WOPI_CONFIGURATION_CACHE_KEY = "wopi_configuration"
-# What the discovery of a wopi client can raise.
-DISCOVERY_ERRORS = (RuntimeError, ValueError, ParseError, requests.RequestException)
+# What the discovery of a wopi client can raise: TypeError for a proof key missing an attribute.
+DISCOVERY_ERRORS = (RuntimeError, TypeError, ValueError, ParseError, requests.RequestException)
 WOPI_DEFAULT_CONFIGURATION = {
     "mimetypes": {},
     "extensions": {},

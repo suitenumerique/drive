@@ -223,6 +223,38 @@ def test_configure_wopi_clients_request_failing(settings):
 
 
 @responses.activate
+def test_configure_wopi_clients_incomplete_proof_key(settings):
+    """A proof key missing an attribute fails like any other discovery error."""
+
+    settings.WOPI_CLIENTS = ["vendorA"]
+    settings.WOPI_CLIENTS_CONFIGURATION = {
+        "vendorA": {"discovery_url": "https://vendorA.com/hosting/discovery"}
+    }
+    configuration = {
+        "mimetypes": {},
+        "extensions": {},
+        "vendorA": {"proof_keys": {"public_key": b"key"}, "renderable": None},
+    }
+    cache.set(WOPI_CONFIGURATION_CACHE_KEY, configuration)
+
+    responses.add(
+        responses.GET,
+        "https://vendorA.com/hosting/discovery",
+        body="""
+<wopi-discovery>
+    <net-zone name="external-http"/>
+    <proof-key exponent="AQAB"/>
+</wopi-discovery>
+""",
+    )
+
+    with pytest.raises(TypeError):
+        configure_wopi_clients()
+
+    assert cache.get(WOPI_CONFIGURATION_CACHE_KEY) == configuration
+
+
+@responses.activate
 def test_configure_wopi_clients_request_failing_refreshes_the_others(settings):
     """A failing discovery keeps its client's configuration, in its place in the order of
     the clients, and refreshes the others."""
