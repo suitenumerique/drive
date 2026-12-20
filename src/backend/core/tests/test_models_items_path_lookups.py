@@ -170,9 +170,25 @@ def test_models_items_children(tree):
             path__descendants=item.path, path__depth=len(item.path) + 1
         )
         assert set(item.children()) == set(expected)
+        assert set(models.Item.objects.children(item.path)) == set(expected)
 
     assert set(tree["root"].children()) == {tree["parent"], tree["sibling"]}
     assert "subpath(" in str(tree["root"].children().query)
+    assert "<@" not in str(models.Item.objects.children(tree["root"].path).query)
+
+
+def test_models_items_siblings(tree):
+    """siblings() should return the other children of the parent, using the parent path."""
+    for item in tree.values():
+        expected = models.Item.objects.filter(
+            path__descendants=".".join(item.path[:-1]),
+            path__depth=len(item.path),
+        ).exclude(path=item.path)
+        assert set(item.siblings()) == set(expected)
+
+    assert set(tree["parent"].siblings()) == {tree["sibling"]}
+    assert "subpath(" in str(tree["parent"].siblings().query)
+    assert "<@" not in str(tree["parent"].siblings().query)
 
 
 def test_models_items_numchild_annotation_ignores_siblings_subtrees(tree):

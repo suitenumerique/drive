@@ -1471,10 +1471,7 @@ class ItemViewSet(
                 clause |= db.Q(path=ancestor.path)
             else:
                 # Select all siblings of the current ancestor
-                clause |= db.Q(
-                    path__descendants=".".join(ancestor.path[:-1]),
-                    path__depth=len(ancestor.path),
-                )
+                clause |= db.Q(parent_path=".".join(ancestor.path[:-1]))
 
             # Compute cache for ancestors links to avoid many queries while computing
             # abilties for his items in the tree!
@@ -1482,7 +1479,8 @@ class ItemViewSet(
             paths_links_mapping[str(ancestor.path)] = ancestors_links.copy()
 
         tree = (
-            self.queryset.select_related("creator")
+            self.queryset.alias(parent_path=models.ParentPath("path"))
+            .select_related("creator")
             .with_restriction_target(request.user)
             .annotate_has_restriction()
             .filter(
