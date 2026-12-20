@@ -41,26 +41,45 @@ def setup_periodic_tasks(sender: Celery, **kwargs):
 def configure_wopi_clients():
     """Configure wopi clients from discovery url.
 
-    The cached configuration is only replaced once every client is discovered, so that
-    its proof keys keep verifying WOPI requests meanwhile.
+    The cached configuration is replaced once every client is tried, so that its proof
+    keys keep verifying WOPI requests meanwhile. A client whose discovery fails keeps its
+    previous configuration, and the first failure is raised afterwards.
     """
     if not settings.WOPI_CLIENTS:
         cache.delete(WOPI_CONFIGURATION_CACHE_KEY)
         return
 
+    previous_configuration = cache.get(WOPI_CONFIGURATION_CACHE_KEY) or {}
     wopi_configuration = {"mimetypes": {}, "extensions": {}}
+    errors = []
     for client in settings.WOPI_CLIENTS:
-        _configure_wopi_client_from_discovery(
-            client,
-            settings.WOPI_CLIENTS_CONFIGURATION[client]["discovery_url"],
-            wopi_configuration,
-        )
+        try:
+            _configure_wopi_client_from_discovery(
+                client,
+                settings.WOPI_CLIENTS_CONFIGURATION[client]["discovery_url"],
+                wopi_configuration,
+            )
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            errors.append(error)
+            _keep_client_configuration(client, previous_configuration, wopi_configuration)
 
     cache.set(
         WOPI_CONFIGURATION_CACHE_KEY,
         wopi_configuration,
         timeout=settings.WOPI_CONFIGURATION_CACHE_EXPIRATION,
     )
+    if errors:
+        raise errors[0]
+
+
+def _keep_client_configuration(client, previous_configuration, wopi_configuration):
+    """Copy the configuration a wopi client had before its discovery failed."""
+    if client in previous_configuration:
+        wopi_configuration[client] = previous_configuration[client]
+    for formats in ("mimetypes", "extensions"):
+        for name, config in previous_configuration.get(formats, {}).items():
+            if config["client"] == client:
+                wopi_configuration[formats].setdefault(name, config)
 
 
 def build_rsa_public_key(modulus, exponent):

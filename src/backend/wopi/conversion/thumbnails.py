@@ -110,12 +110,17 @@ def generate_thumbnail(item):
         return False
     if (item.size or 0) > settings.WOPI_THUMBNAIL_MAX_FILE_SIZE:
         # Drop the thumbnail of the content before the file grew too large.
+        # Spare a render committed meanwhile, of a later save that shrank the file.
         if item.thumbnail_updated_at is not None:
-            models.Item.objects.filter(pk=item.pk).update(thumbnail_updated_at=None)
+            stale_time = _thumbnail_time(item.thumbnail_key)
+            models.Item.objects.filter(
+                pk=item.pk, thumbnail_updated_at=item.thumbnail_updated_at
+            ).update(thumbnail_updated_at=None)
             item.thumbnail_updated_at = None
             _dirs, files = default_storage.listdir(item.thumbnail_folder)
             for filename in files:
-                default_storage.delete(f"{item.thumbnail_folder}/{filename}")
+                if _thumbnail_time(filename) <= stale_time:
+                    default_storage.delete(f"{item.thumbnail_folder}/{filename}")
         return False
     backend = resolve_thumbnail_backend(item)
     if backend is None:

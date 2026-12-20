@@ -53,5 +53,7 @@ def generate_item_thumbnail(item_id):
     except models.Item.DoesNotExist:
         logger.error("generate_item_thumbnail: item %s does not exist, aborting", item_id)
         return
+    if item.deleted_at or item.ancestors_deleted_at or item.hard_deleted_at:
+        return
 
     generate_thumbnail(item)

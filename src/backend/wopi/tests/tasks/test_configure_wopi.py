@@ -220,3 +220,49 @@ def test_configure_wopi_clients_request_failing(settings):
         configure_wopi_clients()
 
     assert cache.get(WOPI_CONFIGURATION_CACHE_KEY) == configuration
+
+
+@responses.activate
+def test_configure_wopi_clients_request_failing_refreshes_the_others(settings):
+    """A failing discovery keeps its client's configuration and refreshes the others."""
+
+    settings.WOPI_CLIENTS = ["vendorA", "vendorB"]
+    settings.WOPI_CLIENTS_CONFIGURATION = {
+        "vendorA": {"discovery_url": "https://vendorA.com/hosting/discovery"},
+        "vendorB": {"discovery_url": "https://vendorB.com/hosting/discovery"},
+    }
+    vendor_b = {"launch_url": "https://vendorB.com/old?", "client": "vendorB"}
+    cache.set(
+        WOPI_CONFIGURATION_CACHE_KEY,
+        {
+            "mimetypes": {},
+            "extensions": {"odt": {"launch_url": "old", "client": "vendorA"}, "docx": vendor_b},
+            "vendorA": {"proof_keys": {}, "renderable": None},
+            "vendorB": {"proof_keys": {"public_key": b"key"}, "renderable": None},
+        },
+    )
+
+    responses.add(
+        responses.GET,
+        "https://vendorA.com/hosting/discovery",
+        body="""
+<wopi-discovery>
+    <net-zone name="external-http">
+        <app name="writer">
+            <action ext="odt" name="edit" urlsrc="https://vendorA.com/new?"/>
+        </app>
+    </net-zone>
+</wopi-discovery>
+""",
+    )
+    responses.add(responses.GET, "https://vendorB.com/hosting/discovery", status=500)
+
+    with pytest.raises(RuntimeError, match="wopi client vendorB is invalid"):
+        configure_wopi_clients()
+
+    configuration = cache.get(WOPI_CONFIGURATION_CACHE_KEY)
+    assert configuration["extensions"] == {
+        "odt": {"launch_url": "https://vendorA.com/new?", "client": "vendorA"},
+        "docx": vendor_b,
+    }
+    assert configuration["vendorB"] == {"proof_keys": {"public_key": b"key"}, "renderable": None}

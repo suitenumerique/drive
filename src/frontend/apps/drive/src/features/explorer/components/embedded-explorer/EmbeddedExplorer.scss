@@ -264,7 +264,8 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
     padding: 0 0 16px;
     list-style: none;
 
-    &:focus-within {
+    // The focused card shows the focus, the list only when it has it itself.
+    &:has(:focus) {
       outline: none;
     }
 

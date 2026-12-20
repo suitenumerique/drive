@@ -118,7 +118,9 @@ export const useTableKeyboardNavigation = ({
       return target;
     }
     // Going down from the row above an incomplete last row lands on its last item.
-    return delta > 1 && index !== count - 1 ? count - 1 : null;
+    const hasLowerRow =
+      Math.floor(index / delta) < Math.floor((count - 1) / delta);
+    return delta > 1 && hasLowerRow ? count - 1 : null;
   };
 
   // Moves the selection by `delta` items: one for the previous or next item,

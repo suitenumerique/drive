@@ -38,3 +38,14 @@ def test_queue_item_thumbnail_per_item():
             queue_item_thumbnail(str(item.id))
 
     assert apply_async.call_count == 2
+
+
+def test_generate_item_thumbnail_skips_deleted_items():
+    """A render queued before the item was deleted sends nothing to the renderer."""
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE)
+    item.soft_delete()
+
+    with mock.patch("wopi.tasks.thumbnails.generate_thumbnail") as generate_thumbnail:
+        generate_item_thumbnail(str(item.id))
+
+    generate_thumbnail.assert_not_called()
