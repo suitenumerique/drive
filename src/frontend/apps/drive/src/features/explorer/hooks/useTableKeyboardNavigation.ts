@@ -123,6 +123,25 @@ export const useTableKeyboardNavigation = ({
     return delta > 1 && hasLowerRow ? count - 1 : null;
   };
 
+  // Index the selection moves from: the focused item in the grid, otherwise the
+  // first selected one, or the last one when extending the selection downwards.
+  const getOriginIndex = (
+    selectedIndices: number[],
+    delta: number,
+    shiftKey: boolean,
+  ) => {
+    if (
+      isGrid &&
+      lastSelectedIndex !== null &&
+      selectedIndices.includes(lastSelectedIndex)
+    ) {
+      return lastSelectedIndex;
+    }
+    return delta > 0 && shiftKey
+      ? selectedIndices[selectedIndices.length - 1]
+      : selectedIndices[0];
+  };
+
   // Moves the selection by `delta` items: one for the previous or next item,
   // a row's worth of items to go up or down in the grid.
   const move = (event: KeyboardEvent<HTMLElement>, delta: number) => {
@@ -141,11 +160,11 @@ export const useTableKeyboardNavigation = ({
     if (selectedIndices.length === 0) {
       return;
     }
-    // Extending the selection downwards continues from its last item.
-    const currentSelectedIndex =
-      delta > 0 && event.shiftKey
-        ? selectedIndices[selectedIndices.length - 1]
-        : selectedIndices[0];
+    const currentSelectedIndex = getOriginIndex(
+      selectedIndices,
+      delta,
+      event.shiftKey,
+    );
 
     const newSelectedIndex = getTargetIndex(
       currentSelectedIndex,

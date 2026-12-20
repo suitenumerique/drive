@@ -1,7 +1,5 @@
 """Signal receivers of the wopi app."""
 
-from functools import partial
-
 from django.conf import settings
 from django.db import transaction
 from django.dispatch import receiver
@@ -21,5 +19,7 @@ def queue_thumbnail_on_file_ready(sender, item, **kwargs):  # pylint: disable=un
     if not any(thumbnail_clients()):
         return
     countdown = settings.WOPI_THUMBNAIL_DEBOUNCE if item.thumbnail_updated_at else 0
+    item_id = str(item.id)
     # Robust: a failure to queue the render must not fail the save that made the file ready.
-    transaction.on_commit(partial(queue_item_thumbnail, str(item.id), countdown), robust=True)
+    # A lambda rather than a partial, which lacks the __qualname__ Django logs it with.
+    transaction.on_commit(lambda: queue_item_thumbnail(item_id, countdown), robust=True)

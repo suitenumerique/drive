@@ -50,6 +50,18 @@ def test_item_file_ready_debounces_rerender(settings, django_capture_on_commit_c
     task.apply_async.assert_called_once_with((str(item.id),), countdown=90)
 
 
+def test_item_file_ready_survives_a_queue_failure(settings, django_capture_on_commit_callbacks):
+    """A failure to queue the render does not fail the save that made the file ready."""
+    _configure_clients(settings, {"ThumbnailServiceUrl": "http://collabora"})
+    item = factories.ItemFactory(type=models.ItemTypeChoices.FILE)
+
+    with (
+        mock.patch("wopi.tasks.thumbnails.cache.add", side_effect=ConnectionError),
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        item_file_ready.send(sender=models.Item, item=item)
+
+
 def test_item_file_ready_without_thumbnails(settings, django_capture_on_commit_callbacks):
     """Nothing is queued when no client opted in to thumbnails."""
     _configure_clients(settings, {"ConvertServiceUrl": "http://collabora"})

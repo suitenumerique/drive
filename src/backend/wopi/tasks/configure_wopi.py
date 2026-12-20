@@ -15,6 +15,8 @@ from defusedxml.ElementTree import ParseError, fromstring
 from drive.celery_app import app as celery_app
 
 WOPI_CONFIGURATION_CACHE_KEY = "wopi_configuration"
+# What the discovery of a wopi client can raise.
+DISCOVERY_ERRORS = (RuntimeError, ValueError, ParseError, requests.RequestException)
 WOPI_DEFAULT_CONFIGURATION = {
     "mimetypes": {},
     "extensions": {},
@@ -59,7 +61,7 @@ def configure_wopi_clients():
                 settings.WOPI_CLIENTS_CONFIGURATION[client]["discovery_url"],
                 wopi_configuration,
             )
-        except (RuntimeError, ValueError, ParseError, requests.RequestException) as error:
+        except DISCOVERY_ERRORS as error:  # pylint: disable=catching-non-exception
             errors.append(error)
             _keep_client_configuration(client, previous_configuration, wopi_configuration)
 
@@ -79,7 +81,8 @@ def _keep_client_configuration(client, previous_configuration, wopi_configuratio
     for formats in ("mimetypes", "extensions"):
         for name, config in previous_configuration.get(formats, {}).items():
             if config["client"] == client:
-                wopi_configuration[formats].setdefault(name, config)
+                # In the order of the clients, as a discovery would: the last one listed wins.
+                wopi_configuration[formats][name] = config
 
 
 def build_rsa_public_key(modulus, exponent):

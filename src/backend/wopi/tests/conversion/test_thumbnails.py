@@ -335,6 +335,25 @@ def test_generate_thumbnail_drops_thumbnail_of_files_grown_too_large(settings):
     assert files == []
 
 
+def test_generate_thumbnail_render_overtaken_by_a_too_large_save(settings):
+    """A render that read the file before a save made it too large publishes nothing."""
+    _configure_wopi(settings, {"collabora": {"ThumbnailServiceUrl": "http://collabora"}})
+    settings.WOPI_THUMBNAIL_MAX_FILE_SIZE = 100
+    item = _file()
+    models.Item.objects.filter(pk=item.pk).update(size=101)
+    item.size = 100
+
+    with mock.patch.object(
+        CollaboraConversionBackend, "thumbnail", return_value=ContentFile(_png(80, 120))
+    ):
+        assert thumbnails.generate_thumbnail(item) is False
+
+    item.refresh_from_db()
+    assert item.thumbnail_updated_at is None
+    _dirs, files = default_storage.listdir(f"item/{item.id!s}/thumbnail")
+    assert files == []
+
+
 def test_generate_thumbnail_too_large_spares_a_later_render(settings):
     """Dropping the thumbnail of an oversized file keeps one rendered meanwhile."""
     _configure_wopi(settings, {"collabora": {"ThumbnailServiceUrl": "http://collabora"}})

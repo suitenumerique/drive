@@ -147,6 +147,8 @@ def generate_thumbnail(item):
     is_latest = (
         models.Item.objects.filter(pk=item.pk)
         .filter(Q(thumbnail_updated_at__isnull=True) | Q(thumbnail_updated_at__lte=rendered_at))
+        # A save made the file too large meanwhile: its thumbnail was dropped, not this one's.
+        .filter(Q(size__isnull=True) | Q(size__lte=settings.WOPI_THUMBNAIL_MAX_FILE_SIZE))
         .update(thumbnail_updated_at=rendered_at)
     )
     if not is_latest:

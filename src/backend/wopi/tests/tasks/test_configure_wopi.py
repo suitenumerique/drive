@@ -224,7 +224,8 @@ def test_configure_wopi_clients_request_failing(settings):
 
 @responses.activate
 def test_configure_wopi_clients_request_failing_refreshes_the_others(settings):
-    """A failing discovery keeps its client's configuration and refreshes the others."""
+    """A failing discovery keeps its client's configuration, in its place in the order of
+    the clients, and refreshes the others."""
 
     settings.WOPI_CLIENTS = ["vendorA", "vendorB"]
     settings.WOPI_CLIENTS_CONFIGURATION = {
@@ -250,6 +251,7 @@ def test_configure_wopi_clients_request_failing_refreshes_the_others(settings):
     <net-zone name="external-http">
         <app name="writer">
             <action ext="odt" name="edit" urlsrc="https://vendorA.com/new?"/>
+            <action ext="docx" name="edit" urlsrc="https://vendorA.com/new?"/>
         </app>
     </net-zone>
 </wopi-discovery>
