@@ -5,7 +5,40 @@ This document lists all configurable environment variables for the Drive applica
 
 | Environment Variable | Description | Default Value |
 |---------------------|-------------|---------------|
-| `ALLOWED_HOSTS` | List of allowed hosts for the application (used in Production) | `[]` |
+| `DJANGO_ALLOWED_HOSTS` | List of allowed hosts for the application (used in Production) | `[]` |
+| `DJANGO_CELERY_BROKER_URL` | Celery broker URL for task queue | `redis://redis:6379/0` |
+| `DJANGO_CELERY_TASK_ROUTES` | Celery task routing configuration. Use this to route specific tasks to dedicated queues, e.g. `{"core.tasks.item.duplicate_file": {"queue": "duplicate_file"}}` | `{}` |
+| `DJANGO_CORS_ALLOWED_ORIGINS` | List of allowed origins for CORS | `[]` |
+| `DJANGO_CORS_ALLOWED_ORIGIN_REGEXES` | List of allowed origin regexes for CORS | `[]` |
+| `DJANGO_CORS_ALLOW_ALL_ORIGINS` | Allow all origins for CORS | `False` |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | List of trusted origins for CSRF | `[]` |
+| `DJANGO_EMAIL_APP_NAME` | Application name used in the pitch and signature of emails | `Drive` |
+| `DJANGO_EMAIL_BACKEND` | Email backend for sending emails | `django.core.mail.backends.smtp.EmailBackend` |
+| `DJANGO_EMAIL_BRAND_NAME` | Brand name for email templates | `None` |
+| `DJANGO_EMAIL_FONT_BOLD_URL` | Public URL of the bold font file (woff2) used in emails | `None` |
+| `DJANGO_EMAIL_FONT_FAMILY` | Font family used in emails, before the fallback fonts. Shown only by email clients that support web fonts or when it is installed on the reader's computer | `Marianne` |
+| `DJANGO_EMAIL_FONT_REGULAR_URL` | Public URL of the regular font file (woff2) used in emails | `None` |
+| `DJANGO_EMAIL_FROM` | Default sender email address | `from@example.com` |
+| `DJANGO_EMAIL_GOVERNMENT_LOGO_IMG` | Public URL of the government logo shown at the bottom of emails, hidden when not set | `None` |
+| `DJANGO_EMAIL_HOST` | SMTP host for email sending | `None` |
+| `DJANGO_EMAIL_HOST_PASSWORD` | SMTP password for email sending | `None` |
+| `DJANGO_EMAIL_HOST_USER` | SMTP username for email sending | `None` |
+| `DJANGO_EMAIL_LOGO_IMG` | Logo image URL for email templates | `None` |
+| `DJANGO_EMAIL_NEWSLETTER_URL` | Newsletter subscription link in the email footer, hidden when not set | `None` |
+| `DJANGO_EMAIL_PORT` | SMTP port for email sending | `None` |
+| `DJANGO_EMAIL_PRODUCT_ICONS` | Icons linking to the other products of the suite, shown above the email footer, keyed by product name, e.g. `{"Docs": {"img": "https://example.com/docs.png", "href": "https://docs.example.com"}}`. Hidden when empty | `{}` |
+| `DJANGO_EMAIL_SUITE_LOGO_IMG` | Public URL of the suite logo shown at the bottom of emails, hidden when not set | `None` |
+| `DJANGO_EMAIL_SUITE_URL` | Link of the suite logo at the bottom of emails | `None` |
+| `DJANGO_EMAIL_SUPPORT_URL` | Support link in the email footer. Defaults to `supportEmail` of `FRONTEND_HELP_MENU_CONFIG`, hidden when neither is set | `None` |
+| `DJANGO_EMAIL_TERMS_OF_SERVICE_URL` | Terms of use link in the email footer. Defaults to `legal.termsOfUseUrl` of `FRONTEND_HELP_MENU_CONFIG`, hidden when neither is set | `None` |
+| `DJANGO_EMAIL_TIMEOUT` | Maximum time in seconds to connect to the SMTP server and to wait for each of its answers | `10` |
+| `DJANGO_EMAIL_URL_APP` | URL used in emails to link back to the app | `None` |
+| `DJANGO_EMAIL_USE_SSL` | Use SSL for SMTP connection | `False` |
+| `DJANGO_EMAIL_USE_TLS` | Use TLS for SMTP connection | `False` |
+| `DJANGO_LANGUAGE_CODE` | Default language code | `en-us` |
+| `DJANGO_OIDC_CREATE_USER` | Automatically create users on OIDC login | `True` |
+| `DJANGO_SPECTACULAR_SETTINGS_ENABLE_DJANGO_DEPLOY_CHECK` | Enable Django deploy check in Spectacular | `False` |
+| `DJANGO_STORAGES_STATICFILES_BACKEND` | Backend for static files storage | `whitenoise.storage.CompressedManifestStaticFilesStorage` |
 | `ALLOW_LOGOUT_GET_METHOD` | Allow logout via GET method | `True` |
 | `ALLOW_SHARE_IMPORT_FILE` | Enable batch sharing of an item from an imported contacts file | `False` |
 | `API_ITEMS_CREATE_THROTTLE_RATE_BURST` | Burst throttle rate for the item creation endpoints (create, children and duplicate) | `300/minute` |
@@ -27,11 +60,7 @@ This document lists all configurable environment variables for the Drive applica
 | `CACHES_SOCKET_TIMEOUT` | Timeout in seconds of a Redis cache read or write | `2` |
 | `CELERY_WORKER_HEARTBEAT_FILE` | File touched by the celery workers to show they are alive. The worker probes check its age, change both together | `/tmp/celery_worker_heartbeat` |
 | `CELERY_WORKER_HEARTBEAT_INTERVAL` | Interval in seconds between two touches of the heartbeat file, keep it well below the age checked by the worker probes | `10` |
-| `CORS_ALLOW_ALL_ORIGINS` | Allow all origins for CORS | `False` |
-| `CORS_ALLOWED_ORIGINS` | List of allowed origins for CORS | `[]` |
-| `CORS_ALLOWED_ORIGIN_REGEXES` | List of allowed origin regexes for CORS | `[]` |
 | `CRISP_WEBSITE_ID` | Crisp chat widget website ID | `None` |
-| `CSRF_TRUSTED_ORIGINS` | List of trusted origins for CSRF | `[]` |
 | `DATA_DIR` | Directory for storing application data | `/data` |
 | `DATA_UPLOAD_MAX_MEMORY_SIZE` | max upload file size, in bytes | `2147483648` (2 GB) |
 | `DATABASE_URL` | Database connection URL (overrides individual DB settings) | `None` |
@@ -45,31 +74,6 @@ This document lists all configurable environment variables for the Drive applica
 | `DB_PSYCOPG_POOL_MIN_SIZE` | Minimum size of the psycopg connection pool | `4` |
 | `DB_PSYCOPG_POOL_TIMEOUT` | Seconds to wait for a connection from the psycopg pool | `3` |
 | `DB_USER` | Database user | `dinum` |
-| `DJANGO_CELERY_BROKER_URL` | Celery broker URL for task queue | `redis://redis:6379/0` |
-| `DJANGO_CELERY_TASK_ROUTES` | Celery task routing configuration. Use this to route specific tasks to dedicated queues, e.g. `{"core.tasks.item.duplicate_file": {"queue": "duplicate_file"}}` | `{}` |
-| `EMAIL_APP_NAME` | Application name used in the pitch and signature of emails | `Drive` |
-| `EMAIL_BACKEND` | Email backend for sending emails | `django.core.mail.backends.smtp.EmailBackend` |
-| `EMAIL_BRAND_NAME` | Brand name for email templates | `None` |
-| `EMAIL_FONT_BOLD_URL` | Public URL of the bold font file (woff2) used in emails | `None` |
-| `EMAIL_FONT_FAMILY` | Font family used in emails, before the fallback fonts. Shown only by email clients that support web fonts or when it is installed on the reader's computer | `Marianne` |
-| `EMAIL_FONT_REGULAR_URL` | Public URL of the regular font file (woff2) used in emails | `None` |
-| `EMAIL_FROM` | Default sender email address | `from@example.com` |
-| `EMAIL_GOVERNMENT_LOGO_IMG` | Public URL of the government logo shown at the bottom of emails, hidden when not set | `None` |
-| `EMAIL_HOST` | SMTP host for email sending | `None` |
-| `EMAIL_HOST_PASSWORD` | SMTP password for email sending | `None` |
-| `EMAIL_HOST_USER` | SMTP username for email sending | `None` |
-| `EMAIL_LOGO_IMG` | Logo image URL for email templates | `None` |
-| `EMAIL_NEWSLETTER_URL` | Newsletter subscription link in the email footer, hidden when not set | `None` |
-| `EMAIL_PORT` | SMTP port for email sending | `None` |
-| `EMAIL_PRODUCT_ICONS` | Icons linking to the other products of the suite, shown above the email footer, keyed by product name, e.g. `{"Docs": {"img": "https://example.com/docs.png", "href": "https://docs.example.com"}}`. Hidden when empty | `{}` |
-| `EMAIL_SUITE_LOGO_IMG` | Public URL of the suite logo shown at the bottom of emails, hidden when not set | `None` |
-| `EMAIL_TIMEOUT` | Maximum time in seconds to connect to the SMTP server and to wait for each of its answers | `10` |
-| `EMAIL_SUITE_URL` | Link of the suite logo at the bottom of emails | `None` |
-| `EMAIL_SUPPORT_URL` | Support link in the email footer. Defaults to `supportEmail` of `FRONTEND_HELP_MENU_CONFIG`, hidden when neither is set | `None` |
-| `EMAIL_TERMS_OF_SERVICE_URL` | Terms of use link in the email footer. Defaults to `legal.termsOfUseUrl` of `FRONTEND_HELP_MENU_CONFIG`, hidden when neither is set | `None` |
-| `EMAIL_URL_APP` | URL used in emails to link back to the app | `None` |
-| `EMAIL_USE_SSL` | Use SSL for SMTP connection | `False` |
-| `EMAIL_USE_TLS` | Use TLS for SMTP connection | `False` |
 | `EXTERNAL_API_AUD_ITEM_ATTRIBUTES` | Deprecated, use the `item_attributes` of `EXTERNAL_API_AUD_SETTINGS`. Read only for the audiences that setting does not list, e.g. `{"some_audience": {"quota_excluded": True}}` | `{}` |
 | `EXTERNAL_API_AUD_SETTINGS` | Behaviour of the external API for each token audience, see [resource_server.md](resource_server.md#customise-the-external-api-per-audience) | `{}` |
 | `FEATURES_ALPHA` | Enable alpha features | `False` |
@@ -93,7 +97,6 @@ This document lists all configurable environment variables for the Drive applica
 | `ITEM_FILE_MAX_SIZE` | Maximum file size for uploads in bytes | `5368709120` (5GB) |
 | `ITEM_SOURCE_APPS` | Apps offered by the "App" filter, keyed by the `app` name of `EXTERNAL_API_AUD_SETTINGS`, with a `label` and an optional `icon`: a built-in icon (`docs`, `meet` or `migrator`) or an image URL, e.g. `{"migrator": {"label": "Migrator", "icon": "migrator"}}`. See [resource_server.md](resource_server.md) | `{}` |
 | `INVITATION_VALIDITY_DURATION` | Duration during which an invitation remains valid, in seconds | `604800` (7 days) |
-| `LANGUAGE_CODE` | Default language code | `en-us` |
 | `LASUITE_MARKETING_BACKEND` | Class of the marketing backend that receives the new users | `lasuite.marketing.backends.dummy.DummyBackend` |
 | `LASUITE_MARKETING_PARAMETERS` | Parameters of the marketing backend (for `BrevoBackend`: `api_key`, `api_contact_list_ids`) | `{}` |
 | `LASUITE_MARKETING_SIGNUP_NEW_USERS` | Send each new user to the marketing backend on first login | `False` |
@@ -111,7 +114,6 @@ This document lists all configurable environment variables for the Drive applica
 | `MEDIA_BASE_URL` | Base URL for media files | `None` |
 | `OIDC_AUTH_REQUEST_EXTRA_PARAMS` | Extra parameters for OIDC auth requests | `{}` |
 | `OIDC_ALLOW_DUPLICATE_EMAILS` | Allow multiple users with same email | `False` |
-| `OIDC_CREATE_USER` | Automatically create users on OIDC login | `True` |
 | `OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION` | Use email as fallback for user identification | `True` |
 | `OIDC_OP_AUTHORIZATION_ENDPOINT` | OIDC provider authorization endpoint | `None` |
 | `OIDC_OP_JWKS_ENDPOINT` | OIDC provider JWKS endpoint | `None` |
@@ -171,8 +173,6 @@ This document lists all configurable environment variables for the Drive applica
 | `SENTRY_DSN` | Sentry DSN for error tracking | `None` |
 | `SENTRY_TRACES_SAMPLE_RATE` | Ratio of requests traced for Sentry performance monitoring (0 to 1) | `0.0` |
 | `SHARE_IMPORT_FILE_MAX_ROWS` | Maximum number of rows of an imported contacts file | `500` |
-| `SPECTACULAR_SETTINGS_ENABLE_DJANGO_DEPLOY_CHECK` | Enable Django deploy check in Spectacular | `False` |
-| `STORAGES_STATICFILES_BACKEND` | Backend for static files storage | `whitenoise.storage.CompressedManifestStaticFilesStorage` |
 | `TRASHBIN_CUTOFF_DAYS` | Number of days before items are automatically removed from trash after their soft deletion | `30` |
 | `PURGE_GRACE_DAYS` | Number of days before items and their associated file can be permanently purged from storage and database after the trashbin cutoff period | `7` |
 | `CLEAN_PENDING_ITEMS_SCHEDULE` | Schedule `clean_pending_items` with celery beat: a crontab expression (m h dom mon dow) followed by the command arguments, e.g. `30 0 * * * --hours=48`. Do not set it if the command already runs as a cron job (the Helm chart does), it would run twice. An invalid value stops the application at startup | |
