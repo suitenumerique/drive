@@ -4,6 +4,7 @@ Tasks that send emails, out of the requests.
 
 import logging
 
+from celery.exceptions import SoftTimeLimitExceeded
 from kombu.exceptions import OperationalError
 
 from core.models import Item, User
@@ -43,4 +44,13 @@ def send_invitation_mail(item_id, email, role, sender_id, language):
     if item is None or sender is None:
         # Someone deleted one of them before the worker ran the task
         return
-    item.send_invitation_email(email, role, sender, language)
+    try:
+        item.send_invitation_email(email, role, sender, language)
+    except SoftTimeLimitExceeded:
+        # Celery logs the failure of the task, but not the email it dropped
+        logger.warning(
+            "invitation to %s on item %s was not sent: the SMTP server was too slow",
+            email,
+            item_id,
+        )
+        raise

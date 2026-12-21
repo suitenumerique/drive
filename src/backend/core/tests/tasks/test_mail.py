@@ -6,6 +6,7 @@ from unittest import mock
 from django.core import mail
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from kombu.exceptions import OperationalError
 
 from core import factories, models
@@ -58,6 +59,30 @@ def test_tasks_mail_send_invitation_mail_deleted_item_or_sender():
 def test_tasks_mail_send_invitation_mail_soft_time_limit():
     """A slow SMTP server should not hold a worker for longer than the limit."""
     assert send_invitation_mail.soft_time_limit == EMAIL_TASK_SOFT_TIME_LIMIT
+
+
+def test_tasks_mail_send_invitation_mail_soft_time_limit_exceeded(caplog):
+    """
+    When the soft time limit stops the send, the task should log the email it drops
+    and still fail, so that Celery records the failure.
+    """
+    sender = factories.UserFactory()
+    item = factories.ItemFactory()
+
+    with (
+        mock.patch.object(
+            models.Item, "send_invitation_email", side_effect=SoftTimeLimitExceeded()
+        ),
+        caplog.at_level("WARNING", logger="core.tasks.mail"),
+        pytest.raises(SoftTimeLimitExceeded),
+    ):
+        send_invitation_mail(str(item.id), "guest@example.com", "reader", str(sender.id), "en-us")
+
+    assert len(caplog.records) == 1
+    assert caplog.records[0].getMessage() == (
+        f"invitation to guest@example.com on item {item.id} was not sent: "
+        "the SMTP server was too slow"
+    )
 
 
 def test_tasks_mail_queue_email():
