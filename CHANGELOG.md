@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- 👷(ci) use the shared workflows of suitenumerique/ci
+
 ## [v1.4.0] - 2026-12-21
 
 ### Added
