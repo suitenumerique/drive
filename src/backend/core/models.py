@@ -1229,6 +1229,13 @@ class ItemQuerySet(AnnotateUserRoleQuerySetMixin, TreeQuerySet):
             user_roles=models.Value([], output_field=output_field),
         )
 
+    def children(self, path):
+        """
+        Return the direct children of the item at the path, looked up on the parent
+        path index rather than among all its descendants, see ParentPath.
+        """
+        return self.alias(parent_path=ParentPath("path")).filter(parent_path=path)
+
     def annotate_with_numchild(self):
         """
         Annotate queryset with the count of direct non-deleted children (_numchild)
@@ -1520,7 +1527,14 @@ class Item(TreeModel, BaseModel):
         Return the direct children of the item, looked up on the parent path index
         rather than among all its descendants, see ParentPath.
         """
-        return Item.objects.alias(parent_path=ParentPath("path")).filter(parent_path=self.path)
+        return Item.objects.children(self.path)
+
+    def siblings(self):
+        """
+        Return the other children of the parent of the item, looked up on the parent
+        path index rather than among all the descendants of this parent, see ParentPath.
+        """
+        return Item.objects.children(self.path[:-1]).exclude(path=self.path)
 
     def set_quota_excluded(self, value):
         """Set quota_excluded on the item and its descendants, return the updated count."""

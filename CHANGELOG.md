@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- ⚡️(backend) use the parent path index to find children and siblings
+
 ## [v1.4.0] - 2026-12-21
 
 ### Added

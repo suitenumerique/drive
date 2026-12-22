@@ -475,14 +475,8 @@ class WopiViewSet(viewsets.ViewSet):
         if new_filename_with_extension == item.filename:
             return self._rename_file_response(request, new_filename)
 
-        parent_path = item.path[:-1]
         # Filter on siblings with the desired filename
-        queryset = (
-            Item.objects.filter(path__descendants=".".join(parent_path))
-            .filter(path__depth=item.depth)
-            .filter(filename=new_filename_with_extension)
-            .exclude(id=item.id)
-        )
+        queryset = item.siblings().filter(filename=new_filename_with_extension)
 
         if queryset.exists():
             return Response(
