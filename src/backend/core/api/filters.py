@@ -160,17 +160,18 @@ class ItemFilter(django_filters.FilterSet):
     # pylint: disable=unused-argument
     def filter_source_app(self, queryset, name, value):
         """
-        Filter files by the app that created them through the external API.
+        Filter items by the app that created them through the external API.
 
-        Folders are always kept so navigation is not broken when an app is
-        selected, as with the file type filter.
+        Folders are filtered too, unlike with the file type filter: they record the
+        app that created them, as files do. A restricted folder is listed through its
+        restriction, which has no source of its own, so the source of its target counts.
 
         Example:
             - /api/v1.0/items/?source_app=migrator
-                → Folders plus files created by a client_id mapped to the Migrator
+                → Files and folders created by a client_id mapped to the Migrator
         """
-        is_folder = Q(type__in=[models.ItemTypeChoices.FOLDER, models.ItemTypeChoices.RESTRICTION])
-        return queryset.filter(is_folder | Q(source__in=get_app_audiences(value)))
+        audiences = get_app_audiences(value)
+        return queryset.filter(Q(source__in=audiences) | Q(target__source__in=audiences))
 
 
 class ItemOrdering(OrderingFilter):
@@ -261,8 +262,8 @@ class SearchItemFilter(ItemFilter):
         """
         Filter items by the app that created them, folders included.
 
-        Unlike the explorer listings, a search is not a navigation: a folder
-        created by the app is a result in its own right, any other folder is noise.
+        The search never returns restrictions, only their targets, so unlike the
+        explorer listings it does not need to look at the source of a target.
         """
         return queryset.filter(source__in=get_app_audiences(value))
 

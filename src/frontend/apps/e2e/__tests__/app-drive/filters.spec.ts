@@ -191,13 +191,13 @@ test("Filter items by source app", async ({ page }) => {
   await expect(page.getByRole("option", { name: "Meet" })).toHaveCount(0);
   await expect(page.getByRole("option", { name: "Docs" })).toHaveCount(0);
 
-  // 3. Selecting the Migrator keeps its files and every folder, so navigation
-  // still works, and hides the uploaded files.
+  // 3. Selecting the Migrator keeps the files and folders it created, and hides
+  // the uploaded files and the folder the user created.
   await page.getByRole("option", { name: "Migrator" }).click();
 
   await expectRowItem(page, "Migrated budget");
   await expectRowItem(page, "Migrated archive");
-  await expectRowItem(page, "Filters folder");
+  await expectRowItemIsNotVisible(page, "Filters folder");
   await expectRowItemIsNotVisible(page, "Quarterly report");
   await expectRowItemIsNotVisible(page, "Holiday photo");
   await expectEventSentWithProps("filter_applied", {
@@ -206,11 +206,12 @@ test("Filter items by source app", async ({ page }) => {
     context: "explorer",
   });
 
-  // 4. Resetting the filter lists the uploaded files again.
+  // 4. Resetting the filter lists the other files and folders again.
   await filtersBar.getByRole("button", { name: /^App/ }).click();
   await page.getByRole("button", { name: "Reset the app filter" }).click();
 
   await expectRowItem(page, "Quarterly report");
+  await expectRowItem(page, "Filters folder");
   await expectRowItem(page, "Migrated budget");
 
   // 5. Clearing the filter is tracked too, with an empty value.
@@ -231,8 +232,7 @@ test("Filter search results by source app", async ({ page }) => {
   await page.getByRole("button", { name: "Search" }).click();
 
   // 2. Selecting the Migrator, without any keyword, lists everything it created:
-  // the folder and both files, the nested one included. Unlike the explorer,
-  // the search does not keep the other folders.
+  // the folder and both files, the nested one included.
   await page.getByRole("button", { name: "App" }).click();
   await page.getByRole("option", { name: "Migrator" }).click();
 
