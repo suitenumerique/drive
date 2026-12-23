@@ -18,3 +18,11 @@ class IntrospectionUnavailable(APIException):
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     default_detail = "The authorization server is unavailable. Try again later."
     default_code = "introspection_unavailable"
+
+
+class EntitlementsUnavailable(APIException):
+    """Exception raised when the entitlements backend cannot decide on the access of a user."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = "The entitlements service is unavailable. Try again later."
+    default_code = "entitlements_unavailable"

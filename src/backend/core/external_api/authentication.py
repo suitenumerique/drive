@@ -10,6 +10,7 @@ from django.core.exceptions import SuspiciousOperation, ValidationError
 from django.db import IntegrityError, connection, transaction
 
 import httpx2
+import requests
 from lasuite.oidc_resource_server.authentication import (
     ResourceServerAuthentication as LaSuiteResourceServerAuthentication,
 )
@@ -18,7 +19,11 @@ from menshen_client.exceptions import ResponseParsingError
 from rest_framework import authentication, exceptions
 
 from core.authentication.backends import check_user_can_access
-from core.authentication.exceptions import IntrospectionUnavailable, UserCannotAccessApp
+from core.authentication.exceptions import (
+    EntitlementsUnavailable,
+    IntrospectionUnavailable,
+    UserCannotAccessApp,
+)
 from core.models import normalize_email
 
 User = get_user_model()
@@ -248,6 +253,7 @@ class MenshenAuthentication(authentication.BaseAuthentication):
         Raises:
             AuthenticationFailed: If user not found or inactive
             PermissionDenied: If the entitlements backend refuses the user access
+            EntitlementsUnavailable: If the entitlements backend does not answer
         """
 
         sub = payload.get("sub")
@@ -270,6 +276,9 @@ class MenshenAuthentication(authentication.BaseAuthentication):
         except UserCannotAccessApp as e:
             logger.warning("User not entitled to access the app: %s", user.pk)
             raise exceptions.PermissionDenied(str(e)) from e
+        except requests.RequestException as e:
+            # The entitlements backend already logged the error
+            raise EntitlementsUnavailable() from e
 
         return user
 

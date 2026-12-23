@@ -7,6 +7,8 @@ more so as it is the one path that provisions users Drive has never seen.
 """
 
 import pytest
+import requests
+import responses
 
 from core import factories, models
 from core.tests.utils.menshen import MENSHEN_SUB, menshen_api_client
@@ -84,3 +86,37 @@ def test_api_items_list_menshen_unknown_user_not_entitled(menshen_backend_conf, 
     assert response.status_code == 403
     assert response.json() == REFUSED
     assert models.User.objects.filter(sub=MENSHEN_SUB).exists()
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    "answer", [{"body": requests.Timeout()}, {"status": 500}, {"body": "not json"}]
+)
+def test_api_items_list_menshen_entitlements_unavailable(
+    menshen_backend_conf, menshen_backend, user_specific_sub, answer
+):
+    """The API should answer a 503 while the entitlements backend is down."""
+    entitlements_url = "https://deploycenter.example.com/entitlements/"
+    menshen_backend_conf.ENTITLEMENTS_BACKEND = (
+        "core.entitlements.backends.deploycenter.DeployCenterEntitlementsBackend"
+    )
+    menshen_backend_conf.ENTITLEMENTS_BACKEND_PARAMETERS = {
+        "base_url": entitlements_url,
+        "service_id": 8,
+        "api_key": "some_api_key",
+    }
+    responses.post(entitlements_url, **answer)
+
+    response = menshen_api_client(raise_request_exception=False).get("/external_api/v1.0/items/")
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "type": "server_error",
+        "errors": [
+            {
+                "code": "entitlements_unavailable",
+                "detail": "The entitlements service is unavailable. Try again later.",
+                "attr": None,
+            }
+        ],
+    }

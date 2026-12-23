@@ -176,7 +176,7 @@ Drive sends the access token of a request to the introspection endpoint of the a
 
 The cache and the 503 need `OIDC_RS_BACKEND_CLASS` set to `core.authentication.backends.ResourceServerBackend`. The default backend class does not have them.
 
-With a token exchanged through Menshen, the API also returns a 503 when Drive cannot introspect the token on Menshen.
+With a token exchanged through Menshen, the API also returns a 503 when Drive cannot introspect the token on Menshen, or when the entitlements backend does not answer.
 
 ## Unknown users
 
