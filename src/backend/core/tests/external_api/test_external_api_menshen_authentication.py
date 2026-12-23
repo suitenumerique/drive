@@ -130,26 +130,27 @@ def test_menshen_authenticate_unknown_sub_without_user_creation(menshen_backend_
     assert not models.User.objects.filter(sub=MENSHEN_SUB).exists()
 
 
-def test_menshen_authenticate_email_already_used(menshen_backend_conf, httpx2_mock):
-    """A sub Drive does not know should not claim the email of an existing account."""
-    factories.UserFactory(email=MENSHEN_EMAIL)
-    introspection_mock(httpx2_mock)
+@pytest.mark.parametrize(
+    "email",
+    [
+        MENSHEN_EMAIL,
+        MENSHEN_EMAIL.upper(),
+        f"  {MENSHEN_EMAIL} ",
+        f" {MENSHEN_EMAIL.capitalize()} ",
+    ],
+)
+def test_menshen_authenticate_email_already_used(menshen_backend_conf, httpx2_mock, email):
+    """A sub Drive does not know should not claim the email of an existing account.
 
-    with pytest.raises(exceptions.AuthenticationFailed):
+    The email of the token is normalized before the lookup, as it is when saving a user.
+    """
+    user = factories.UserFactory(email=MENSHEN_EMAIL)
+    introspection_mock(httpx2_mock, email=email)
+
+    with pytest.raises(exceptions.AuthenticationFailed, match="Email already used"):
         MenshenAuthentication().authenticate(build_request())
 
-    assert not models.User.objects.filter(sub=MENSHEN_SUB).exists()
-
-
-def test_menshen_authenticate_email_already_used_in_another_case(menshen_backend_conf, httpx2_mock):
-    """The email of an existing account should be matched case insensitively."""
-    factories.UserFactory(email=MENSHEN_EMAIL.upper())
-    introspection_mock(httpx2_mock)
-
-    with pytest.raises(exceptions.AuthenticationFailed):
-        MenshenAuthentication().authenticate(build_request())
-
-    assert not models.User.objects.filter(sub=MENSHEN_SUB).exists()
+    assert models.User.objects.get() == user
 
 
 def test_menshen_authenticate_duplicate_emails_allowed(menshen_backend_conf, httpx2_mock):

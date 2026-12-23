@@ -18,6 +18,7 @@ from rest_framework import authentication, exceptions
 
 from core.authentication.backends import check_user_can_access
 from core.authentication.exceptions import UserCannotAccessApp
+from core.models import normalize_email
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -90,7 +91,7 @@ def get_or_create_user_by_sub(sub, email=None):
         if (
             email
             and not settings.OIDC_ALLOW_DUPLICATE_EMAILS
-            and User.objects.filter(email__iexact=email).exists()
+            and User.objects.filter(email=normalize_email(email)).exists()
         ):
             logger.warning("Email already used, not creating user: %s", sub)
             raise SuspiciousOperation("Email already used by another account.") from None
