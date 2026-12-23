@@ -10,7 +10,7 @@ type DraggableProps = {
   className?: string;
 };
 export const Draggable = (props: DraggableProps) => {
-  const { attributes, listeners, setNodeRef } = useDraggable({
+  const { listeners, setNodeRef } = useDraggable({
     id: props.id,
     disabled: props.disabled,
     data: {
@@ -18,11 +18,12 @@ export const Draggable = (props: DraggableProps) => {
     },
   });
 
+  // No dnd-kit attributes: they make each row wrapper a nameless button.
+  // Drag is pointer only; moving by keyboard goes through the action menu.
   return (
     <div
       ref={setNodeRef}
       {...listeners}
-      {...attributes}
       className={props.className}
       style={props.style}
     >
