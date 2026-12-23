@@ -7,6 +7,7 @@ from functools import lru_cache
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import SuspiciousOperation, ValidationError
+from django.db import IntegrityError, connection, transaction
 
 import httpx2
 from lasuite.oidc_resource_server.authentication import (
@@ -55,6 +56,42 @@ def get_token(request, token_type):
         raise exceptions.AuthenticationFailed("Invalid token encoding.") from e
 
 
+def _create_user(sub, email):
+    """Create the user of a token sub, unless its email is already used.
+
+    A second account sharing this email would break the lookups by email that the
+    interactive login relies on. The database does not enforce the uniqueness of emails,
+    so an advisory lock serializes the creations per email. The interactive login does
+    not take this lock: only the creations made here are covered.
+    """
+    email = normalize_email(email)
+
+    with transaction.atomic():
+        if email and not settings.OIDC_ALLOW_DUPLICATE_EMAILS:
+            # Wait for the concurrent creations with this email. The lock is released at
+            # the end of the transaction. We cannot use `select_for_update` as the object
+            # does not yet exist.
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                    [f"user_email:{email}"],
+                )
+
+            # A concurrent request may have created this same user in the meantime.
+            if user := User.objects.filter(sub=sub).first():
+                return user
+
+            if User.objects.filter(email=email).exists():
+                logger.warning("Email already used, not creating user: %s", sub)
+                raise SuspiciousOperation("Email already used by another account.")
+
+        user = User(sub=sub, email=email)
+        user.set_unusable_password()
+        user.save()
+
+    return user
+
+
 def get_or_create_user_by_sub(sub, email=None):
     """Retrieve the user matching a token sub, creating it if allowed.
 
@@ -80,25 +117,19 @@ def get_or_create_user_by_sub(sub, email=None):
     except ValidationError as err:
         raise SuspiciousOperation("User info contained an invalid sub claim") from err
 
-    try:
-        user = User.objects.get(sub=sub)
-    except User.DoesNotExist:
+    user = User.objects.filter(sub=sub).first()
+
+    if user is None:
         if not settings.MENSHEN_CREATE_USER:
             return None
 
-        # A second account sharing this email would break the lookups by email that
-        # the interactive login relies on: refuse to create one.
-        if (
-            email
-            and not settings.OIDC_ALLOW_DUPLICATE_EMAILS
-            and User.objects.filter(email=normalize_email(email)).exists()
-        ):
-            logger.warning("Email already used, not creating user: %s", sub)
-            raise SuspiciousOperation("Email already used by another account.") from None
-
-        user = User(sub=sub, email=email)
-        user.set_unusable_password()
-        user.save()
+        try:
+            user = _create_user(sub, email)
+        except (IntegrityError, ValidationError):
+            # A concurrent request may have created this same user in the meantime.
+            user = User.objects.filter(sub=sub).first()
+            if user is None:
+                raise
 
     if not user.is_active:
         logger.warning("Inactive user attempted authentication: %s", user.pk)

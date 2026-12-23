@@ -2,6 +2,14 @@
 Tests for the authentication of the external API through Menshen token exchange.
 """
 
+import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from unittest import mock
+
+from django.core.exceptions import SuspiciousOperation
+from django.db import connections
+
 import httpx2
 import pytest
 from rest_framework import exceptions
@@ -10,6 +18,7 @@ from rest_framework.test import APIClient, APIRequestFactory
 from core import factories, models
 from core.external_api.authentication import (
     MenshenAuthentication,
+    get_or_create_user_by_sub,
 )
 from core.tests.utils.menshen import (
     MENSHEN_EMAIL,
@@ -163,6 +172,80 @@ def test_menshen_authenticate_duplicate_emails_allowed(menshen_backend_conf, htt
 
     assert user.sub == MENSHEN_SUB
     assert models.User.objects.filter(email__iexact=MENSHEN_EMAIL).count() == 2
+
+
+# Creating accounts concurrently
+
+
+def get_or_create_concurrently(subs, emails):
+    """Get or create two users at the same time, return each user or refusal."""
+    barrier = Barrier(2)
+    real_save = models.User.save
+
+    def slow_save(user, *args, **kwargs):
+        # Leave the other request the time to check the email before this user is saved.
+        time.sleep(0.2)
+        real_save(user, *args, **kwargs)
+
+    def get_or_create(sub, email):
+        try:
+            barrier.wait(timeout=5)
+            return get_or_create_user_by_sub(sub, email)
+        except SuspiciousOperation as err:
+            return err
+        finally:
+            connections.close_all()
+
+    with (
+        mock.patch.object(models.User, "save", slow_save),
+        ThreadPoolExecutor(max_workers=2) as pool,
+    ):
+        return list(pool.map(get_or_create, subs, emails))
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "other_sub,expected_errors",
+    [
+        # Another user is refused, the same user gets the account just created.
+        ("other-sub", ["Email already used by another account."]),
+        (MENSHEN_SUB, []),
+    ],
+)
+def test_menshen_concurrent_creations_same_email(menshen_backend_conf, other_sub, expected_errors):
+    """Concurrent requests with the same email should create only one account."""
+    menshen_backend_conf.OIDC_ALLOW_DUPLICATE_EMAILS = False
+
+    results = get_or_create_concurrently(
+        [MENSHEN_SUB, other_sub], [MENSHEN_EMAIL, f" {MENSHEN_EMAIL.upper()} "]
+    )
+
+    user = models.User.objects.get()
+    assert user.email == MENSHEN_EMAIL
+    assert user in results
+    assert [str(result) for result in results if result != user] == expected_errors
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "allow_duplicate_emails,emails",
+    [
+        (True, [MENSHEN_EMAIL, MENSHEN_EMAIL]),
+        (False, [None, None]),
+        (False, [MENSHEN_EMAIL, "other@example.com"]),
+    ],
+)
+def test_menshen_concurrent_creations_same_sub(
+    menshen_backend_conf, allow_duplicate_emails, emails
+):
+    """Concurrent requests of a new user should all get it when no lock is shared."""
+    menshen_backend_conf.OIDC_ALLOW_DUPLICATE_EMAILS = allow_duplicate_emails
+
+    results = get_or_create_concurrently([MENSHEN_SUB, MENSHEN_SUB], emails)
+
+    user = models.User.objects.get()
+    assert user.sub == MENSHEN_SUB
+    assert results == [user, user]
 
 
 # Authenticating the subject of the token
