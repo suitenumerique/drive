@@ -638,6 +638,38 @@ def test_api_items_list_filter_source_app(settings):
     }
 
 
+def test_api_items_list_filter_source_app_restricted_folder(settings):
+    """
+    A restricted folder shared with the user should be listed when the app created it,
+    even though the user has no access to the folder it is in.
+    """
+    settings.EXTERNAL_API_AUD_SETTINGS = SOURCE_APPS_SETTINGS
+    settings.ITEM_SOURCE_APPS = SOURCE_APPS_DEFINITIONS
+    user, client = _login()
+
+    owner = factories.UserFactory()
+    parent = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER, users=[(owner, models.RoleChoices.OWNER)]
+    )
+    folders = {}
+    for source in ("migrator-a", "visio", None):
+        folder = factories.ItemFactory(
+            parent=parent, type=models.ItemTypeChoices.FOLDER, source=source
+        )
+        folder.restrict(owner)
+        factories.UserItemAccessFactory(item=folder, user=user, role=models.RoleChoices.READER)
+        folders[source] = str(folder.id)
+
+    unfiltered = client.get("/api/v1.0/items/")
+    assert {result["id"] for result in unfiltered.json()["results"]} == set(folders.values())
+
+    response = client.get("/api/v1.0/items/?source_app=migrator")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert [result["id"] for result in results] == [folders["migrator-a"]]
+
+
 def test_api_items_list_filter_source_app_unconfigured(settings):
     """An app mapped to no client_id matches nothing, folders included."""
     settings.EXTERNAL_API_AUD_SETTINGS = SOURCE_APPS_SETTINGS
