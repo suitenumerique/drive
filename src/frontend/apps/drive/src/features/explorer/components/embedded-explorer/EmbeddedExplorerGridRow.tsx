@@ -16,6 +16,8 @@ import { useIsItemSelected } from "@/features/explorer/stores/selectionStore";
 export type EmbeddedExplorerGridRowProps = {
   row: Row<Item>;
   isOvered: boolean;
+  isTabStop: boolean;
+  selectable: boolean;
   onClickRow: (
     e: React.MouseEvent<HTMLTableRowElement>,
     row: Row<Item>,
@@ -24,14 +26,18 @@ export type EmbeddedExplorerGridRowProps = {
     e: React.MouseEvent<HTMLTableRowElement>,
     row: Row<Item>,
   ) => void;
+  onFocusRow: (rowId: string) => void;
   onOver: (rowId: string, isOver: boolean, draggedItem: Item) => void;
 };
 
 const EmbeddedExplorerGridRowComponent = ({
   row,
   isOvered,
+  isTabStop,
+  selectable,
   onClickRow,
   onContextMenuRow,
+  onFocusRow,
   onOver,
 }: EmbeddedExplorerGridRowProps) => {
   const item = row.original;
@@ -49,9 +55,11 @@ const EmbeddedExplorerGridRowComponent = ({
         "explorer__grid__row--restricted": isUnavailableRestriction(item),
       })}
       data-id={item.id}
-      tabIndex={0}
+      tabIndex={isTabStop ? 0 : -1}
+      aria-selected={selectable ? isSelected : undefined}
       onClick={(e) => onClickRow(e, row)}
       onContextMenu={(e) => onContextMenuRow(e, row)}
+      onFocus={() => onFocusRow(item.id)}
     >
       {row.getVisibleCells().map((cell, index) => {
         const isFirstCell = index === 0;

@@ -8,6 +8,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- ♿️(frontend) expose file row selection and keep keyboard focus on the row
+- ♿️(frontend) keep Shift range and folder focus after sort or open
+
 ## [v1.4.0] - 2026-12-21
 
 ### Added

@@ -393,6 +393,12 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
         cursor: default;
       }
 
+      tr:focus-visible {
+        outline: 2px solid
+          var(--c--contextuals--content--semantic--brand--primary);
+        outline-offset: -2px;
+      }
+
       tr {
         cursor: default;
         user-select: none;

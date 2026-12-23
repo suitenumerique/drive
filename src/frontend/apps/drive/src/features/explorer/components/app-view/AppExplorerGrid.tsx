@@ -14,7 +14,8 @@ import {
 import { InfiniteScroll } from "@/features/ui/components/infinite-scroll/InfiniteScroll";
 import { useRouter } from "next/router";
 import { DefaultRoute, getDefaultRouteId } from "@/utils/defaultRoutes";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useFocusAfterOpen } from "@/features/explorer/hooks/useGridFocus";
 import { canCreateChildren } from "@/features/items/utils";
 import { Spinner, useModal } from "@gouvfr-lasuite/ui-components";
 import { openWopiInNewTab } from "@/features/wopi/openWopi";
@@ -79,6 +80,12 @@ export const AppExplorerGrid = () => {
   const isLoading =
     appExplorer.isLoading || appExplorer.childrenItems === undefined;
   const isEmpty = appExplorer.childrenItems?.length === 0;
+  const containerRef = useRef<HTMLDivElement>(null);
+  useFocusAfterOpen(
+    item?.id,
+    isLoading ? undefined : appExplorer.childrenItems,
+    containerRef,
+  );
 
   const canAddChildren = item
     ? canCreateChildren(item, router.pathname)
@@ -118,7 +125,7 @@ export const AppExplorerGrid = () => {
             alt={t("components.datagrid.empty_alt")}
             className="explorer__grid__empty__image"
           />
-          <div className="explorer__grid__empty">
+          <div className="explorer__grid__empty" tabIndex={-1} data-empty-focus>
             <div className="explorer__grid__empty__caption">
               {t(`explorer.grid.empty.caption${emptyCaptionTranslationSuffix}`)}
             </div>
@@ -175,6 +182,7 @@ export const AppExplorerGrid = () => {
 
   return (
     <div
+      ref={containerRef}
       className={clsx("c__datagrid explorer__grid", {
         "c__datagrid--empty": isEmpty,
         "c__datagrid--loading": isLoading,

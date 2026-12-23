@@ -25,6 +25,7 @@ import { InfiniteScroll } from "@/features/ui/components/infinite-scroll/Infinit
 import { getDriver } from "@/features/config/Config";
 import { EmbeddedExplorerSearchInput } from "./EmbeddedExplorerSearchInput";
 import { useInfiniteRecentItems } from "../../hooks/useInfiniteItems";
+import { useFocusAfterOpen } from "@/features/explorer/hooks/useGridFocus";
 
 export type EmbeddedExplorerProps = {
   breadcrumbsRight?: () => React.ReactNode;
@@ -195,6 +196,15 @@ export const EmbeddedExplorer = (props: EmbeddedExplorerProps) => {
 
   const isEmpty = items?.length === 0;
   const isLoading = items === undefined;
+  const containerRef = useRef<HTMLDivElement>(null);
+  // After opening a folder, the list can still show the previous folder
+  // until the new children arrive. Wait for those children: focusing the
+  // old rows would put the caret on a list that is about to disappear.
+  const focusItems =
+    props.currentItemId && infiniteChildrenQuery.isPlaceholderData
+      ? undefined
+      : items;
+  useFocusAfterOpen(props.currentItemId, focusItems, containerRef);
 
   const handleSearch = (query: string) => {
     if (timeoutRef.current) {
@@ -217,7 +227,7 @@ export const EmbeddedExplorer = (props: EmbeddedExplorerProps) => {
     }
     if (isEmpty) {
       return (
-        <>
+        <div tabIndex={-1} data-empty-focus>
           {props.emptyContent ? (
             props.emptyContent()
           ) : (
@@ -225,7 +235,7 @@ export const EmbeddedExplorer = (props: EmbeddedExplorerProps) => {
               {t("explorer.grid.empty.default")}
             </span>
           )}
-        </>
+        </div>
       );
     }
 
@@ -312,6 +322,7 @@ export const EmbeddedExplorer = (props: EmbeddedExplorerProps) => {
             {props.breadcrumbsRight?.()}
           </div>
           <div
+            ref={containerRef}
             className={clsx("c__datagrid explorer__grid", {
               "c__datagrid--empty": isEmpty,
               "c__datagrid--loading": isLoading,

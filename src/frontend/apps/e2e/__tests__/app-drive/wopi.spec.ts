@@ -335,15 +335,15 @@ test("Navigating the previewer onto a WOPI file shows the Open in editor placeho
 
   await uploadFile(page, [IMAGE_FILE_PATH, DOCX_FILE_PATH]);
   await expect(
-    page.getByRole("cell", { name: "test-image", exact: true }),
+    page.getByRole("gridcell", { name: "test-image", exact: true }),
   ).toBeVisible({ timeout: 10000 });
   await expect(
-    page.getByRole("cell", { name: "empty_doc", exact: true }),
+    page.getByRole("gridcell", { name: "empty_doc", exact: true }),
   ).toBeVisible({ timeout: 10000 });
 
   // Open a non-WOPI file first so the previewer mounts normally.
   await page
-    .getByRole("cell", { name: "test-image", exact: true })
+    .getByRole("gridcell", { name: "test-image", exact: true })
     .dblclick();
   const filePreview = page.getByTestId("file-preview");
   await expect(filePreview).toBeVisible({ timeout: 10000 });

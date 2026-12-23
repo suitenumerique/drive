@@ -49,10 +49,10 @@ for (const path of [
     const source =
       path === "tree to tree"
         ? (await getItemTree(page, sources[0])).getByTestId("tree_item_content")
-        : (await getRowItem(page, sources[0])).getByRole("cell").first();
+        : (await getRowItem(page, sources[0])).getByRole("gridcell").first();
     const destination =
       path === "grid to grid"
-        ? (await getRowItem(page, names.accessible)).getByRole("cell").first()
+        ? (await getRowItem(page, names.accessible)).getByRole("gridcell").first()
         : (await getItemTree(page, names.accessible)).getByTestId(
             "tree_item_content",
           );
@@ -134,10 +134,10 @@ for (const destination of [names.denied, names.deleted, names.readOnly]) {
     // 3. Drag a movable folder onto the entry, first in the grid, then in
     //    the tree.
     const source = (await getRowItem(page, "Movable one"))
-      .getByRole("cell")
+      .getByRole("gridcell")
       .first();
     for (const target of [
-      (await getRowItem(page, destination)).getByRole("cell").first(),
+      (await getRowItem(page, destination)).getByRole("gridcell").first(),
       (await getItemTree(page, destination)).getByTestId("tree_item_content"),
     ]) {
       await pointerDrop(page, source, target);
@@ -166,7 +166,7 @@ test("a restriction entry cannot be dropped into its own target or descendant", 
   await page.goto(itemUrl(folders.parent.id));
   await openTreeNode(page, "Starred", true);
   const source = (await getRowItem(page, names.accessible))
-    .getByRole("cell")
+    .getByRole("gridcell")
     .first();
   // 2. Record every move request: a rejected drop must not send any.
   const moves: string[] = [];
@@ -218,13 +218,13 @@ test("drops on a renamed restriction entry name the renamed folder", async ({
   await (await getRowItem(page, "Movable one")).click();
   await expect(page.locator("tr.selected")).toHaveCount(1);
   const source = (await getRowItem(page, "Movable one"))
-    .getByRole("cell")
+    .getByRole("gridcell")
     .first();
   const confirmationModal = page
     .getByRole("dialog")
     .filter({ hasText: "Transfer rights" });
   for (const destination of [
-    (await getRowItem(page, "Renamed restricted")).getByRole("cell").first(),
+    (await getRowItem(page, "Renamed restricted")).getByRole("gridcell").first(),
     (await getItemTree(page, "Renamed restricted")).getByTestId(
       "tree_item_content",
     ),

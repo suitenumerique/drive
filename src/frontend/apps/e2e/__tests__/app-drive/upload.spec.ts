@@ -38,7 +38,7 @@ test.describe("File upload toast", () => {
 
     // Wait for the file to appear in the grid
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).toBeVisible({ timeout: 15000 });
 
     // Toast should show success
@@ -79,7 +79,7 @@ test.describe("File upload toast", () => {
 
     // empty_doc.docx should succeed
     await expect(
-      page.getByRole("cell", { name: "empty_doc", exact: true }),
+      page.getByRole("gridcell", { name: "empty_doc", exact: true }),
     ).toBeVisible({ timeout: 15000 });
     await expect(
       getFileRowCheckIcon(page, "empty_doc.docx"),
@@ -92,7 +92,7 @@ test.describe("File upload toast", () => {
 
     // Only empty_doc.docx in the grid, not pv_cm.pdf
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).not.toBeVisible();
   });
 
@@ -150,7 +150,7 @@ test.describe("File upload toast", () => {
     await uploadFile(page, PDF_FILE_PATH);
 
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).toBeVisible({ timeout: 15000 });
 
     // Click close button
@@ -166,7 +166,7 @@ test.describe("File upload toast", () => {
     await uploadFile(page, PDF_FILE_PATH);
 
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).toBeVisible({ timeout: 15000 });
 
     // After success with 0 errors, list auto-closes
@@ -306,10 +306,10 @@ test.describe("File upload toast", () => {
 
     // Neither file should appear in the grid
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).not.toBeVisible();
     await expect(
-      page.getByRole("cell", { name: "empty_doc", exact: true }),
+      page.getByRole("gridcell", { name: "empty_doc", exact: true }),
     ).not.toBeVisible();
   });
 
@@ -340,7 +340,7 @@ test.describe("File upload toast", () => {
 
     // File should not appear in the grid
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).not.toBeVisible();
   });
 
@@ -375,10 +375,10 @@ test.describe("File upload toast", () => {
 
     // Both files should appear in the grid
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("cell", { name: "empty_doc", exact: true }),
+      page.getByRole("gridcell", { name: "empty_doc", exact: true }),
     ).toBeVisible();
   });
 
@@ -391,7 +391,7 @@ test.describe("File upload toast", () => {
 
     // Wait for upload to complete
     await expect(
-      page.getByRole("cell", { name: "empty_doc", exact: true }),
+      page.getByRole("gridcell", { name: "empty_doc", exact: true }),
     ).toBeVisible({ timeout: 15000 });
 
     // Toast should still be visible with the success description
@@ -410,7 +410,7 @@ test.describe("File upload toast", () => {
     // First batch: upload pv_cm.pdf and wait for completion
     await uploadFile(page, PDF_FILE_PATH);
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).toBeVisible({ timeout: 15000 });
     await expect(getFileRowCheckIcon(page, "pv_cm.pdf")).toBeVisible();
 
@@ -425,7 +425,7 @@ test.describe("File upload toast", () => {
 
     // Wait for second upload to complete
     await expect(
-      page.getByRole("cell", { name: "empty_doc", exact: true }),
+      page.getByRole("gridcell", { name: "empty_doc", exact: true }),
     ).toBeVisible({ timeout: 15000 });
     await expect(getFileRowCheckIcon(page, "empty_doc.docx")).toBeVisible();
   });
@@ -456,7 +456,7 @@ test.describe("File upload toast", () => {
 
     // File should NOT appear in the grid (we're now back in My Files)
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).not.toBeVisible();
   });
 
@@ -528,7 +528,7 @@ test.describe("File upload toast", () => {
 
     resolve();
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).not.toBeVisible();
   });
 });

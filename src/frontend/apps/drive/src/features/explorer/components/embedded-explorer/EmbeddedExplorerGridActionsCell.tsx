@@ -19,7 +19,7 @@ const EmbeddedExplorerGridActionsCellComponent = (
   const disableDrag = useDisableDragGridItem(item);
   const [isOpen, setIsOpen] = useState(false);
 
-  const { getItemActionMenuItems, isActionModalOpen } =
+  const { getItemActionMenuItems, isActionModalOpen, tabStopRowId } =
     useEmbeddedExplorerGirdContext();
 
   if (TRANSIENT_UPLOAD_STATES.includes(item.upload_state)) {
@@ -51,6 +51,7 @@ const EmbeddedExplorerGridActionsCellComponent = (
               })}
               icon={<More size={16} aria-hidden="true" />}
               size="nano"
+              tabIndex={tabStopRowId === item.id ? 0 : -1}
             />
           }
         />

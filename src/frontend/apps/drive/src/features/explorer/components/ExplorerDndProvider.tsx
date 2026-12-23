@@ -3,7 +3,6 @@ import {
   DragEndEvent,
   DragOverlay,
   DragStartEvent,
-  KeyboardSensor,
   Modifier,
   MouseSensor,
   TouchSensor,
@@ -83,9 +82,9 @@ export const ExplorerDndProvider = ({ children }: ExplorerDndProviderProps) => {
   const touchSensor = useSensor(TouchSensor, {
     activationConstraint,
   });
-  const keyboardSensor = useSensor(KeyboardSensor, {});
-
-  const sensors = useSensors(mouseSensor, touchSensor, keyboardSensor);
+  // Pointer drag only. KeyboardSensor started a drag on Space and Enter,
+  // which the grid now uses to select and open a row.
+  const sensors = useSensors(mouseSensor, touchSensor);
   const handleCreateFavoriteItem = async (item: Item) => {
     await createFavoriteItem(item.id);
     // Generate a unique tree ID for the favorite item
