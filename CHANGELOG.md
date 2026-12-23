@@ -32,6 +32,7 @@ and this project adheres to
 - 💚(backend) fix a flaky test
 - 🐛(frontend) ignore the search responses made stale by a later change
 - 🐛(backend) fix concurrent share imports failing on the same item
+- 🐛(frontend) adjust colors in the selection area #585
 
 ### Security
 
