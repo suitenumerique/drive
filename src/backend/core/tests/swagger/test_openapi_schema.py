@@ -55,7 +55,9 @@ def test_openapi_client_schema():
     """
     Generated and served OpenAPI client schema should match the committed file.
     """
-    with _urls_under_settings(OIDC_RESOURCE_SERVER_ENABLED=False, METRICS_ENABLED=False):
+    with _urls_under_settings(
+        OIDC_RESOURCE_SERVER_ENABLED=False, MENSHEN_ENABLED=False, METRICS_ENABLED=False
+    ):
         expected_schema = _check_schema("swagger.json", core_urls.urlpatterns)
 
         response = Client().get("/api/v1.0/swagger.json")
