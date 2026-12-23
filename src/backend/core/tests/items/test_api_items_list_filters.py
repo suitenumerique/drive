@@ -611,14 +611,17 @@ SOURCE_APPS_DEFINITIONS = {
 
 
 def test_api_items_list_filter_source_app(settings):
-    """Filtering by app returns the files of every client_id of that app, and folders."""
+    """Filtering by app returns the files and folders of every client_id of that app."""
     settings.EXTERNAL_API_AUD_SETTINGS = SOURCE_APPS_SETTINGS
     settings.ITEM_SOURCE_APPS = SOURCE_APPS_DEFINITIONS
     user, client = _login()
 
-    folder = _create_item(user, models.ItemTypeChoices.FOLDER)
+    folder = _create_item(user, models.ItemTypeChoices.FOLDER, source="migrator-a")
     file_a = _create_item(user, models.ItemTypeChoices.FILE, source="migrator-a")
     file_b = _create_item(user, models.ItemTypeChoices.FILE, source="migrator-b")
+    _create_item(user, models.ItemTypeChoices.FOLDER, source="visio")
+    _create_item(user, models.ItemTypeChoices.FOLDER, source=models.ItemSourceChoices.CREATE)
+    _create_item(user, models.ItemTypeChoices.FOLDER, source=None)
     _create_item(user, models.ItemTypeChoices.FILE, source="visio")
     _create_item(user, models.ItemTypeChoices.FILE, source="unmapped")
     _create_item(user, models.ItemTypeChoices.FILE, source=models.ItemSourceChoices.UPLOAD)
@@ -635,20 +638,51 @@ def test_api_items_list_filter_source_app(settings):
     }
 
 
-def test_api_items_list_filter_source_app_unconfigured(settings):
-    """An app mapped to no client_id only keeps the folders."""
+def test_api_items_list_filter_source_app_restricted_folder(settings):
+    """
+    A restricted folder shared with the user should be listed when the app created it,
+    even though the user has no access to the folder it is in.
+    """
     settings.EXTERNAL_API_AUD_SETTINGS = SOURCE_APPS_SETTINGS
     settings.ITEM_SOURCE_APPS = SOURCE_APPS_DEFINITIONS
     user, client = _login()
 
-    folder = _create_item(user, models.ItemTypeChoices.FOLDER)
+    owner = factories.UserFactory()
+    parent = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER, users=[(owner, models.RoleChoices.OWNER)]
+    )
+    folders = {}
+    for source in ("migrator-a", "visio", None):
+        folder = factories.ItemFactory(
+            parent=parent, type=models.ItemTypeChoices.FOLDER, source=source
+        )
+        folder.restrict(owner)
+        factories.UserItemAccessFactory(item=folder, user=user, role=models.RoleChoices.READER)
+        folders[source] = str(folder.id)
+
+    unfiltered = client.get("/api/v1.0/items/")
+    assert {result["id"] for result in unfiltered.json()["results"]} == set(folders.values())
+
+    response = client.get("/api/v1.0/items/?source_app=migrator")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert [result["id"] for result in results] == [folders["migrator-a"]]
+
+
+def test_api_items_list_filter_source_app_unconfigured(settings):
+    """An app mapped to no client_id matches nothing, folders included."""
+    settings.EXTERNAL_API_AUD_SETTINGS = SOURCE_APPS_SETTINGS
+    settings.ITEM_SOURCE_APPS = SOURCE_APPS_DEFINITIONS
+    user, client = _login()
+
+    _create_item(user, models.ItemTypeChoices.FOLDER)
     _create_item(user, models.ItemTypeChoices.FILE, source="migrator-a")
 
     response = client.get("/api/v1.0/items/?source_app=docs")
 
     assert response.status_code == 200
-    results = response.json()["results"]
-    assert {result["id"] for result in results} == {str(folder.id)}
+    assert response.json()["results"] == []
 
 
 def test_api_items_list_filter_source_app_custom(settings):
@@ -660,7 +694,7 @@ def test_api_items_list_filter_source_app_custom(settings):
     settings.ITEM_SOURCE_APPS = SOURCE_APPS_DEFINITIONS
     user, client = _login()
 
-    folder = _create_item(user, models.ItemTypeChoices.FOLDER)
+    _create_item(user, models.ItemTypeChoices.FOLDER)
     acme_file = _create_item(user, models.ItemTypeChoices.FILE, source="acme-client")
     _create_item(user, models.ItemTypeChoices.FILE, source="migrator-a")
 
@@ -668,7 +702,7 @@ def test_api_items_list_filter_source_app_custom(settings):
 
     assert response.status_code == 200
     results = response.json()["results"]
-    assert {result["id"] for result in results} == {str(folder.id), str(acme_file.id)}
+    assert {result["id"] for result in results} == {str(acme_file.id)}
 
 
 @pytest.mark.parametrize(

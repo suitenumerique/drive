@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- 🚸(backend) apply the app filter to the folders of the explorer too
+
 ## [v1.4.0] - 2026-12-21
 
 ### Added

@@ -601,3 +601,55 @@ def test_api_item_recents_filter_source_app(settings):
     ids = {result["id"] for result in response.json()["results"]}
     assert str(recording.id) in ids
     assert str(upload.id) not in ids
+
+
+def test_api_items_recents_filter_source_app_folders(settings):
+    """
+    The recent items filtered by app should only contain the folders the app created, and
+    the restricted folders whose target it created.
+    """
+    settings.EXTERNAL_API_AUD_SETTINGS = {"migrator-client": {"settings": {"app": "migrator"}}}
+    settings.ITEM_SOURCE_APPS = {"migrator": {"label": "Migrator"}}
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    migrated_folder = factories.ItemFactory(
+        users=[user],
+        type=models.ItemTypeChoices.FOLDER,
+        source="migrator-client",
+    )
+    factories.ItemFactory(
+        users=[user],
+        type=models.ItemTypeChoices.FOLDER,
+        source=models.ItemSourceChoices.CREATE,
+    )
+
+    # The user reads the parent, but has no access to the restricted folders: only
+    # their restrictions are listed.
+    owner = factories.UserFactory()
+    parent = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER,
+        users=[(owner, models.RoleChoices.OWNER), (user, models.RoleChoices.READER)],
+    )
+    migrated_target = factories.ItemFactory(
+        parent=parent, type=models.ItemTypeChoices.FOLDER, source="migrator-client"
+    )
+    other_target = factories.ItemFactory(parent=parent, type=models.ItemTypeChoices.FOLDER)
+    migrated_target.restrict(owner)
+    other_target.restrict(owner)
+    migrated_restriction = models.Item.objects.get(target=migrated_target)
+    other_restriction = models.Item.objects.get(target=other_target)
+
+    unfiltered = client.get("/api/v1.0/items/recents/")
+    unfiltered_ids = {result["id"] for result in unfiltered.json()["results"]}
+    assert {str(migrated_restriction.id), str(other_restriction.id)} <= unfiltered_ids
+
+    response = client.get("/api/v1.0/items/recents/?source_app=migrator")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert {result["id"] for result in results} == {
+        str(migrated_folder.id),
+        str(migrated_restriction.id),
+    }

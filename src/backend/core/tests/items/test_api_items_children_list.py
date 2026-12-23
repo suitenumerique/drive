@@ -1690,15 +1690,19 @@ def test_api_items_children_list_pagination_count_is_not_grouped():
 
 
 def test_api_items_children_list_filter_source_app(settings):
-    """The children list can be filtered by app, folders are kept."""
+    """The children list can be filtered by app, folders included."""
     settings.EXTERNAL_API_AUD_SETTINGS = {"migrator-client": {"settings": {"app": "migrator"}}}
     settings.ITEM_SOURCE_APPS = {"migrator": {"label": "Migrator"}}
     user = factories.UserFactory()
     client = APIClient()
     client.force_login(user)
 
+    # The parent does not match itself: its children are still filtered on their own.
     parent = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER, users=[user])
-    folder = factories.ItemFactory(parent=parent, type=models.ItemTypeChoices.FOLDER)
+    migrated_folder = factories.ItemFactory(
+        parent=parent, type=models.ItemTypeChoices.FOLDER, source="migrator-client"
+    )
+    factories.ItemFactory(parent=parent, type=models.ItemTypeChoices.FOLDER)
     migrated = factories.ItemFactory(
         parent=parent,
         type=models.ItemTypeChoices.FILE,
@@ -1718,4 +1722,31 @@ def test_api_items_children_list_filter_source_app(settings):
 
     assert response.status_code == 200
     results = response.json()["results"]
-    assert {result["id"] for result in results} == {str(folder.id), str(migrated.id)}
+    assert {result["id"] for result in results} == {str(migrated_folder.id), str(migrated.id)}
+
+
+def test_api_items_children_list_filter_source_app_restricted_folder(settings):
+    """A restricted folder should match the app that created its target."""
+    settings.EXTERNAL_API_AUD_SETTINGS = {"migrator-client": {"settings": {"app": "migrator"}}}
+    settings.ITEM_SOURCE_APPS = {"migrator": {"label": "Migrator"}}
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    parent = factories.ItemFactory(
+        type=models.ItemTypeChoices.FOLDER, users=[(user, models.RoleChoices.OWNER)]
+    )
+    migrated_folder = factories.ItemFactory(
+        parent=parent, type=models.ItemTypeChoices.FOLDER, source="migrator-client"
+    )
+    other_folder = factories.ItemFactory(parent=parent, type=models.ItemTypeChoices.FOLDER)
+    migrated_folder.restrict(user)
+    other_folder.restrict(user)
+    restriction = models.Item.objects.get(target=migrated_folder)
+    assert restriction.source is None
+
+    response = client.get(f"/api/v1.0/items/{parent.id!s}/children/?source_app=migrator")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert [result["id"] for result in results] == [str(restriction.id)]
