@@ -28,6 +28,14 @@ from core.models import DuplicateEmailError
 logger = logging.getLogger(__name__)
 
 
+def check_user_can_access(user):
+    """Refuse a user if the entitlements backend does not grant access to the app."""
+
+    result = get_entitlements_backend().can_access(user)
+    if not result["result"]:
+        raise UserCannotAccessApp(result.get("message", "User does not have access to the app"))
+
+
 class OIDCAuthenticationBackend(LaSuiteOIDCAuthenticationBackend):
     """Custom OpenID Connect (OIDC) Authentication Backend.
 
@@ -65,10 +73,7 @@ class OIDCAuthenticationBackend(LaSuiteOIDCAuthenticationBackend):
 
     def post_get_or_create_user(self, user, claims, is_new_user):
         """Check the entitlements, then sign a new user up to the marketing emails."""
-        entitlement_backend = get_entitlements_backend()
-        result = entitlement_backend.can_access(user)
-        if not result["result"]:
-            raise UserCannotAccessApp(result.get("message", "User does not have access to the app"))
+        check_user_can_access(user)
 
         if is_new_user and user.email and settings.LASUITE_MARKETING["SIGNUP_NEW_USERS"]:
             # The marketing sign-up must not block the login.

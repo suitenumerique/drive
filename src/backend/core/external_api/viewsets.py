@@ -2,8 +2,6 @@
 
 from django.conf import settings
 
-from lasuite.oidc_resource_server.authentication import ResourceServerAuthentication
-
 from core.api.permissions import (
     InvitationPermission,
     IsSelf,
@@ -18,7 +16,8 @@ from core.api.viewsets import (
     ItemViewSet,
     UserViewSet,
 )
-from core.external_api.permissions import ResourceServerClientPermission
+from core.external_api.authentication import MenshenAuthentication, ResourceServerAuthentication
+from core.external_api.permissions import MenshenPermission, ResourceServerClientPermission
 
 # pylint: disable=too-many-ancestors
 
@@ -39,32 +38,36 @@ def get_audience_item_attributes(audience):
 
 
 class ResourceServerRestrictionMixin:
-    """
-    Mixin for Resource Server Viewsets to provide shortcut to get
-    configured actions for a given resource.
+    """Restrict a resource server viewset to the actions EXTERNAL_API opens for its resource.
+
+    Subclasses declare `resource`, the EXTERNAL_API key of the resource they serve.
     """
 
-    def _get_resource_server_actions(self, resource_name):
-        """Get resource_server_actions from settings."""
-        external_api_config = settings.EXTERNAL_API.get(resource_name, {})
-        return list(external_api_config.get("actions", []))
+    @property
+    def resource_server_actions(self):
+        """Actions EXTERNAL_API opens for this viewset's resource."""
+        return list(settings.EXTERNAL_API.get(self.resource, {}).get("actions", []))
 
     def get_permissions(self):
-        """Apply the resource server checks to every action, whatever its permission classes."""
-        return [ResourceServerClientPermission(), *super().get_permissions()]
+        """Apply the external API checks to every action, whatever its permission classes.
+
+        Each of these permissions only passes requests authenticated by its own backend:
+        an exchanged token needs the scope of the action, a resource server token needs an
+        allowed audience.
+        """
+        return [
+            (MenshenPermission | ResourceServerClientPermission)(),
+            *super().get_permissions(),
+        ]
 
 
 class ResourceServerItemViewSet(ResourceServerRestrictionMixin, ItemViewSet):
     """Resource Server Viewset for the Drive app."""
 
-    authentication_classes = [ResourceServerAuthentication]
+    authentication_classes = [MenshenAuthentication, ResourceServerAuthentication]
 
     permission_classes = [ItemPermission]
-
-    @property
-    def resource_server_actions(self):
-        """Build resource_server_actions from settings."""
-        return self._get_resource_server_actions("items")
+    resource = "items"
 
     def get_throttles(self):
         """Lift the item creation rates for the audiences flagged throttle_excluded."""
@@ -89,37 +92,25 @@ class ResourceServerItemViewSet(ResourceServerRestrictionMixin, ItemViewSet):
 class ResourceServerUserViewSet(ResourceServerRestrictionMixin, UserViewSet):
     """Resource Server Viewset for the Drive app."""
 
-    authentication_classes = [ResourceServerAuthentication]
+    authentication_classes = [MenshenAuthentication, ResourceServerAuthentication]
 
     permission_classes = [IsSelf]
-
-    @property
-    def resource_server_actions(self):
-        """Get resource_server_actions from settings."""
-        return self._get_resource_server_actions("users")
+    resource = "users"
 
 
 class ResourceServerItemAccessViewSet(ResourceServerRestrictionMixin, ItemAccessViewSet):
     """Resource Server Viewset for ItemAccess."""
 
-    authentication_classes = [ResourceServerAuthentication]
+    authentication_classes = [MenshenAuthentication, ResourceServerAuthentication]
 
     permission_classes = [ItemAccessPermission]
-
-    @property
-    def resource_server_actions(self):
-        """Get resource_server_actions from settings."""
-        return self._get_resource_server_actions("item_access")
+    resource = "item_access"
 
 
 class ResourceServerInvitationViewSet(ResourceServerRestrictionMixin, InvitationViewset):
     """Resource Server Viewset for Invitations."""
 
-    authentication_classes = [ResourceServerAuthentication]
+    authentication_classes = [MenshenAuthentication, ResourceServerAuthentication]
 
     permission_classes = [InvitationPermission]
-
-    @property
-    def resource_server_actions(self):
-        """Get resource_server_actions from settings."""
-        return self._get_resource_server_actions("item_invitation")
+    resource = "item_invitation"

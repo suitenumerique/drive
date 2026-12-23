@@ -6,7 +6,31 @@ Drive implements resource server, so it means it can be used from an external ap
 
 ## Prerequisites
 
-In order to activate the resource server on Drive you need to setup the following environement variables
+In order to activate the resource server, you must choose to enable one or both of these authentication methods:
+- Token Exchange (using [Menshen](https://github.com/suitenumerique/menshen), LaSuite's Token Exchange Server implementation)
+- Access token from the IdP
+
+### Token Exchange (Menshen) setup
+
+```
+MENSHEN_ENABLED=True
+MENSHEN_SERVER_URL=
+MENSHEN_CLIENT_ID=
+MENSHEN_CLIENT_SECRET=
+MENSHEN_REQUIRED_SCOPES=
+```
+
+Current integration follows the reference implementation, see the [documentation](https://github.com/suitenumerique/menshen/blob/main/docs/la-suite.md)
+
+`MENSHEN_REQUIRED_SCOPES` maps a resource to its actions, and each action to the scope it requires. Resources and actions are named as in `EXTERNAL_API`, which must list the action too. An action left out of either setting is never reachable with an exchanged token. Here is an example of a valid value, on a single line as an environment file expects it.
+
+```
+MENSHEN_REQUIRED_SCOPES={"items": {"list": "drive:item:list", "retrieve": "drive:item:retrieve", "create": "drive:item:create", "children": {"GET": "drive:item:list-children", "POST": "drive:item:create-children"}, "upload_ended": "drive:item:upload-ended"}, "item_access": {"create": "drive:item-access:create"}, "item_invitation": {"create": "drive:item-invitation:create"}, "users": {"list": "drive:user:list", "get_me": "drive:user:me"}}
+```
+
+### Access token setup
+
+On Drive you need to setup the following environment variables
 
 ```
 OIDC_RESOURCE_SERVER_ENABLED=True
@@ -18,7 +42,8 @@ OIDC_RS_AUDIENCE_CLAIM=
 OIDC_RS_ALLOWED_AUDIENCES=
 ```
 
-It implements the resource server using `django-lasuite`, see the [documentation](https://github.com/suitenumerique/django-lasuite/blob/main/documentation/how-to-use-oidc-resource-server-backend.md)
+Current integration follows the reference implementation in `django-lasuite`, see the [documentation](https://github.com/suitenumerique/django-lasuite/blob/main/documentation/how-to-use-oidc-resource-server-backend.md)
+
 
 ## Customise allowed routes
 
@@ -58,9 +83,11 @@ Each endpoint has `enabled` (boolean) and `actions` (list of allowed actions). O
 ## Customise the external API per audience
 
 Configure the `EXTERNAL_API_AUD_SETTINGS` setting to change how the external API treats the
-requests of an audience, the token audience of the request (the claim configured by
-`OIDC_RS_AUDIENCE_CLAIM`). Set it via the `EXTERNAL_API_AUD_SETTINGS` environment variable
-(as a Python dict literal, with `True` and not `true`) or in Django settings.
+requests of an audience, the token audience of the request: the claim configured by
+`OIDC_RS_AUDIENCE_CLAIM` with an access token from the IdP, or the `client_id` Menshen reports
+for the service that asked for the exchange with a Menshen token. Set it via the
+`EXTERNAL_API_AUD_SETTINGS` environment variable (as a Python dict literal, with `True` and not
+`true`) or in Django settings.
 
 ```python
 EXTERNAL_API_AUD_SETTINGS = {
@@ -86,7 +113,7 @@ With this configuration, for the requests of the `some_audience` audience:
   items on behalf of a user. The other rates still apply.
 - `introspection_cache_timeout` keeps the active token introspections of the audience in the
   cache for that number of seconds. It needs the backend class given in
-  [Token introspection](#token-introspection).
+  [Token introspection](#token-introspection), and does not apply to Menshen tokens.
 - `app` names the app behind the audience, defined in `ITEM_SOURCE_APPS` (see below). Users
   can then find the items it creates with the "App" filter of the explorer and of the search
   (`?source_app=migrator`), which only offers the apps mapped here. An item records the
@@ -149,6 +176,8 @@ Drive sends the access token of a request to the introspection endpoint of the a
 
 The cache and the 503 need `OIDC_RS_BACKEND_CLASS` set to `core.authentication.backends.ResourceServerBackend`. The default backend class does not have them.
 
+With a token exchanged through Menshen, the API also returns a 503 when Drive cannot introspect the token on Menshen, or when the entitlements backend does not answer.
+
 ## Unknown users
 
 By default, a token whose user has never logged in to Drive is refused with a 401.
@@ -171,12 +200,12 @@ as that user.
 
 A request acts on behalf of the user identified by the access token. Drive checks that:
 
-- The token holds at least one scope of `OIDC_RS_SCOPES`.
-- The token audience is in `OIDC_RS_ALLOWED_AUDIENCES`.
+- With an access token from the IdP, the token holds at least one scope of `OIDC_RS_SCOPES`, and its audience is in `OIDC_RS_ALLOWED_AUDIENCES`.
+- With a token exchanged through Menshen, the token holds the scope `MENSHEN_REQUIRED_SCOPES` maps the action to, otherwise the API returns a 403.
 - The action is listed in `EXTERNAL_API`, otherwise the API returns a 403. With `enabled: False`, the route does not exist and returns a 404.
 - The user's role on the item allows the action, with the same rules as the main API.
 
-There are no rights specific to the calling application, and scopes do not restrict actions.
+There are no rights specific to the calling application. Scopes restrict the actions of an exchanged token, not those of an access token from the IdP.
 
 ### Roles
 
@@ -211,7 +240,7 @@ Invitations target emails with no Drive account yet, through `/external_api/v1.0
 
 ## Request Drive
 
-In order to request drive from an external resource provider, you need to implement the basic setup of `django-lasuite` [Using the OIDC Authentication Backend to request a resource server](https://github.com/suitenumerique/django-lasuite/blob/main/documentation/how-to-use-oidc-call-to-resource-server.md)
+In order to request drive from an external resource provider, you need to implement the basic setup of `django-lasuite` [Using the OIDC Authentication Backend to request a resource server](https://github.com/suitenumerique/django-lasuite/blob/main/documentation/how-to-use-oidc-call-to-resource-server.md), or [Menshen, LaSuite's Token Exchange Server](https://github.com/suitenumerique/menshen/blob/main/docs/la-suite.md).
 
 Then you can requests some routes that are available at `/external_api/v1.0/*`, here are some examples of what you can do.
 
@@ -303,7 +332,7 @@ response = requests.post(
 
 #### Share an item
 
-In `EXTERNAL_API`, enable `item_access` and `item_invitation` with the `create` action, and add `list` to `users`. The user search tolerates typos in emails, so compare the returned email with the expected one before sharing. It only returns active users: the invitation returns a 400 for the email of an inactive account, unless `OIDC_ALLOW_DUPLICATE_EMAILS` is enabled.
+In `EXTERNAL_API`, enable `item_access` and `item_invitation` with the `create` action, and add `list` to `users`. With Menshen, also map these three actions in `MENSHEN_REQUIRED_SCOPES`. The user search tolerates typos in emails, so compare the returned email with the expected one before sharing. It only returns active users: the invitation returns a 400 for the email of an inactive account, unless `OIDC_ALLOW_DUPLICATE_EMAILS` is enabled.
 
 ```python
 headers = {"Authorization": f"Bearer {access_token}", "Content-Type": "application/json"}

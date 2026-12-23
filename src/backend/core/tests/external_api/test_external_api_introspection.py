@@ -25,7 +25,7 @@ INTROSPECTION_URL = "https://oidc.example.com/introspect"
 INTROSPECTION = {
     "iss": "https://oidc.example.com",
     "aud": "some_client_id",
-    "sub": "very-specific-sub",
+    "sub": "specific-sub",
     "client_id": "some_service_provider",
     "scope": "openid groups",
     "active": True,
@@ -136,7 +136,7 @@ def test_api_introspection_cache_ignored_without_audience_claim(settings, user_t
     """A cached introspection without the audience claim should be ignored."""
     settings.EXTERNAL_API_AUD_SETTINGS = CACHED_AUDIENCE_SETTINGS
     introspection = responses.post(INTROSPECTION_URL, json=INTROSPECTION)
-    cache.set(CACHE_KEY, {"sub": "very-specific-sub"}, 60)
+    cache.set(CACHE_KEY, {"sub": "specific-sub"}, 60)
 
     assert get_user_me(user_token).status_code == 200
     assert introspection.call_count == 1

@@ -70,8 +70,9 @@ urlpatterns = [
 ]
 
 
-if settings.OIDC_RESOURCE_SERVER_ENABLED:
+if settings.OIDC_RESOURCE_SERVER_ENABLED or settings.MENSHEN_ENABLED:
     # - Resource server routes
+    # They accept both a resource server token and a token exchanged through Menshen.
     external_api_router = DefaultRouter()
     items_config = settings.EXTERNAL_API.get("items", {})
     if items_config.get("enabled", False):
@@ -125,7 +126,7 @@ if settings.OIDC_RESOURCE_SERVER_ENABLED:
         )
     )
 
-    if settings.OIDC_RS_PRIVATE_KEY_STR:
+    if settings.OIDC_RESOURCE_SERVER_ENABLED and settings.OIDC_RS_PRIVATE_KEY_STR:
         urlpatterns.append(
             path(
                 f"api/{settings.API_VERSION}/",

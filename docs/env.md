@@ -112,6 +112,12 @@ This document lists all configurable environment variables for the Drive applica
 | `MAX_PAGE_SIZE` | Limit the maximum page size the client may request | `200` |
 | `MEDIA_ACTIVE_CONTENT_MIMETYPES` | Mimetypes served as downloads instead of inline previews on `/media/` (SVG, HTML, XML); any `+xml` mimetype is always active. PDF previews stay inline for printing by default. Comma-separated list | See in the settings.py file |
 | `MEDIA_BASE_URL` | Base URL for media files | `None` |
+| `MENSHEN_CLIENT_ID` | Client id Drive uses to introspect exchanged tokens on Menshen. Required when `MENSHEN_ENABLED` is set | `None` |
+| `MENSHEN_CLIENT_SECRET` | Client secret Drive uses to introspect exchanged tokens on Menshen. Required when `MENSHEN_ENABLED` is set | `None` |
+| `MENSHEN_CREATE_USER` | Automatically create users on token exchange login | `True` |
+| `MENSHEN_ENABLED` | Accept tokens exchanged through Menshen on the external API, see [resource_server.md](resource_server.md#token-exchange-menshen-setup) | `False` |
+| `MENSHEN_REQUIRED_SCOPES` | Scopes an exchanged token must carry, one for each external API action, by resource and action. An action left out is never reachable with an exchanged token. See the [example](resource_server.md#token-exchange-menshen-setup) | `{}` |
+| `MENSHEN_SERVER_URL` | Base URL of the Menshen server. Required when `MENSHEN_ENABLED` is set | `None` |
 | `OIDC_AUTH_REQUEST_EXTRA_PARAMS` | Extra parameters for OIDC auth requests | `{}` |
 | `OIDC_ALLOW_DUPLICATE_EMAILS` | Allow multiple users with same email | `False` |
 | `OIDC_FALLBACK_TO_EMAIL_FOR_IDENTIFICATION` | Use email as fallback for user identification | `True` |
