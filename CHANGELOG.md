@@ -10,7 +10,7 @@ and this project adheres to
 
 ### Added
 
-- ✨(backend) accept Menshen tokens on the external API users and sharing
+- ✨(backend) accept Menshen tokens on the external API
 
 ## [v1.4.0] - 2026-12-21
 
@@ -172,7 +172,6 @@ and this project adheres to
 - 🔊(backend) log rejected WOPI requests
 - ✨(backend) browse the item tree and its accesses from the admin
 - ✨(backend) list the root items of a user in the admin
-- ✨(backend) add Menshen authentication to external API
 
 ### Changed
 
