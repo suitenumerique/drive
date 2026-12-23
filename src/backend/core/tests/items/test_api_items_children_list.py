@@ -1726,10 +1726,7 @@ def test_api_items_children_list_filter_source_app(settings):
 
 
 def test_api_items_children_list_filter_source_app_restricted_folder(settings):
-    """
-    A restricted folder matches the app that created it. It is listed through its
-    restriction, which has no source of its own.
-    """
+    """A restricted folder should match the app that created its target."""
     settings.EXTERNAL_API_AUD_SETTINGS = {"migrator-client": {"settings": {"app": "migrator"}}}
     settings.ITEM_SOURCE_APPS = {"migrator": {"label": "Migrator"}}
     user = factories.UserFactory()
