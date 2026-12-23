@@ -197,7 +197,14 @@ export const EmbeddedExplorer = (props: EmbeddedExplorerProps) => {
   const isEmpty = items?.length === 0;
   const isLoading = items === undefined;
   const containerRef = useRef<HTMLDivElement>(null);
-  useFocusAfterOpen(props.currentItemId, items, containerRef);
+  // After opening a folder, the list can still show the previous folder
+  // until the new children arrive. Wait for those children: focusing the
+  // old rows would put the caret on a list that is about to disappear.
+  const focusItems =
+    props.currentItemId && infiniteChildrenQuery.isPlaceholderData
+      ? undefined
+      : items;
+  useFocusAfterOpen(props.currentItemId, focusItems, containerRef);
 
   const handleSearch = (query: string) => {
     if (timeoutRef.current) {

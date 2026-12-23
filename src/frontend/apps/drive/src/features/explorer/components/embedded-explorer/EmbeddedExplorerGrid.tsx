@@ -295,9 +295,11 @@ export const EmbeddedExplorerGrid = (props: EmbeddedExplorerGridProps) => {
     (row: Row<Item>) => {
       const rows = table.getRowModel().rows;
       const lastSelectedIndex = rows.findIndex(
-        (r) => r.id === lastSelectedRowRef.current,
+        (r) => r.original.id === lastSelectedRowRef.current,
       );
-      const currentIndex = rows.findIndex((r) => r.id === row.id);
+      const currentIndex = rows.findIndex(
+        (r) => r.original.id === row.original.id,
+      );
       if (lastSelectedIndex === -1 || currentIndex === -1) {
         return;
       }
@@ -330,7 +332,7 @@ export const EmbeddedExplorerGrid = (props: EmbeddedExplorerGridProps) => {
         return [...value, row.original];
       });
       if (!wasSelected) {
-        lastSelectedRowRef.current = row.id;
+        lastSelectedRowRef.current = row.original.id;
       }
     },
     [selectionStore],
@@ -339,7 +341,7 @@ export const EmbeddedExplorerGrid = (props: EmbeddedExplorerGridProps) => {
   const replaceRowSelection = useCallback(
     (row: Row<Item>) => {
       selectionStore.setSelectedItems([row.original]);
-      lastSelectedRowRef.current = row.id;
+      lastSelectedRowRef.current = row.original.id;
       props.setRightPanelForcedItem?.(undefined);
     },
     [selectionStore, props.setRightPanelForcedItem],

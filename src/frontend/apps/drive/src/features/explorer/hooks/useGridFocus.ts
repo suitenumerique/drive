@@ -26,7 +26,16 @@ export const useFocusAfterOpen = (
     ) {
       return;
     }
-    const target = containerRef.current?.querySelector<HTMLElement>(
+    const container = containerRef.current;
+    // A background explorer can show the same folder as a modal (move dialog).
+    // Only the explorer inside the open modal may consume the request.
+    const modal = document.querySelector<HTMLElement>(
+      '[role="dialog"][aria-modal="true"]',
+    );
+    if (!container || (modal && !modal.contains(container))) {
+      return;
+    }
+    const target = container.querySelector<HTMLElement>(
       "tbody tr, [data-empty-focus]",
     );
     if (target) {
