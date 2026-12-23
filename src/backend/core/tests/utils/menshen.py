@@ -84,9 +84,9 @@ def introspection_mock(httpx2_mock, **overrides):
     )
 
 
-def menshen_api_client():
+def menshen_api_client(**kwargs):
     """Build an API client carrying an exchanged token."""
-    client = APIClient()
+    client = APIClient(**kwargs)
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {MENSHEN_TOKEN}")
 
     return client

@@ -18,11 +18,14 @@ from menshen_client.exceptions import ResponseParsingError
 from rest_framework import authentication, exceptions
 
 from core.authentication.backends import check_user_can_access
-from core.authentication.exceptions import UserCannotAccessApp
+from core.authentication.exceptions import IntrospectionUnavailable, UserCannotAccessApp
 from core.models import normalize_email
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
+
+# Menshen refuses the format of the token (e.g. shorter than 32 characters)
+MENSHEN_MALFORMED_TOKEN_STATUS_CODES = (400, 422)
 
 
 def get_token(request, token_type):
@@ -163,6 +166,10 @@ class MenshenAuthentication(authentication.BaseAuthentication):
 
         Returns:
             Tuple of (user, payload) if the token is active, None otherwise
+
+        Raises:
+            IntrospectionUnavailable: If Menshen cannot introspect the token and no other
+                authentication backend can
         """
 
         if not settings.MENSHEN_ENABLED:
@@ -177,6 +184,11 @@ class MenshenAuthentication(authentication.BaseAuthentication):
 
         try:
             response = client.introspect(IntrospectionRequest(token=token))
+        except httpx2.HTTPStatusError as e:
+            logger.warning("Menshen introspection failed: %s", e)
+            if e.response.status_code not in MENSHEN_MALFORMED_TOKEN_STATUS_CODES:
+                self.handle_unavailable(request, e)
+            return None
         except (
             httpx2.HTTPError,
             ResponseParsingError,
@@ -184,6 +196,7 @@ class MenshenAuthentication(authentication.BaseAuthentication):
             UnicodeDecodeError,
         ) as e:
             logger.warning("Menshen introspection failed: %s", e)
+            self.handle_unavailable(request, e)
             return None
 
         # Permission classes expect a dict payload in request.auth.
@@ -204,6 +217,21 @@ class MenshenAuthentication(authentication.BaseAuthentication):
         payload["scope"] = scopes.split()
 
         return (user, payload)
+
+    def handle_unavailable(self, request, error):
+        """Report that Menshen could not introspect the token of a request.
+
+        The token may be one of the OIDC provider: when the resource server is on, flag the
+        request and let it decide.
+
+        Raises:
+            IntrospectionUnavailable: If the resource server is off
+        """
+
+        if not settings.OIDC_RESOURCE_SERVER_ENABLED:
+            raise IntrospectionUnavailable() from error
+
+        request.menshen_unavailable = True
 
     def get_or_create_user(self, payload):
         """Retrieve or create the user from the introspection response.
@@ -254,9 +282,23 @@ class ResourceServerAuthentication(LaSuiteResourceServerAuthentication):
     """Authentication for tokens introspected with the OIDC provider."""
 
     def authenticate(self, request):
-        """Defer to the next authentication backend when the resource server is off."""
+        """Introspect the bearer token with the OIDC provider.
+
+        Defer to the next authentication backend when the resource server is off.
+
+        Raises:
+            IntrospectionUnavailable: If the OIDC provider refuses a token that Menshen
+                could not introspect, as it may be a valid exchanged token
+        """
 
         if not settings.OIDC_RESOURCE_SERVER_ENABLED:
             return None
 
-        return super().authenticate(request)
+        try:
+            return super().authenticate(request)
+        except exceptions.AuthenticationFailed as e:
+            # The backend only knows the audience of a token the OIDC provider accepted
+            token_refused = self.backend.token_origin_audience is None
+            if token_refused and getattr(request, "menshen_unavailable", False):
+                raise IntrospectionUnavailable() from e
+            raise

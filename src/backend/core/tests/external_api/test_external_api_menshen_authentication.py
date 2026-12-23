@@ -12,10 +12,12 @@ from django.db import connections
 
 import httpx2
 import pytest
+import responses
 from rest_framework import exceptions
 from rest_framework.test import APIClient, APIRequestFactory
 
 from core import factories, models
+from core.authentication.exceptions import IntrospectionUnavailable
 from core.external_api.authentication import (
     MenshenAuthentication,
     get_or_create_user_by_sub,
@@ -26,6 +28,7 @@ from core.tests.utils.menshen import (
     MENSHEN_SUB,
     MENSHEN_TOKEN,
     introspection_mock,
+    menshen_api_client,
 )
 
 pytestmark = pytest.mark.django_db
@@ -69,43 +72,69 @@ def test_menshen_authenticate_inactive_token(menshen_backend_conf, httpx2_mock):
     assert MenshenAuthentication().authenticate(build_request()) is None
 
 
-def test_menshen_authenticate_introspection_unreachable(menshen_backend_conf, httpx2_mock):
-    """An unreachable Menshen should defer to the next backend."""
+@pytest.mark.parametrize("status_code", [400, 422])
+def test_menshen_authenticate_malformed_token(menshen_backend_conf, httpx2_mock, status_code):
+    """A token Menshen finds malformed should defer to the next backend."""
+    httpx2_mock.post(MENSHEN_INTROSPECTION_URL).respond(status_code, json={})
+
+    assert MenshenAuthentication().authenticate(build_request()) is None
+
+
+# Menshen cannot introspect the token
+
+
+@pytest.mark.parametrize("error", [httpx2.ConnectError, httpx2.ReadTimeout])
+def test_menshen_authenticate_introspection_unreachable(menshen_backend_conf, httpx2_mock, error):
+    """An unreachable Menshen should not pass for an invalid token."""
+    httpx2_mock.post(MENSHEN_INTROSPECTION_URL).mock(side_effect=error("Menshen is down"))
+
+    with pytest.raises(IntrospectionUnavailable):
+        MenshenAuthentication().authenticate(build_request())
+
+
+@pytest.mark.parametrize("status_code", [401, 429, 500, 503])
+def test_menshen_authenticate_introspection_error(menshen_backend_conf, httpx2_mock, status_code):
+    """Menshen failing, or refusing Drive's credentials, should not pass for an invalid token."""
+    httpx2_mock.post(MENSHEN_INTROSPECTION_URL).respond(status_code, json={})
+
+    with pytest.raises(IntrospectionUnavailable):
+        MenshenAuthentication().authenticate(build_request())
+
+
+def test_menshen_authenticate_introspection_not_json(menshen_backend_conf, httpx2_mock):
+    """A response Drive cannot parse should not pass for an invalid token."""
+    httpx2_mock.post(MENSHEN_INTROSPECTION_URL).respond(text="not json")
+
+    with pytest.raises(IntrospectionUnavailable):
+        MenshenAuthentication().authenticate(build_request())
+
+
+def test_menshen_authenticate_invalid_server_url(menshen_backend_conf, httpx2_mock):
+    """A malformed Menshen server url should not pass for an invalid token, nor crash."""
+    menshen_backend_conf.MENSHEN_SERVER_URL = "https://menshen.example.com:port"
+
+    with pytest.raises(IntrospectionUnavailable):
+        MenshenAuthentication().authenticate(build_request())
+
+
+def test_menshen_authenticate_introspection_unknown_field(menshen_backend_conf, httpx2_mock):
+    """A response carrying a field Drive's client ignores should not crash."""
+    introspection_mock(httpx2_mock, some_field_from_a_newer_menshen="unknown-field")
+
+    with pytest.raises(IntrospectionUnavailable):
+        MenshenAuthentication().authenticate(build_request())
+
+
+def test_api_items_list_menshen_unreachable(menshen_backend_conf, httpx2_mock):
+    """The API should answer a 503 the calling service can retry."""
     httpx2_mock.post(MENSHEN_INTROSPECTION_URL).mock(
         side_effect=httpx2.ConnectError("Menshen is down")
     )
 
-    assert MenshenAuthentication().authenticate(build_request()) is None
+    response = menshen_api_client(raise_request_exception=False).get("/external_api/v1.0/items/")
 
-
-def test_menshen_authenticate_introspection_refuses_our_credentials(
-    menshen_backend_conf, httpx2_mock
-):
-    """Menshen refusing Drive's client credentials should defer to the next backend."""
-    httpx2_mock.post(MENSHEN_INTROSPECTION_URL).respond(401, json={})
-
-    assert MenshenAuthentication().authenticate(build_request()) is None
-
-
-def test_menshen_authenticate_introspection_not_json(menshen_backend_conf, httpx2_mock):
-    """A response Drive cannot parse should defer to the next backend."""
-    httpx2_mock.post(MENSHEN_INTROSPECTION_URL).respond(text="not json")
-
-    assert MenshenAuthentication().authenticate(build_request()) is None
-
-
-def test_menshen_authenticate_invalid_server_url(menshen_backend_conf, httpx2_mock):
-    """A malformed Menshen server url should defer to the next backend, not crash."""
-    menshen_backend_conf.MENSHEN_SERVER_URL = "https://menshen.example.com:port"
-
-    assert MenshenAuthentication().authenticate(build_request()) is None
-
-
-def test_menshen_authenticate_introspection_unknown_field(menshen_backend_conf, httpx2_mock):
-    """A response carrying a field Drive's client ignores should defer, not crash."""
-    introspection_mock(httpx2_mock, some_field_from_a_newer_menshen="unknown-field")
-
-    assert MenshenAuthentication().authenticate(build_request()) is None
+    assert response.status_code == 503
+    assert response.json()["errors"][0]["code"] == "introspection_unavailable"
 
 
 # Refusing the request
@@ -373,3 +402,59 @@ def test_api_users_me_resource_server_token_unknown_to_menshen(
 
     assert response.status_code == 200
     assert response.json()["id"] == str(user_specific_sub.id)
+
+
+def test_api_items_list_resource_server_token_menshen_unreachable(
+    menshen_backend_conf, resource_server_backend, httpx2_mock, user_specific_sub
+):
+    """A resource server token should still be accepted while Menshen is down."""
+    httpx2_mock.post(MENSHEN_INTROSPECTION_URL).mock(
+        side_effect=httpx2.ConnectError("Menshen is down")
+    )
+
+    item, response = list_items_with_a_resource_server_token(user_specific_sub)
+
+    assert response.status_code == 200
+    assert str(item.id) in [result["id"] for result in response.json()["results"]]
+
+
+@responses.activate
+def test_api_items_list_token_refused_menshen_unreachable(
+    menshen_backend_conf, resource_server_backend_conf, httpx2_mock
+):
+    """A token the OIDC provider refuses may be an exchanged one: answer a 503, not a 401."""
+    responses.post("https://oidc.example.com/introspect", json={"active": False})
+    httpx2_mock.post(MENSHEN_INTROSPECTION_URL).mock(
+        side_effect=httpx2.ConnectError("Menshen is down")
+    )
+
+    response = menshen_api_client(raise_request_exception=False).get("/external_api/v1.0/items/")
+
+    assert response.status_code == 503
+    assert response.json()["errors"][0]["code"] == "introspection_unavailable"
+
+
+@responses.activate
+def test_api_items_list_token_refused_by_both(
+    menshen_backend_conf, resource_server_backend_conf, httpx2_mock
+):
+    """A token neither Menshen nor the OIDC provider accepts should get a 401."""
+    responses.post("https://oidc.example.com/introspect", json={"active": False})
+    httpx2_mock.post(MENSHEN_INTROSPECTION_URL).respond(json={"active": False})
+
+    response = menshen_api_client().get("/external_api/v1.0/items/")
+
+    assert response.status_code == 401
+
+
+def test_api_items_list_resource_server_unknown_user_menshen_unreachable(
+    menshen_backend_conf, resource_server_backend, httpx2_mock
+):
+    """A token the OIDC provider accepts for an unknown user should still get a 401."""
+    httpx2_mock.post(MENSHEN_INTROSPECTION_URL).mock(
+        side_effect=httpx2.ConnectError("Menshen is down")
+    )
+
+    response = menshen_api_client().get("/external_api/v1.0/items/")
+
+    assert response.status_code == 401
