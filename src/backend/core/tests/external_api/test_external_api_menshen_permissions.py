@@ -20,7 +20,7 @@ pytestmark = pytest.mark.django_db
 
 # pylint: disable=unused-argument
 
-EXTERNAL_API_ACTIONS = ["create", "list", "retrieve", "children", "upload_ended"]
+EXTERNAL_API_ACTIONS = ("create", "list", "retrieve", "children", "upload_ended")
 
 # Tells "no authenticator given, use Menshen" apart from "no authenticator at all".
 UNSET = object()

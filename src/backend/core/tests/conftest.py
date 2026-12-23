@@ -95,8 +95,8 @@ def resource_server_backend_setup(settings):
     settings.OIDC_RS_ALLOWED_AUDIENCES = ["some_service_provider"]
 
 
-@pytest.fixture
-def resource_server_backend_conf(settings):
+@pytest.fixture(name="resource_server_backend_conf")
+def resource_server_backend_conf_fixture(settings):
     """
     A fixture to create a user token for testing.
 
@@ -113,7 +113,7 @@ def resource_server_backend_conf(settings):
 
 
 @pytest.fixture
-def resource_server_backend(resource_server_backend_conf):
+def resource_server_backend(resource_server_backend_conf):  # pylint: disable=unused-argument
     """
     A fixture to create a user token for testing.
     Including a mocked introspection endpoint.
@@ -166,8 +166,8 @@ def user_token():
     return build_authorization_bearer("some_token")
 
 
-@pytest.fixture
-def menshen_backend_conf(settings):
+@pytest.fixture(name="menshen_backend_conf")
+def menshen_backend_conf_fixture(settings):
     """
     A fixture enabling the Menshen token exchange backend, resource server off.
     Register the external API routes, and unregisters them again afterwards.
@@ -183,7 +183,7 @@ def menshen_backend_conf(settings):
 
 
 @pytest.fixture
-def menshen_backend(menshen_backend_conf, httpx2_mock):
+def menshen_backend(menshen_backend_conf, httpx2_mock):  # pylint: disable=unused-argument
     """
     A fixture enabling the Menshen token exchange backend.
     Including a mocked introspection endpoint answering with an active token.
