@@ -138,7 +138,7 @@ test.describe("browser language without a region", () => {
     await page.getByRole("menuitem", { name: "Importer des fichiers" }).click();
     await (await fileChooserPromise).setFiles(DOCX_FILE_PATH);
     await expect(
-      page.getByRole("cell", { name: "empty_doc", exact: true })
+      page.getByRole("gridcell", { name: "empty_doc", exact: true })
     ).toBeVisible({ timeout: 10000 });
 
     // The intermediate page is what a public share link opens on an office

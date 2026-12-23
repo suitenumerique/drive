@@ -17,7 +17,7 @@ test("Create a folder", async ({ page }) => {
 
   await expect(page.getByText("Drop your files here")).not.toBeVisible();
   await expect(
-    page.getByRole("cell", { name: "My first folder", exact: true })
+    page.getByRole("gridcell", { name: "My first folder", exact: true })
   ).toBeVisible();
-  await page.getByRole("cell", { name: "few seconds ago" }).click();
+  await page.getByRole("gridcell", { name: "few seconds ago" }).click();
 });

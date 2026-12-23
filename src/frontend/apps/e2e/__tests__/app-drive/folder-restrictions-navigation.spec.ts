@@ -43,7 +43,7 @@ for (const surface of [
         ? (await getItemTree(page, names.denied)).getByTestId(
             "tree_item_content",
           )
-        : (await getRowItem(page, names.denied)).getByRole("cell").first();
+        : (await getRowItem(page, names.denied)).getByRole("gridcell").first();
     // 2. The entry looks and behaves like an enabled item: inaccessible
     //    entries are actionable, clicking opens their explanation.
     await expect(entry).toBeVisible();

@@ -24,10 +24,10 @@ test.describe("File Preview Smoke Tests", () => {
   test("PDF smoke — upload and open shows PDF viewer", async ({ page }) => {
     await uploadFile(page, path.join(ASSETS, "pv_cm.pdf"));
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).toBeVisible({ timeout: 10000 });
 
-    await page.getByRole("cell", { name: "pv_cm", exact: true }).dblclick();
+    await page.getByRole("gridcell", { name: "pv_cm", exact: true }).dblclick();
     await expect(page.locator(".pdf-preview")).toBeVisible({ timeout: 10000 });
     await expect(page.locator(".react-pdf__Page").first()).toBeVisible({
       timeout: 10000,
@@ -44,11 +44,11 @@ test.describe("File Preview Smoke Tests", () => {
   test("Image smoke — upload and open shows image viewer", async ({ page }) => {
     await uploadFile(page, path.join(ASSETS, "test-image.png"));
     await expect(
-      page.getByRole("cell", { name: "test-image", exact: true }),
+      page.getByRole("gridcell", { name: "test-image", exact: true }),
     ).toBeVisible({ timeout: 10000 });
 
     await page
-      .getByRole("cell", { name: "test-image", exact: true })
+      .getByRole("gridcell", { name: "test-image", exact: true })
       .dblclick();
     await expect(
       page.locator(".image-viewer img.image-viewer__image"),
@@ -58,11 +58,11 @@ test.describe("File Preview Smoke Tests", () => {
   test("Video smoke — upload and open shows video player", async ({ page }) => {
     await uploadFile(page, path.join(ASSETS, "test-video.mp4"));
     await expect(
-      page.getByRole("cell", { name: "test-video", exact: true }),
+      page.getByRole("gridcell", { name: "test-video", exact: true }),
     ).toBeVisible({ timeout: 10000 });
 
     await page
-      .getByRole("cell", { name: "test-video", exact: true })
+      .getByRole("gridcell", { name: "test-video", exact: true })
       .dblclick();
     await expect(page.locator("video.video-player__video")).toBeAttached({
       timeout: 10000,
@@ -72,11 +72,11 @@ test.describe("File Preview Smoke Tests", () => {
   test("Audio smoke — upload and open shows audio player", async ({ page }) => {
     await uploadFile(page, path.join(ASSETS, "test-audio.mp3"));
     await expect(
-      page.getByRole("cell", { name: "test-audio", exact: true }),
+      page.getByRole("gridcell", { name: "test-audio", exact: true }),
     ).toBeVisible({ timeout: 10000 });
 
     await page
-      .getByRole("cell", { name: "test-audio", exact: true })
+      .getByRole("gridcell", { name: "test-audio", exact: true })
       .dblclick();
     await expect(page.locator(".audio-player audio")).toBeAttached({
       timeout: 10000,
@@ -88,15 +88,15 @@ test.describe("File Preview Smoke Tests", () => {
   }) => {
     await uploadFile(page, path.join(ASSETS, "pv_cm.pdf"));
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).toBeVisible({ timeout: 10000 });
 
     await uploadFile(page, path.join(ASSETS, "test-image.png"));
     await expect(
-      page.getByRole("cell", { name: "test-image", exact: true }),
+      page.getByRole("gridcell", { name: "test-image", exact: true }),
     ).toBeVisible({ timeout: 10000 });
 
-    await page.getByRole("cell", { name: "pv_cm", exact: true }).dblclick();
+    await page.getByRole("gridcell", { name: "pv_cm", exact: true }).dblclick();
     await expect(page.getByTestId("file-preview")).toBeVisible({
       timeout: 10000,
     });

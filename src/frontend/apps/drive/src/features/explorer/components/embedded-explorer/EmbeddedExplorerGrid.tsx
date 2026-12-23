@@ -8,7 +8,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { useSelectionStore } from "@/features/explorer/stores/selectionStore";
+import {
+  useHasSelection,
+  useSelectionStore,
+} from "@/features/explorer/stores/selectionStore";
 import { useTranslation } from "react-i18next";
 import { CellContext, createColumnHelper, Row } from "@tanstack/react-table";
 import { useReactTable } from "@tanstack/react-table";
@@ -33,6 +36,10 @@ import {
   isFolderAccessDenied,
 } from "@/features/drivers/utils";
 import { isTablet } from "@/features/ui/components/responsive/ResponsiveDivs";
+import {
+  requestFocusAfterOpen,
+  useRestoreLostFocus,
+} from "@/features/explorer/hooks/useGridFocus";
 import { useDragItemContext } from "@/features/explorer/components/ExplorerDndProvider";
 import {
   useModal,
@@ -72,7 +79,6 @@ export type EmbeddedExplorerGridProps = {
   // As this component is standalone, the consumer might need to update the app after a restriction update.
   onRestrictionUpdated?: (item: Item) => void | Promise<void>;
   onFileClick?: (item: Item) => void;
-  disableKeyboardNavigation?: boolean;
   // Custom columns
   sortState?: SortState;
   onSort?: (columnId: "title" | ColumnType) => void;
@@ -97,6 +103,7 @@ type EmbeddedExplorerGridContextType = {
   getItemActionMenuItems: ReturnType<
     typeof useItemActionMenuItems
   >["getMenuItems"];
+  tabStopRowId: string | null;
 };
 
 export const EmbeddedExplorerGridContext = createContext<
@@ -119,8 +126,8 @@ export const useEmbeddedExplorerGirdContext = () => {
  * GlobalExplorerProvider or read useGlobalExplorer.
  * App-specific behavior must be supplied through explicit props or callbacks.
  *
- * TODO: Remove legacy global dependencies in delete, rename, move, keyboard
- * navigation and drag state. Sharing must not add to those dependencies.
+ * TODO: Remove legacy global dependencies in delete, rename, move and drag
+ * state. Sharing must not add to those dependencies.
  *
  * Standalone component to display a list of items in a table.
  *
@@ -205,11 +212,9 @@ export const EmbeddedExplorerGrid = (props: EmbeddedExplorerGridProps) => {
   });
 
   const tableRef = useRef<HTMLTableElement>(null);
-  const { onKeyDown } = useTableKeyboardNavigation({
-    table,
-    tableRef,
-    isDisabled: isActionModalOpen || props.disableKeyboardNavigation,
-  });
+  const [tabStopRowId, setTabStopRowId] = useState<string | null>(null);
+  const hasSelection = useHasSelection();
+  useRestoreLostFocus(tableRef, [props.items, hasSelection]);
 
   const handleCloseMoveModal = () => {
     moveModal.close();
@@ -217,6 +222,11 @@ export const EmbeddedExplorerGrid = (props: EmbeddedExplorerGridProps) => {
   };
 
   const canSelect = props.canSelect ?? (() => true);
+  const gridRows = table.getRowModel().rows;
+  // Roving tab stop: the last focused row, else the first one.
+  const activeTabStopId = gridRows.some((r) => r.original.id === tabStopRowId)
+    ? tabStopRowId
+    : (gridRows[0]?.original.id ?? null);
 
   const handleSortTitle = useCallback(
     (id: string) => props.onSort?.(id as "title" | ColumnType),
@@ -271,11 +281,13 @@ export const EmbeddedExplorerGrid = (props: EmbeddedExplorerGridProps) => {
       isActionModalOpen,
       setIsActionModalOpen,
       getItemActionMenuItems,
+      tabStopRowId: activeTabStopId,
     }),
     [
       props.disableItemDragAndDrop,
       isActionModalOpen,
       getItemActionMenuItems,
+      activeTabStopId,
     ],
   );
 
@@ -294,13 +306,18 @@ export const EmbeddedExplorerGrid = (props: EmbeddedExplorerGridProps) => {
       const endIndex = Math.max(lastSelectedIndex, currentIndex);
       const newSelection = [...selectionStore.getSelectedItems()];
       for (let i = startIndex; i <= endIndex; i++) {
-        if (!selectionStore.isSelected(rows[i].original.id)) {
-          newSelection.push(rows[i].original);
+        const item = rows[i].original;
+        if (
+          !selectionStore.isSelected(item.id) &&
+          canSelect(item) &&
+          !TRANSIENT_UPLOAD_STATES.includes(item.upload_state)
+        ) {
+          newSelection.push(item);
         }
       }
       selectionStore.setSelectedItems(newSelection);
     },
-    [selectionStore, table],
+    [selectionStore, table, canSelect],
   );
 
   const toggleRowSelection = useCallback(
@@ -326,6 +343,42 @@ export const EmbeddedExplorerGrid = (props: EmbeddedExplorerGridProps) => {
       props.setRightPanelForcedItem?.(undefined);
     },
     [selectionStore, props.setRightPanelForcedItem],
+  );
+
+  // Shared by click and Space: Shift extends, Ctrl/Cmd (or SDK) toggles.
+  const selectRow = useCallback(
+    (e: React.MouseEvent | React.KeyboardEvent, row: Row<Item>) => {
+      if (
+        TRANSIENT_UPLOAD_STATES.includes(row.original.upload_state) ||
+        !canSelect(row.original)
+      ) {
+        return;
+      }
+
+      const metaActive =
+        props.enableMetaKeySelection &&
+        (e.metaKey || e.ctrlKey || props.displayMode === "sdk");
+
+      if (
+        props.enableMetaKeySelection &&
+        e.shiftKey &&
+        lastSelectedRowRef.current
+      ) {
+        applyShiftRangeSelect(row);
+      } else if (metaActive) {
+        toggleRowSelection(row);
+      } else {
+        replaceRowSelection(row);
+      }
+    },
+    [
+      props.displayMode,
+      props.enableMetaKeySelection,
+      canSelect,
+      applyShiftRangeSelect,
+      toggleRowSelection,
+      replaceRowSelection,
+    ],
   );
 
   const openRow = useCallback(
@@ -369,36 +422,29 @@ export const EmbeddedExplorerGrid = (props: EmbeddedExplorerGridProps) => {
         return;
       }
 
-      if (e.detail !== 1 || !canSelect(row.original)) {
-        return;
-      }
-
-      const metaActive =
-        props.enableMetaKeySelection &&
-        (e.metaKey || e.ctrlKey || props.displayMode === "sdk");
-
-      if (
-        props.enableMetaKeySelection &&
-        e.shiftKey &&
-        lastSelectedRowRef.current
-      ) {
-        applyShiftRangeSelect(row);
-      } else if (metaActive) {
-        toggleRowSelection(row);
-      } else {
-        replaceRowSelection(row);
+      if (e.detail === 1) {
+        selectRow(e, row);
       }
     },
-    [
-      props.displayMode,
-      props.enableMetaKeySelection,
-      canSelect,
-      openRow,
-      applyShiftRangeSelect,
-      toggleRowSelection,
-      replaceRowSelection,
-    ],
+    [props.displayMode, openRow, selectRow],
   );
+
+  const { onKeyDown } = useTableKeyboardNavigation({
+    table,
+    tableRef,
+    focusOnlyArrows: props.displayMode === "sdk",
+    onOpenRow: (row) => {
+      if (TRANSIENT_UPLOAD_STATES.includes(row.original.upload_state)) {
+        return;
+      }
+      const target = getNavigableItem(row.original);
+      if (target && isFolder(row.original) && !isFolderAccessDenied(row.original)) {
+        requestFocusAfterOpen(target.id);
+      }
+      openRow(row);
+    },
+    onSelectRow: selectRow,
+  });
 
   const handleRowContextMenu = useCallback(
     (e: React.MouseEvent<HTMLTableRowElement>, row: Row<Item>) => {
@@ -445,7 +491,12 @@ export const EmbeddedExplorerGrid = (props: EmbeddedExplorerGridProps) => {
             explorer__compact: props.isCompact,
           })}
         >
-          <table ref={tableRef} tabIndex={0} onKeyDown={onKeyDown}>
+          <table
+            ref={tableRef}
+            role="grid"
+            aria-multiselectable={props.enableMetaKeySelection || undefined}
+            onKeyDown={onKeyDown}
+          >
             <thead>
               <tr>
                 {/* Shown only on a narrow screen, in place of the desktop columns. */}
@@ -469,7 +520,8 @@ export const EmbeddedExplorerGrid = (props: EmbeddedExplorerGridProps) => {
                     columnId="title"
                     sortState={props.sortState ?? null}
                     onSort={handleSortTitle}
-                    sortable={props.viewSortable !== false}
+                    // The compact header is collapsed: no hidden tab stop.
+                    sortable={!props.isCompact && props.viewSortable !== false}
                   />
                 </th>
                 {!props.isCompact && (
@@ -552,13 +604,19 @@ export const EmbeddedExplorerGrid = (props: EmbeddedExplorerGridProps) => {
               </tr>
             </thead>
             <tbody>
-              {table.getRowModel().rows.map((row) => (
+              {gridRows.map((row) => (
                 <EmbeddedExplorerGridRow
                   key={row.original.id}
                   row={row}
                   isOvered={!!overedItemIds[row.original.id]}
+                  isTabStop={row.original.id === activeTabStopId}
+                  selectable={
+                    canSelect(row.original) &&
+                    !TRANSIENT_UPLOAD_STATES.includes(row.original.upload_state)
+                  }
                   onClickRow={handleRowClick}
                   onContextMenuRow={handleRowContextMenu}
+                  onFocusRow={setTabStopRowId}
                   onOver={handleRowOver}
                 />
               ))}

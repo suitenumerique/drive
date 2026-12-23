@@ -50,7 +50,7 @@ test.describe("SDK file picker", () => {
 
     await uploadFile(page, PDF_FILE_PATH);
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).toBeVisible({ timeout: 15000 });
 
     // 2. Go to the SDK consumer app and open the picker.
@@ -111,7 +111,7 @@ test.describe("SDK file picker", () => {
 
     await uploadFile(page, PDF_FILE_PATH);
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).toBeVisible({ timeout: 15000 });
 
     // 2. Go to the SDK consumer app.
@@ -181,7 +181,7 @@ test.describe("SDK file picker", () => {
     await clickToMyFiles(page);
     await uploadFile(page, PDF_FILE_PATH);
     await expect(
-      page.getByRole("cell", { name: "pv_cm", exact: true }),
+      page.getByRole("gridcell", { name: "pv_cm", exact: true }),
     ).toBeVisible({ timeout: 15000 });
 
     const searchRes = await page.request.get(

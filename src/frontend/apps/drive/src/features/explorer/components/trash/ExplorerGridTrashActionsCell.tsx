@@ -19,6 +19,7 @@ import undoIcon from "@/assets/icons/undo.svg";
 import cancelIcon from "@/assets/icons/cancel.svg";
 
 import { EmbeddedExplorerGridActionsCellProps } from "@/features/explorer/components/embedded-explorer/EmbeddedExplorerGridActionsCell";
+import { useEmbeddedExplorerGirdContext } from "@/features/explorer/components/embedded-explorer/EmbeddedExplorerGrid";
 import { HardDeleteConfirmationModal } from "@/features/explorer/components/modals/HardDeleteConfirmationModal";
 
 export const ExplorerGridTrashActionsCell = (
@@ -30,6 +31,7 @@ export const ExplorerGridTrashActionsCell = (
   const restoreItem = useMutationRestoreItems();
   const hardDeleteConfirmationModal = useModal();
   const hardDeleteItem = useMutationHardDeleteItems();
+  const { tabStopRowId } = useEmbeddedExplorerGirdContext();
 
   const handleRestore = async () => {
     addToast(
@@ -85,6 +87,7 @@ export const ExplorerGridTrashActionsCell = (
             name: item.title,
           })}
           icon={<More size={16} aria-hidden="true" />}
+          tabIndex={tabStopRowId === item.id ? 0 : -1}
         />
       </DropdownMenu>
       {hardDeleteConfirmationModal.isOpen && (

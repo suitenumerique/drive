@@ -88,7 +88,7 @@ test.describe("Upload reservations with real object storage", () => {
         page.locator(".file-upload-toast__description__text"),
       ).toContainText("1 file transferred");
       await expect(
-        page.getByRole("cell", { name: "quota-reserved", exact: true }),
+        page.getByRole("gridcell", { name: "quota-reserved", exact: true }),
       ).toBeVisible();
       expect(
         (await (await page.request.get(`${API}/entitlements/`)).json()).quota
@@ -196,7 +196,7 @@ test.describe("Upload reservations with real object storage", () => {
       page.locator(".file-upload-toast__description__text"),
     ).toContainText("1 file transferred");
     await expect(
-      page.getByRole("cell", { name: "zero", exact: true }),
+      page.getByRole("gridcell", { name: "zero", exact: true }),
     ).toBeVisible();
     expect(
       (await (await page.request.get(`${API}/entitlements/`)).json()).quota

@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Fixed
+
+- ♿️(frontend) expose file row selection and keep keyboard focus on the row
+
 ## [v1.4.0] - 2026-12-21
 
 ### Added
