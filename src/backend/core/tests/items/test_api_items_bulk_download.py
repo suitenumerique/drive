@@ -4,6 +4,7 @@ Tests for the bulk download endpoint.
 
 import io
 import zipfile
+from urllib.parse import urlencode
 
 import pytest
 from rest_framework.test import APIClient
@@ -177,3 +178,38 @@ def test_api_items_bulk_download_folder():
         # The order of the zip entries is not guaranteed
         sorted_namelist = sorted(archive.namelist())
         assert item_list_names == sorted_namelist
+
+
+def test_api_items_bulk_download_form():
+    """The ids can be sent as an HTML form, as the frontend does."""
+
+    item_1 = factories.ItemFactory(
+        link_reach="authenticated",
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        upload_bytes=b"hello",
+        upload_bytes__filename="hello.txt",
+    )
+    item_2 = factories.ItemFactory(
+        link_reach="authenticated",
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        upload_bytes=b"world",
+        upload_bytes__filename="world.txt",
+    )
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    request_data = urlencode(doseq=True, query={"ids": [item_1.id, item_2.id]})
+    response = client.post(URL, data=request_data, content_type="application/x-www-form-urlencoded")
+
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/zip"
+
+    payload = b"".join(response.streaming_content)
+
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        assert archive.namelist() == ["hello.txt", "world.txt"]
+        assert archive.read("hello.txt") == b"hello"
+        assert archive.read("world.txt") == b"world"
