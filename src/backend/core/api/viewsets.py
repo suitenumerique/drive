@@ -2266,11 +2266,14 @@ class ItemViewSet(
             raise drf.exceptions.NotFound()
 
         zip_stream = build_zip_stream(entries)
+        download_file_name = f"drive-{timezone.localdate()}"
 
         return StreamingHttpResponse(
             zip_stream,
             content_type="application/zip",
-            headers={"Content-Disposition": "attachment; filename*=UTF-8''selection.zip"},
+            headers={
+                "Content-Disposition": f"attachment; filename*=UTF-8''{download_file_name}.zip"
+            },
         )
 
     @drf.decorators.action(detail=True, methods=["get"], url_path="export")

@@ -7,6 +7,7 @@ import zipfile
 from urllib.parse import urlencode
 
 import pytest
+from freezegun import freeze_time
 from rest_framework.test import APIClient
 
 from core import factories, models
@@ -213,3 +214,47 @@ def test_api_items_bulk_download_form():
         assert archive.namelist() == ["hello.txt", "world.txt"]
         assert archive.read("hello.txt") == b"hello"
         assert archive.read("world.txt") == b"world"
+
+
+def test_api_items_bulk_download_file_name():
+    """The archive is named after the current date."""
+
+    item_1 = factories.ItemFactory(
+        link_reach="authenticated",
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        upload_bytes=b"hello",
+        upload_bytes__filename="hello.txt",
+    )
+    item_2 = factories.ItemFactory(
+        link_reach="authenticated",
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        upload_bytes=b"world",
+        upload_bytes__filename="world.txt",
+    )
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    frozen_date = "2026-12-28"
+
+    with freeze_time(frozen_date):
+        response = client.post(
+            URL,
+            data={
+                "ids": [
+                    item_1.id,
+                    item_2.id,
+                ]
+            },
+            format="json",
+        )
+
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/zip"
+
+    response_content_disposition = response["Content-Disposition"]
+    response_file_name = response_content_disposition.split("filename*=")[1]
+    awaited_file_name = f"UTF-8''drive-{frozen_date}.zip"
+
+    assert response_file_name == awaited_file_name
