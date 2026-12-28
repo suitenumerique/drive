@@ -1,6 +1,7 @@
 import { Button, useModal } from "@gouvfr-lasuite/ui-components";
 import { ArrowRight, Trash, XMark } from "@gouvfr-lasuite/ui-components/icons";
 import { useTranslation } from "react-i18next";
+import { useRef, useEffect } from "react";
 import { useGlobalExplorer } from "@/features/explorer/components/GlobalExplorerContext";
 import {
   useSelectedItems,
@@ -10,8 +11,9 @@ import { useAppExplorer } from "@/features/explorer/components/app-view/AppExplo
 import { addToast } from "@/features/ui/components/toaster/Toaster";
 import { ToasterItem } from "@/features/ui/components/toaster/Toaster";
 import { useDeleteItem } from "@/features/explorer/hooks/useDeleteItem";
-import { useEffect } from "react";
 import { ExplorerMoveFolder } from "@/features/explorer/components/modals/move/ExplorerMoveFolderModal";
+import { baseApiUrl } from "@/features/api/utils";
+import { getCSRFToken } from "@/features/api/fetchApi";
 
 export const ExplorerSelectionBar = () => {
   const { t } = useTranslation();
@@ -60,6 +62,8 @@ export const ExplorerSelectionBarActions = () => {
   const selectedItems = useSelectedItems();
   const setSelectedItems = useSetSelectedItems();
   const moveModal = useModal();
+  const apiUrl = baseApiUrl();
+  const bulkDlFormRef = useRef<HTMLFormElement>(null);
 
   const { deleteItems, modals: deleteModals, isPending } = useDeleteItem();
 
@@ -85,6 +89,21 @@ export const ExplorerSelectionBarActions = () => {
     }
   };
 
+  const handleBulkDownload = () => {
+    // The browser must send the request itself to download the zip as it streams,
+    // which a fetch cannot do; a form, since the route expects a POST.
+    bulkDlFormRef.current?.submit();
+  };
+
+  const renderBulkDownloadHiddenInputs = () => (
+    <>
+      <input value={getCSRFToken()} name="csrfmiddlewaretoken" type="hidden" />
+      {selectedItems.map((item) => (
+        <input name="ids" key={item.id} value={item.id} type="hidden" />
+      ))}
+    </>
+  );
+
   // Add event listener when component mounts and remove when unmounts
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -103,13 +122,25 @@ export const ExplorerSelectionBarActions = () => {
 
   return (
     <>
-      {/* <Button
-        onClick={handleClearSelection}
-        icon={<span className="material-icons">download</span>}
-        variant="tertiary"
-        size="small"
-        aria-label={t("explorer.selectionBar.download")}
-      /> */}
+      {selectedItems.length > 1 && (
+        <>
+          <Button
+            onClick={handleBulkDownload}
+            icon={<span className="material-icons">download</span>}
+            variant="tertiary"
+            size="small"
+            aria-label={t("explorer.selectionBar.download")}
+          />
+          <form
+            method="POST"
+            action={`${apiUrl}items/downloads/`}
+            ref={bulkDlFormRef}
+            hidden
+          >
+            {renderBulkDownloadHiddenInputs()}
+          </form>
+        </>
+      )}
       <Button
         onClick={handleDelete}
         disabled={isPending}
