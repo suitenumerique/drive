@@ -244,17 +244,8 @@ def test_api_items_list_restricted_differs_per_user():
     assert str(folder.id) in _listed_ids(outsider_client)
 
 
-def test_api_items_list_restricted_visible_when_container_excluded_by_favorite_filter():
-    """
-    Restricted root stays visible when the is_favorite filter hides the container.
-
-    Alice owns "Projects" and was invited directly into "Budget" as a reader.
-    She favorites "Budget" but not "Projects". The restriction entry lives inside
-    "Projects".
-
-    Filtered by is_favorite=true: "Projects" is excluded (not favorited), so the
-    restriction entry is no longer in any visible subtree. "Budget" must appear.
-    """
+def test_api_items_list_restricted_hidden_when_container_excluded_by_favorite_filter():
+    """Filtering out the container must not expose its restricted folder at the root."""
     alice = factories.UserFactory()
     projects = factories.ItemFactory(
         type=models.ItemTypeChoices.FOLDER,
@@ -272,17 +263,13 @@ def test_api_items_list_restricted_visible_when_container_excluded_by_favorite_f
     assert str(projects.id) in unfiltered
     assert str(budget.id) not in unfiltered
 
-    # is_favorite=true: Projects is excluded (not favorited), so the restriction
-    # is no longer in any visible subtree — Budget must appear.
     response = client.get("/api/v1.0/items/?is_favorite=true")
     assert response.status_code == 200
-    favorited_ids = {r["id"] for r in response.json()["results"]}
-    assert str(budget.id) in favorited_ids
-    assert str(projects.id) not in favorited_ids
+    assert response.json()["results"] == []
 
 
-def test_api_items_list_is_favorite_false_promotes_child_when_parent_favorited():
-    """A child with a direct access should be a root when is_favorite=false hides its parent."""
+def test_api_items_list_is_favorite_false_keeps_child_hidden_when_parent_favorited():
+    """A child with direct access stays hidden when is_favorite=false hides its parent."""
     user = factories.UserFactory()
     parent = factories.ItemFactory(
         type=models.ItemTypeChoices.FOLDER,
@@ -307,13 +294,9 @@ def test_api_items_list_is_favorite_false_promotes_child_when_parent_favorited()
     assert str(parent.id) in unfiltered
     assert str(child.id) not in unfiltered
 
-    # is_favorite=false: parent excluded (it is favorited). Child has its own direct
-    # access so it surfaces as a root in the filtered view.
     response = client.get("/api/v1.0/items/?is_favorite=false")
     assert response.status_code == 200
-    non_favorited_ids = {r["id"] for r in response.json()["results"]}
-    assert str(child.id) in non_favorited_ids
-    assert str(parent.id) not in non_favorited_ids
+    assert response.json()["results"] == []
 
 
 def test_api_items_list_restricted_visible_when_container_excluded_by_location_filter():
