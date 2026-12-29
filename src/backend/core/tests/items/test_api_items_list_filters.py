@@ -279,6 +279,45 @@ def test_api_items_list_filter_location_shared_with_me():
     assert len(results) == 2
 
 
+@pytest.mark.parametrize("location,role", [("my_files", "owner"), ("shared_with_me", "reader")])
+def test_api_items_list_filters_preserve_roots(location, role):
+    """Filtering out a parent must not promote children with direct access."""
+    user, client = _login()
+    contact = factories.UserFactory()
+    users = [(user, role)]
+    projects = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER, users=users)
+    factories.ItemFactory(
+        parent=projects,
+        type=models.ItemTypeChoices.FOLDER,
+        title="Contracts",
+        users=[*users, (contact, "reader")],
+    )
+    factories.ItemFactory(
+        parent=projects,
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        users=users,
+    )
+    notes = factories.ItemFactory(
+        type=models.ItemTypeChoices.FILE,
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        users=users,
+    )
+    models.Item.objects.filter(pk=projects.pk).update(
+        updated_at=datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC)
+    )
+
+    def listed_ids(**filters):
+        response = client.get("/api/v1.0/items/", {"location": location, **filters})
+        assert response.status_code == 200
+        return {item["id"] for item in response.json()["results"]}
+
+    assert listed_ids() == {str(projects.id), str(notes.id)}
+    assert listed_ids(updated_at_after="2024-01-01") == {str(notes.id)}
+    assert listed_ids(contact=contact.id) == set()
+    assert listed_ids(title="Contracts") == set()
+
+
 # Filters: is_favorite
 
 

@@ -870,8 +870,9 @@ class ItemViewSet(
             raise drf.exceptions.ValidationError(filterset.errors)
         filter_data = filterset.form.cleaned_data
 
-        for field in filterset.filters:
-            queryset = filterset.filters[field].filter(queryset, filter_data[field])
+        # Only the location determines which items can be roots. Filtering out
+        # a parent must not promote its children to the root.
+        queryset = filterset.filters["location"].filter(queryset, filter_data["location"])
         user = request.user
         queryset = queryset.annotate_user_roles(user)
 
@@ -936,6 +937,10 @@ class ItemViewSet(
                 )
             )
             queryset = queryset.exclude(db.Exists(reachable_restrictions))
+
+        for field, item_filter in filterset.filters.items():
+            if field != "location":
+                queryset = item_filter.filter(queryset, filter_data[field])
 
         # Annotate the queryset with an attribute marking instances as highest ancestor
         # in order to save some time while computing abilities in the instance
