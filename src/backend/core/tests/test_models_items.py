@@ -25,6 +25,15 @@ pytestmark = pytest.mark.django_db
 # pylint: disable=too-many-lines,too-many-arguments,too-many-positional-arguments
 
 
+@pytest.fixture(autouse=True)
+def no_conversion_server(settings):
+    """
+    Run without a conversion server: the item factory names a file at random, and a legacy
+    office extension would make the convert ability depend on chance.
+    """
+    settings.WOPI_ONLYOFFICE_CONVERT_JWT_SECRET = None
+
+
 def test_models_items_str():
     """The str representation should be the title of the item."""
     item = factories.ItemFactory(title="admins")

@@ -13,6 +13,15 @@ pytestmark = pytest.mark.django_db
 # # pylint: disable=duplicate-code
 
 
+@pytest.fixture(autouse=True)
+def no_conversion_server(settings):
+    """
+    Run without a conversion server: the item factory names a file at random, and a legacy
+    office extension would make the convert ability depend on chance.
+    """
+    settings.WOPI_ONLYOFFICE_CONVERT_JWT_SECRET = None
+
+
 def test_models_sub_item_abilities_downgraded():
     """
     Check that the abilities on a sub item created by a user, are downgraded if its role
