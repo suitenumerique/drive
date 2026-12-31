@@ -13,6 +13,7 @@ and this project adheres to
 - ⚡️(backend) serve the backend with uvicorn (ASGI), one process per container,
   instead of gunicorn (cf [upgrade](UPGRADE.md))
 - ⚡️(backend) stream the export of a folder chunk by chunk under ASGI
+- ⚡️(backend) stream the WOPI file contents chunk by chunk under ASGI
 
 ### Fixed
 

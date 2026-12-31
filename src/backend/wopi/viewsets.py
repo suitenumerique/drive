@@ -22,6 +22,7 @@ from sentry_sdk import capture_exception
 from core.api.utils import get_item_file_head_object, is_extension_allowed
 from core.models import Item
 from core.utils.analytics import posthog_capture
+from core.utils.streaming import iter_in_threads
 from wopi.authentication import WopiAccessTokenAuthentication, get_access_token
 from wopi.exceptions import WopiRequestSignatureError
 from wopi.permissions import AccessTokenPermission
@@ -35,6 +36,9 @@ from wopi.utils import (
 
 logger = logging.getLogger(__name__)
 
+
+# Each chunk is read in a thread: botocore's default of 1 KiB would cost a thread hop per KiB.
+FILE_CONTENT_CHUNK_SIZE = 64 * 1024
 
 HTTP_X_WOPI_LOCK = "HTTP_X_WOPI_LOCK"
 HTTP_X_WOPI_OLD_LOCK = "HTTP_X_WOPI_OLDLOCK"
@@ -220,7 +224,7 @@ class WopiViewSet(viewsets.ViewSet):
         )
 
         return StreamingHttpResponse(
-            streaming_content=file["Body"].iter_chunks(),
+            streaming_content=iter_in_threads(file["Body"].iter_chunks(FILE_CONTENT_CHUNK_SIZE)),
             # A null mimetype would fall back to Django's text/html default.
             content_type=item.mimetype or "application/octet-stream",
             headers={
