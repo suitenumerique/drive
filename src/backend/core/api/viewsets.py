@@ -70,6 +70,7 @@ from core.storage.cache import invalidate_storage_used_cache
 from core.tasks.item import duplicate_file, process_item_purge, rename_file
 from core.tasks.mail import queue_email, send_invitation_mail
 from core.utils.analytics import posthog_capture
+from core.utils.streaming import iter_in_threads
 from wopi.conversion import exceptions as conversion_exceptions
 from wopi.conversion.services import prepare_conversion
 from wopi.services import access as access_service
@@ -2234,6 +2235,7 @@ class ItemViewSet(
         """
         folder = self.get_object()
 
+        # The descendants are read from the database here: the stream only reads storage.
         descendants = export_descendants(folder)
         zip_stream = build_zip_stream(descendants)
 
@@ -2241,7 +2243,7 @@ class ItemViewSet(
 
         encoded_name = quote(f"{folder.title}.zip", safe="")
         return StreamingHttpResponse(
-            zip_stream,
+            iter_in_threads(zip_stream),
             content_type="application/zip",
             headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}"},
         )
