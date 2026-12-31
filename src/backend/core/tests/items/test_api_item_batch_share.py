@@ -631,8 +631,8 @@ def test_api_item_batch_share_concurrent():
 def test_api_item_batch_share_queues_the_emails():
     """
     The request should give one invitation email per created share to a Celery
-    worker and not send them. A slow SMTP server must not hold the request and its
-    gunicorn worker, and a batch can hold many rows.
+    worker and not send them. A slow SMTP server must not hold the request, and a
+    batch can hold many rows.
     """
     user = factories.UserFactory(language="fr-fr")
     item = factories.ItemFactory(users=[(user, "owner")])

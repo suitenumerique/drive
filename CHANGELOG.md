@@ -8,6 +8,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- ⚡️(backend) serve the backend with uvicorn (ASGI), one process per container,
+  instead of gunicorn (cf [upgrade](UPGRADE.md))
+
 ### Fixed
 
 - ✅(backend) make the ability tests independent of the random file name

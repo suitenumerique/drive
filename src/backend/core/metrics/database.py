@@ -1,4 +1,4 @@
-"""Metrics of the psycopg pool of each worker process (DB_PSYCOPG_POOL_ENABLED)."""
+"""Metrics of the psycopg pool of the process (DB_PSYCOPG_POOL_ENABLED)."""
 
 import logging
 
@@ -8,25 +8,22 @@ from prometheus_client import Counter, Gauge
 
 logger = logging.getLogger(__name__)
 
-# The gauges are what the pool looked like at the end of the last request of
-# each worker; the counters are exact, the pool counts them itself.
+# The gauges are what the pool looked like at the end of the last request; the
+# counters are exact, the pool counts them itself.
 DATABASE_POOL_SIZE = Gauge(
     "drive_db_pool_size",
     "Connections the pools hold, idle or not",
     ["alias"],
-    multiprocess_mode="livesum",
 )
 DATABASE_POOL_AVAILABLE = Gauge(
     "drive_db_pool_available",
     "Idle connections in the pools",
     ["alias"],
-    multiprocess_mode="livesum",
 )
 DATABASE_POOL_REQUESTS_WAITING = Gauge(
     "drive_db_pool_requests_waiting",
     "Requests queued for a connection, all of them being taken",
     ["alias"],
-    multiprocess_mode="livesum",
 )
 DATABASE_POOL_REQUESTS = Counter(
     "drive_db_pool_requests_total", "Connections asked to the pools", ["alias"]

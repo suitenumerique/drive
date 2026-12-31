@@ -12,7 +12,7 @@ replicas; every other scrape answers right away with the values it has, however
 old. A computation that is slower
 than a scrape, or than the cache ttl, therefore never runs twice at once: on a
 large database, the scrapes that each started their own computation piled up
-queries until the database and every gunicorn worker were busy with them.
+queries until the database and every worker were busy with them.
 """
 
 import logging

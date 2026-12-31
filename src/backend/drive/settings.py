@@ -11,8 +11,6 @@ https://docs.djangoproject.com/en/3.1/ref/settings/
 """
 
 import os
-import stat
-import tempfile
 import tomllib
 from socket import gethostbyname, gethostname
 
@@ -1707,6 +1705,17 @@ class Base(Configuration):
                 "handlers": ["null"],
                 "propagate": False,
             },
+            # uvicorn's own logs, as JSON like the others. Its access log is off
+            # (--no-access-log): the request logs of django-structlog are the access log.
+            "uvicorn": {
+                "handlers": ["console"],
+                "level": "INFO",
+                "propagate": False,
+            },
+            "uvicorn.access": {
+                "handlers": ["null"],
+                "propagate": False,
+            },
         },
     }
     # Personal data, which the access logs already hold
@@ -1926,14 +1935,6 @@ class Base(Configuration):
         environ_name="PROMETHEUS_BUSINESS_METRICS_STATEMENT_TIMEOUT",
         environ_prefix=None,
     )
-    # gunicorn runs several worker processes, and a scrape is answered by one of
-    # them: they all write their numbers to this directory so that whichever
-    # answers can add them up. Defaults to a directory of the system's temporary
-    # directory, named after the user running the application.
-    PROMETHEUS_MULTIPROC_DIR = values.Value(
-        None, environ_name="PROMETHEUS_MULTIPROC_DIR", environ_prefix=None
-    )
-
     # Storage compute
     STORAGE_COMPUTE_BACKEND = values.Value(
         "core.storage.creator_storage_compute_backend.CreatorStorageComputeBackend",
@@ -2010,29 +2011,6 @@ class Base(Configuration):
         if not cls.PROMETHEUS_API_KEY:
             # fail closed: without a key the endpoint would answer to anybody
             raise ValueError("PROMETHEUS_METRICS_ENABLED requires PROMETHEUS_API_KEY to be set.")
-
-        # prometheus_client decides whether the workers share their numbers
-        # when it is first imported, by looking for this variable in the
-        # environment of the process: a setting alone would come too late.
-        multiproc_dir = cls.PROMETHEUS_MULTIPROC_DIR or os.path.join(
-            tempfile.gettempdir(), f"drive-prometheus-{os.getuid()}"
-        )
-        try:
-            os.makedirs(multiproc_dir, mode=0o700, exist_ok=True)
-            stat_result = os.lstat(multiproc_dir)
-        except OSError as error:
-            raise ValueError(
-                f"PROMETHEUS_MULTIPROC_DIR ({multiproc_dir}) cannot be created: {error}"
-            ) from error
-        # A shared temporary directory is writable by every local user: refuse a
-        # directory somebody else prepared, or a link to somewhere else.
-        if not stat.S_ISDIR(stat_result.st_mode) or stat_result.st_uid != os.getuid():
-            raise ValueError(
-                f"PROMETHEUS_MULTIPROC_DIR ({multiproc_dir}) must be a directory "
-                "owned by the user running the application."
-            )
-        cls.PROMETHEUS_MULTIPROC_DIR = multiproc_dir
-        os.environ["PROMETHEUS_MULTIPROC_DIR"] = multiproc_dir
 
         # Edited in place: post_setup runs once the settings have been handed to
         # Django, which only sees the objects it already holds.

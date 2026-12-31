@@ -10,7 +10,7 @@ from django.core.cache import cache
 from django.urls import resolve
 
 import pytest
-from prometheus_client import REGISTRY, Counter, values
+from prometheus_client import REGISTRY, Counter
 from rest_framework.test import APIClient
 
 from core.metrics.collectors import CELERY_BROKER_TIMEOUT, CeleryQueueCollector
@@ -28,7 +28,7 @@ AFTER_MIDDLEWARE = "django_prometheus.middleware.PrometheusAfterMiddleware"
 
 
 @pytest.fixture(name="metrics_enabled")
-def metrics_enabled_fixture(settings, monkeypatch, tmp_path):
+def metrics_enabled_fixture(settings):
     """Configure the application the way PROMETHEUS_METRICS_ENABLED does at startup."""
     settings.PROMETHEUS_METRICS_ENABLED = True
     settings.PROMETHEUS_API_KEY = API_KEY
@@ -38,10 +38,6 @@ def metrics_enabled_fixture(settings, monkeypatch, tmp_path):
         *settings.MIDDLEWARE,
         AFTER_MIDDLEWARE,
     ]
-    # what a worker started with PROMETHEUS_MULTIPROC_DIR does on its own:
-    # write the values to that directory instead of keeping them in memory
-    monkeypatch.setenv("PROMETHEUS_MULTIPROC_DIR", str(tmp_path))
-    monkeypatch.setattr(values, "ValueClass", values.MultiProcessValue())
     # the route only exists when the metrics are enabled at import time
     reload_urls()
     yield
@@ -105,13 +101,16 @@ def test_api_metrics_fails_closed_without_api_key(settings, api_key, authorizati
 @pytest.mark.usefixtures("metrics_enabled")
 def test_api_metrics_served_with_the_api_key():
     """
-    The right key should get what every worker wrote to the shared directory, labelled
-    with the name of the host, and the call should not create a session.
+    The right key should get the metrics of the process, labelled with the name of the
+    host, and the call should not create a session.
     """
-    counter = Counter("drive_metrics_test", "A counter written by a worker.", registry=None)
+    counter = Counter("drive_metrics_test", "A counter of the process.")
     counter.inc(3)
 
-    response = _get_metrics(HTTP_AUTHORIZATION=f"Bearer {API_KEY}")
+    try:
+        response = _get_metrics(HTTP_AUTHORIZATION=f"Bearer {API_KEY}")
+    finally:
+        REGISTRY.unregister(counter)
 
     assert response.status_code == 200
     assert response["Content-Type"].startswith("text/plain")

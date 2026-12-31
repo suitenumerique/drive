@@ -50,7 +50,6 @@ dependencies = [
     "drf-standardized-errors==0.16.0",
     "easy_thumbnails==2.10.1",
     "factory_boy==3.3.3",
-    "gunicorn==27.0.1",
     "jsonschema==4.26.0",
     "markdown==3.11.3",
     "mozilla-django-oidc<5.0.0",
@@ -66,6 +65,7 @@ dependencies = [
     "sentry-sdk==2.75.0",
     "structlog==26.1.0",
     "url-normalize==4.0.0",
+    "uvicorn==0.58.0",
     "whitenoise==6.12.0",
     "zipstream-ng==1.9.3",
 ]

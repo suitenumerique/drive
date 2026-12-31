@@ -36,8 +36,8 @@ def send_invitation_mail(item_id, email, role, sender_id, language):
     """
     Tell a person that a user gave them a role on an item.
 
-    The SMTP server can be slow. A request that waits for it holds a gunicorn
-    worker, so the request gives this work to a Celery worker.
+    The SMTP server can be slow. A request that waits for it keeps the user waiting
+    and holds a thread of the backend, so the request gives this work to a Celery worker.
     """
     item = Item.objects.filter(id=item_id).first()
     sender = User.objects.filter(id=sender_id).first()

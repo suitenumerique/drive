@@ -1071,7 +1071,7 @@ def test_api_item_invitations_delete_posthog_event(posthog_capture_mock):
 def test_api_item_invitations_create_queues_the_email():
     """
     The request should give the invitation email to a Celery worker and not send it.
-    A slow SMTP server must not hold the request and its gunicorn worker.
+    A slow SMTP server must not hold the request.
     """
     user = factories.UserFactory(language="fr-fr")
     item = factories.ItemFactory(users=[(user, "owner")])

@@ -4,7 +4,7 @@
 python manage.py trigger_wopi_configuration
 
 # Start the Django backend
-gunicorn -b :8000 drive.wsgi:application --log-file - &
+uvicorn --host 0.0.0.0 --port 8000 --workers 1 --lifespan off --no-access-log drive.asgi:application &
 
 # Start the Nginx server
 bin/run &
