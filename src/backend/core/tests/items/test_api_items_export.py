@@ -13,20 +13,21 @@ from rest_framework.test import APIClient
 
 from core import factories, models
 from core.tests.conftest import TEAM, USER, VIA
+from core.tests.streaming import read_streamed_content
 
 pytestmark = pytest.mark.django_db
 
 
 def _zip_names(response):
     """Return the filenames contained in a streamed zip response."""
-    payload = b"".join(response.streaming_content)
+    payload = read_streamed_content(response)
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         return archive.namelist()
 
 
 def _zip_content(response, name):
     """Return the bytes stored at `name` in a streamed zip response."""
-    payload = b"".join(response.streaming_content)
+    payload = read_streamed_content(response)
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         with archive.open(name) as fh:
             return fh.read()
@@ -254,7 +255,7 @@ def test_api_items_export_file_missing_from_storage():
     response = client.get(f"/api/v1.0/items/{folder.pk}/export/")
 
     assert response.status_code == 200
-    payload = b"".join(response.streaming_content)
+    payload = read_streamed_content(response)
     with zipfile.ZipFile(io.BytesIO(payload)) as archive:
         assert sorted(archive.namelist()) == ["gone.txt", "kept.txt"]
         assert archive.read("kept.txt") == b"kept"

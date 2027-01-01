@@ -44,7 +44,6 @@ scrape_configs:
 | `PROMETHEUS_BUSINESS_METRICS_CACHE_TTL` | Seconds after which the business metrics are computed again | `300` |
 | `PROMETHEUS_MALWARE_DETECTION_METRICS_CACHE_TTL` | Seconds after which the malware detection queue is computed again | `60` |
 | `PROMETHEUS_BUSINESS_METRICS_STATEMENT_TIMEOUT` | Seconds after which Postgres cancels a business metrics query | `10` |
-| `PROMETHEUS_MULTIPROC_DIR` | Directory the gunicorn workers share their metrics through | `<tmp>/drive-prometheus-<uid>` |
 
 ## What is measured
 
@@ -141,13 +140,12 @@ queued: every count stays at 0.
 No label ever carries a path, a user or an item identifier. Every sample
 carries a `hostname` label (the pod name in Kubernetes).
 
-## Several workers, several replicas
+## One process, several replicas
 
-gunicorn runs several worker processes, and a scrape is answered by one of
-them. The workers write their numbers to `PROMETHEUS_MULTIPROC_DIR`, local to
-the pod, and whichever answers adds them up. The gunicorn configuration
-empties it when gunicorn starts and drops the gauges of the workers that are
-gone.
+The backend runs one uvicorn process per container, which keeps its numbers in
+memory and answers the scrapes itself. Do not run several worker processes in a
+container (`WEB_CONCURRENCY`, `--workers`): a scrape would get the numbers of
+whichever process answers it. Scale with replicas instead.
 
 Nothing is shared between replicas: Prometheus scrapes each pod and the
 queries add them up, e.g.

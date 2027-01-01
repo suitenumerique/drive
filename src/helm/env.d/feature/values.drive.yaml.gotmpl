@@ -104,10 +104,15 @@ backend:
     restartPolicy: Never
 
   command:
-    - "gunicorn"
-    - "-c"
-    - "/usr/local/etc/gunicorn/drive.py"
-    - "drive.wsgi:application"
+    - "uvicorn"
+    - "--app-dir=/app"
+    - "--host=0.0.0.0"
+    - "--port=8000"
+    - "--workers=1"
+    - "--lifespan=off"
+    - "--no-access-log"
+    - "--timeout-graceful-shutdown=90"
+    - "drive.asgi:application"
 
   createsuperuser:
     command:

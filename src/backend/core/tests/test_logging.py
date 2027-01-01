@@ -16,7 +16,6 @@ from celery.signals import before_task_publish, task_prerun
 from rest_framework.test import APIClient
 
 from core import factories
-from core.logs import gunicorn_request_id
 from core.models import ItemTypeChoices, ItemUploadStateChoices, RoleChoices
 from core.tasks.item import process_item_purge
 from wopi.tasks.configure_wopi import WOPI_CONFIGURATION_CACHE_KEY
@@ -329,35 +328,27 @@ def test_logging_celery_task(console_logs):
     ]
 
 
-def test_logging_gunicorn_request_id(console_logs):
-    """Gunicorn logs should carry the request id of the request the worker handles."""
-    token = gunicorn_request_id.set("migrator-42")
-    try:
-        logging.getLogger("gunicorn.error").error("Error handling request GET /api/v1.0/items/")
-    finally:
-        gunicorn_request_id.reset(token)
-
-    assert console_logs == [
-        {
-            "event": "Error handling request GET /api/v1.0/items/",
-            "level": "error",
-            "logger": "gunicorn.error",
-            "request_id": "migrator-42",
-        }
-    ]
-
-
-def test_logging_gunicorn_access_token(console_logs):
-    """Gunicorn access logs should be written without the access token of the query string."""
-    logging.getLogger("gunicorn.access").info(
-        '127.0.0.1 - - "GET /api/v1.0/unknown/?access_token=secret-token&page=2 HTTP/1.1" 404'
+def test_logging_uvicorn(console_logs):
+    """uvicorn's own logs should be JSON, without colours or the access token of the query."""
+    logging.getLogger("uvicorn.error").error(
+        "Exception in ASGI application: GET /api/v1.0/unknown/?access_token=secret-token&page=2",
+        extra={"color_message": "\x1b[31mException in ASGI application\x1b[0m"},
     )
 
     assert console_logs == [
         {
-            "event": '127.0.0.1 - - "GET /api/v1.0/unknown/?access_token=[redacted]&page=2 '
-            'HTTP/1.1" 404',
-            "level": "info",
-            "logger": "gunicorn.access",
+            "event": "Exception in ASGI application: GET /api/v1.0/unknown/"
+            "?access_token=[redacted]&page=2",
+            "level": "error",
+            "logger": "uvicorn.error",
         }
     ]
+
+
+def test_logging_uvicorn_access_log_is_silent(console_logs):
+    """uvicorn's access log should write nothing: django-structlog logs every request."""
+    logging.getLogger("uvicorn.access").info(
+        '127.0.0.1:41234 - "GET /api/v1.0/items/?access_token=secret-token HTTP/1.1" 200'
+    )
+
+    assert console_logs == []

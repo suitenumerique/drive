@@ -142,8 +142,18 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
 ARG DOCKER_USER
 USER ${DOCKER_USER}
 
-# Run django development server
-CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+# Run the development server, reloaded when the code changes
+CMD [\
+  "uvicorn",\
+  "--app-dir=/app",\
+  "--host=0.0.0.0",\
+  "--port=8000",\
+  "--lifespan=off",\
+  "--no-access-log",\
+  "--reload",\
+  "--reload-dir=/app",\
+  "drive.asgi:application"\
+  ]
 
 # ---- Production image ----
 FROM core AS backend-production
@@ -156,10 +166,6 @@ RUN apk del git
 # Remove pip, the application runs from the uv virtualenv
 RUN pip uninstall -y pip
 
-# Gunicorn
-RUN mkdir -p /usr/local/etc/gunicorn
-COPY docker/files/usr/local/etc/gunicorn/drive.py /usr/local/etc/gunicorn/drive.py
-
 # Un-privileged user running the application
 ARG DOCKER_USER
 USER ${DOCKER_USER}
@@ -171,5 +177,17 @@ COPY --from=link-collector ${DRIVE_STATIC_ROOT} ${DRIVE_STATIC_ROOT}
 COPY --from=mail-builder /mail/backend/core/templates/mail /app/core/templates/mail
 
 
-# The default command runs gunicorn WSGI server in drive's main module
-CMD ["gunicorn", "-c", "/usr/local/etc/gunicorn/drive.py", "drive.wsgi:application"]
+# The default command serves the application with uvicorn (ASGI), one process: the
+# container is the unit to scale, and the metrics are those of that process.
+# --workers is set so that WEB_CONCURRENCY, which uvicorn reads, does not change it.
+CMD [\
+  "uvicorn",\
+  "--app-dir=/app",\
+  "--host=0.0.0.0",\
+  "--port=8000",\
+  "--workers=1",\
+  "--lifespan=off",\
+  "--no-access-log",\
+  "--timeout-graceful-shutdown=90",\
+  "drive.asgi:application"\
+  ]

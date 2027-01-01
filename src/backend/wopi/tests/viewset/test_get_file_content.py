@@ -8,6 +8,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from core import factories, models
+from core.tests.streaming import read_streamed_chunks, read_streamed_content
 from wopi.services.access import AccessUserItemService
 
 pytestmark = pytest.mark.django_db
@@ -43,7 +44,7 @@ def test_get_file_content_connected_user_with_access():
         HTTP_AUTHORIZATION=f"Bearer {access_token}",
     )
     assert response.status_code == 200
-    assert response.streaming_content
+    assert read_streamed_content(response) == b"my prose"
     assert response.headers["X-WOPI-ItemVersion"] == head_response["ETag"].strip('"')
     assert response.headers["Content-Length"] == "8"
 
@@ -181,3 +182,36 @@ def test_get_file_content_max_expected_size():
         HTTP_X_WOPI_MAXEXPECTEDSIZE="2",
     )
     assert response.status_code == 412
+
+
+def test_get_file_content_streamed_in_chunks():
+    """A large file is streamed in chunks of 64 KiB, each read as the server asks for it."""
+    folder = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER)
+    item = factories.ItemFactory(
+        parent=folder,
+        type=models.ItemTypeChoices.FILE,
+        filename="wopi_test.bin",
+        update_upload_state=models.ItemUploadStateChoices.READY,
+        link_reach=models.LinkReachChoices.RESTRICTED,
+        link_role=models.LinkRoleChoices.EDITOR,
+    )
+    user = factories.UserFactory()
+    factories.UserItemAccessFactory(item=item, user=user, role=models.RoleChoices.EDITOR)
+
+    content = bytes(range(256)) * 600  # 150 KiB
+    default_storage.save(item.file_key, BytesIO(content))
+
+    service = AccessUserItemService()
+    access_token, _ = service.insert_new_access(item, user)
+
+    response = APIClient().get(
+        f"/api/v1.0/wopi/files/{item.id}/contents/",
+        HTTP_AUTHORIZATION=f"Bearer {access_token}",
+    )
+
+    assert response.status_code == 200
+    chunks = read_streamed_chunks(response)
+    assert len(chunks) > 1
+    # botocore's default would be chunks of 1 KiB
+    assert 1024 < max(len(chunk) for chunk in chunks) <= 64 * 1024
+    assert b"".join(chunks) == content

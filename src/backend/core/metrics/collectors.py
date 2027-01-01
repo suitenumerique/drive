@@ -3,9 +3,7 @@
 import logging
 import socket
 
-from prometheus_client import CollectorRegistry
 from prometheus_client.core import GaugeMetricFamily, Metric
-from prometheus_client.multiprocess import MultiProcessCollector
 
 from drive.celery_app import app as celery_app
 
@@ -53,7 +51,7 @@ class CeleryQueueCollector:
 
         The timeout of ensure_connection only bounds the retries: a broker that
         accepts the connection and never answers would hold the request, then
-        the worker, until gunicorn kills it. Socket timeouts bound every read.
+        the worker, for as long as the proxy waits. Socket timeouts bound every read.
         """
         transport_options = {
             **(celery_app.conf.broker_transport_options or {}),
@@ -76,21 +74,6 @@ class CeleryQueueCollector:
         except Exception:  # pylint: disable=broad-exception-caught
             logger.debug("could not read the celery queue length", exc_info=True)
             return None
-
-
-class WorkerProcessesCollector:
-    """
-    The metrics of every worker process of this host.
-
-    gunicorn runs several workers and the scrape is answered by one of them: the
-    multiprocess collector reads what they all wrote to PROMETHEUS_MULTIPROC_DIR
-    and adds it up, instead of reporting the numbers of that worker alone.
-    """
-
-    def collect(self):
-        """Yield the aggregated metrics."""
-        # a registry of its own: the collector registers itself in the one it is given
-        yield from MultiProcessCollector(CollectorRegistry()).collect()
 
 
 class HostnameLabelled:
