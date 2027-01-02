@@ -916,7 +916,7 @@ def test_api_items_retrieve_user_role(django_assert_num_queries):
     ancestors_roles = {access.role for access in accesses}
     expected_role = RoleChoices.max(*ancestors_roles)
 
-    with django_assert_num_queries(10):
+    with django_assert_num_queries(9):
         response = client.get(f"/api/v1.0/items/{item.id!s}/")
 
     assert response.status_code == 200
@@ -933,7 +933,7 @@ def test_api_items_retrieve_numqueries_with_link_trace(django_assert_num_queries
 
     item = factories.ItemFactory(users=[user], link_traces=[user], type=models.ItemTypeChoices.FILE)
 
-    with django_assert_num_queries(4):
+    with django_assert_num_queries(3):
         response = client.get(f"/api/v1.0/items/{item.id!s}/")
 
     with django_assert_num_queries(3):

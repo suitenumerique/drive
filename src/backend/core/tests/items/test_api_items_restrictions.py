@@ -453,7 +453,7 @@ def test_api_items_restrictions_children_list_constant_queries():
     client = APIClient()
     client.force_login(parent_owner)
 
-    # Warm the nb_accesses cache so both measures run in the same conditions
+    # Warm up (session) so both measures run in the same conditions
     client.get(f"/api/v1.0/items/{parent.id!s}/children/")
 
     with CaptureQueriesContext(connection) as single:
@@ -531,7 +531,7 @@ def test_api_items_restrictions_listings_constant_queries(endpoint):
     client = APIClient()
     client.force_login(parent_owner)
 
-    # Warm the nb_accesses cache so both measures run in the same conditions
+    # Warm up (session) so both measures run in the same conditions
     client.get(url)
 
     with CaptureQueriesContext(connection) as single:

@@ -5,10 +5,10 @@ Test the item batch share API endpoint in drive's core app.
 import time
 from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
+from uuid import UUID
 
 from django.core import mail
-from django.core.cache import cache
-from django.db import transaction
+from django.db import connection, connections, transaction
 from django.test import override_settings
 
 import pytest
@@ -504,20 +504,19 @@ def test_api_item_batch_share_synchronizes_descendants():
 
 @override_settings(ALLOW_SHARE_IMPORT_FILE=True)
 @pytest.mark.parametrize(
-    "users_count, expected_queries, expected_cache_calls",
-    [(1, 11, 1), (20, 11, 1), (500, 11, 1)],
+    "users_count, expected_queries",
+    [(1, 10), (20, 10), (500, 10)],
 )
 def test_api_item_batch_share_cost(
     users_count,
     expected_queries,
-    expected_cache_calls,
     django_assert_num_queries,
     django_capture_on_commit_callbacks,
 ):
     """
     Sharing a folder of 3 items with 1, 20 or 500 users should run the pinned
-    number of queries and cache invalidation calls. The invitation emails are not
-    counted: a Celery worker sends them, out of the request.
+    number of queries. The invitation emails are not counted: a Celery worker
+    sends them, out of the request.
     """
     user = factories.UserFactory()
     item = factories.ItemFactory(users=[(user, "owner")], type=models.ItemTypeChoices.FOLDER)
@@ -532,10 +531,8 @@ def test_api_item_batch_share_cost(
     client = APIClient()
     client.force_login(user)
 
-    # The cache is invalidated once the transaction commits
     with (
         mock.patch.object(send_invitation_mail, "delay") as mock_delay,
-        mock.patch.object(cache, "delete_many") as cache_delete_many,
         django_assert_num_queries(expected_queries),
         django_capture_on_commit_callbacks(execute=True),
     ):
@@ -543,47 +540,7 @@ def test_api_item_batch_share_cost(
 
     assert response.status_code == 200
     assert response.json()["accesses_created"] == users_count
-    assert cache_delete_many.call_count == expected_cache_calls
     assert mock_delay.call_count == users_count
-
-
-@override_settings(ALLOW_SHARE_IMPORT_FILE=True)
-def test_api_item_batch_share_invalidates_nb_accesses_cache(
-    django_capture_on_commit_callbacks,
-):
-    """
-    The nb_accesses cache of the item and its descendants should be invalidated
-    once the accesses are committed, so that no request can cache the count
-    from before the batch in between.
-    """
-    user = factories.UserFactory()
-    item = factories.ItemFactory(users=[(user, "owner")], type=models.ItemTypeChoices.FOLDER)
-    child = factories.ItemFactory(parent=item)
-    factories.UserFactory(email="alice@example.com")
-
-    client = APIClient()
-    client.force_login(user)
-
-    # Warm the cache for both items
-    assert item.nb_accesses == 1
-    assert child.nb_accesses == 1
-
-    with django_capture_on_commit_callbacks() as callbacks:
-        response = client.post(
-            batch_share_url(item),
-            {"rows": [{"email": "alice@example.com", "role": "editor"}]},
-            format="json",
-        )
-
-    assert response.status_code == 200
-    assert cache.get(item.get_nb_accesses_cache_key()) == 1
-    assert cache.get(child.get_nb_accesses_cache_key()) == 1
-
-    for callback in callbacks:
-        callback()
-
-    assert cache.get(item.get_nb_accesses_cache_key()) is None
-    assert cache.get(child.get_nb_accesses_cache_key()) is None
 
 
 @pytest.mark.django_db(transaction=True)
@@ -625,6 +582,78 @@ def test_api_item_batch_share_concurrent():
         "invitations_created": 0,
         "skipped": [{"email": "alice@example.com", "reason": "already_shared"}],
     }
+
+
+@override_settings(ALLOW_SHARE_IMPORT_FILE=True)
+@pytest.mark.django_db(transaction=True)
+def test_api_item_batch_share_locks_items_in_key_order():
+    """
+    A batch share locks the item and the descendants whose accesses it may remove at
+    once, in the order of their keys like the triggers counting the accesses: while a
+    concurrent change of accesses holds a descendant with a smaller key, such as a user
+    leaving the item, the share waits for it without holding the item, so that they
+    cannot deadlock.
+    """
+    owner, recipient = factories.UserFactory.create_batch(2)
+    item = factories.ItemFactory(
+        id=UUID(int=2), type=models.ItemTypeChoices.FOLDER, users=[(owner, "owner")]
+    )
+    child = factories.ItemFactory(id=UUID(int=1), parent=item)
+    # Made redundant by the share
+    factories.UserItemAccessFactory(item=child, user=recipient, role="reader")
+
+    def batch_share():
+        try:
+            client = APIClient()
+            client.force_login(owner)
+            return client.post(
+                batch_share_url(item),
+                {"rows": [{"email": recipient.email, "role": "editor"}]},
+                format="json",
+            )
+        finally:
+            connection.close()
+
+    holder, checker = (connections.create_connection("default") for _ in range(2))
+    holder.set_autocommit(False)
+    with (
+        ThreadPoolExecutor(max_workers=1) as executor,
+        mock.patch.object(send_invitation_mail, "delay"),
+    ):
+        try:
+            with holder.cursor() as cursor:
+                cursor.execute("SELECT FROM drive_item WHERE id = %s FOR NO KEY UPDATE", [child.pk])
+            sharing = executor.submit(batch_share)
+
+            with checker.cursor() as cursor:
+                for _ in range(500):
+                    cursor.execute(
+                        "SELECT count(*) FROM pg_stat_activity "
+                        "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                    )
+                    if cursor.fetchone()[0]:
+                        break
+                    time.sleep(0.01)
+                else:
+                    pytest.fail("the batch share never waited for the descendant")
+
+                # Fails if the waiting share holds the item
+                checker.set_autocommit(False)
+                cursor.execute(
+                    "SELECT FROM drive_item WHERE id = %s FOR NO KEY UPDATE NOWAIT", [item.pk]
+                )
+                checker.rollback()
+        finally:
+            # Release the descendant before waiting for the share, whatever happened
+            holder.rollback()
+            holder.close()
+            checker.close()
+        response = sharing.result(timeout=10)
+
+    assert response.status_code == 200
+    assert list(
+        models.ItemAccess.objects.filter(user=recipient).values_list("item_id", "role")
+    ) == [(item.pk, "editor")]
 
 
 @override_settings(ALLOW_SHARE_IMPORT_FILE=True)

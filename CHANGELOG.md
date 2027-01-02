@@ -8,6 +8,11 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- ⚡️(backend) count the accesses of items from a column of direct accesses
+- 🔥(backend) remove the cache of the numbers of accesses of the items
+
 ## [v1.4.0] - 2026-12-21
 
 ### Added

@@ -204,7 +204,7 @@ def test_api_items_list_restricted_constant_queries():
     client = APIClient()
     client.force_login(user)
 
-    # Warm the nb_accesses cache so both measures run in the same conditions
+    # Warm up (session) so both measures run in the same conditions
     client.get("/api/v1.0/items/")
 
     with CaptureQueriesContext(connection) as single:

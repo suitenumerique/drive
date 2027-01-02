@@ -1264,10 +1264,6 @@ def test_api_items_children_list_num_queries(django_assert_num_queries):
     file_child = factories.ItemFactory(parent=item, type=models.ItemTypeChoices.FILE)
     factories.UserItemAccessFactory(item=file_child)
 
-    with django_assert_num_queries(6):
-        response = client.get(
-            f"/api/v1.0/items/{item.id!s}/children/?type=folder",
-        )
     with django_assert_num_queries(5):
         response = client.get(
             f"/api/v1.0/items/{item.id!s}/children/?type=folder",
@@ -1277,6 +1273,8 @@ def test_api_items_children_list_num_queries(django_assert_num_queries):
     content = response.json()
     result_ids = {result["id"] for result in content["results"]}
     assert len(result_ids) == 5
+    # The parent's accesses, counted in the query listing the children
+    assert {result["nb_accesses"] for result in content["results"]} == {2}
     children_ids = {str(child.id) for child in children}
     assert result_ids == children_ids, f"Expected {children_ids}, got {result_ids}"
 

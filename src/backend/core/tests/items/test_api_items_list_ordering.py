@@ -83,7 +83,7 @@ def test_api_items_list_ordering_by_fields(django_assert_num_queries):
 
     # make a first fetch to put in cache some sql queries and have a constant number
     # of queries later
-    with django_assert_num_queries(9):
+    with django_assert_num_queries(5):
         client.get("/api/v1.0/items/")
 
     for parameter in [
@@ -197,7 +197,7 @@ def test_api_items_list_ordering_by_creator_fullname(django_assert_num_queries):
     client = APIClient()
     client.force_login(user1)
 
-    with django_assert_num_queries(8):
+    with django_assert_num_queries(5):
         response = client.get("/api/v1.0/items/?ordering=creator__full_name")
 
     assert response.status_code == 200

@@ -19,7 +19,6 @@ from django.core.files.storage import default_storage
 from django.db import DatabaseError, IntegrityError, transaction
 from django.db import models as db
 from django.db.models.expressions import RawSQL
-from django.db.models.functions import Coalesce
 from django.http import StreamingHttpResponse
 from django.urls import reverse
 from django.utils import timezone
@@ -54,6 +53,7 @@ from rest_framework_api_key.permissions import HasAPIKey
 
 from core import enums, models
 from core.entitlements import get_entitlements_backend
+from core.permissions import get_permissions_backend
 from core.services.accesses import (
     batch_share_process_rows,
     synchronize_descendants_accesses,
@@ -595,7 +595,7 @@ class ItemViewSet(
         queryset = queryset.annotate_with_numchild()
         queryset = queryset.annotate_user_has_link_trace(user)
         queryset = queryset.annotate_user_has_direct_access(user)
-        return queryset
+        return get_permissions_backend().annotate_nb_accesses(queryset)
 
     def get_response_for_queryset(
         self, queryset, context=None, with_ancestors_link_definition=False
@@ -947,6 +947,7 @@ class ItemViewSet(
         queryset = queryset.annotate_with_numchild()
         queryset = queryset.annotate_user_has_link_trace(user)
         queryset = queryset.annotate_user_has_direct_access(user)
+        queryset = get_permissions_backend().annotate_nb_accesses(queryset)
 
         # Apply ordering only now that everyting is filtered and annotated
         queryset = ItemOrdering().filter_queryset(self.request, queryset, self)
@@ -1197,6 +1198,7 @@ class ItemViewSet(
         # Only annotate with user roles for the filtered set if needed by serializer
         queryset = queryset.annotate_user_roles(user)
         queryset = queryset.annotate_user_has_direct_access(user)
+        queryset = get_permissions_backend().annotate_nb_accesses(queryset)
         queryset = queryset.annotate_with_numchild()
 
         return self.get_response_for_queryset(queryset, with_ancestors_link_definition=True)
@@ -1384,27 +1386,6 @@ class ItemViewSet(
         # Apply ordering only now that everything is filtered and annotated
         queryset = ItemOrdering().filter_queryset(self.request, queryset, self)
 
-        # Pre-compute number of accesses. The direct accesses of each child are counted
-        # in a subquery: joining them would group the whole query, including the
-        # pagination count, which would then compute every annotation again
-        item_nb_accesses = item.nb_accesses
-        nb_direct_accesses = (
-            models.ItemAccess.objects.filter(item_id=db.OuterRef("pk"))
-            .order_by()
-            .values("item_id")
-            .annotate(count=db.Count("id"))
-            .values("count")
-        )
-        queryset = queryset.annotate(
-            _nb_accesses=db.Case(
-                # Annotated by with_restriction_target
-                db.When(type=models.ItemTypeChoices.RESTRICTION, then=db.F("nb_target_accesses")),
-                default=db.Value(item_nb_accesses)
-                + Coalesce(db.Subquery(nb_direct_accesses, output_field=db.IntegerField()), 0),
-                output_field=db.IntegerField(),
-            ),
-        )
-
         # Pass ancestors' links paths mapping to the serializer as a context variable
         # in order to allow saving time while computing abilities on the instance
         paths_links_mapping = item.compute_ancestors_links_paths_mapping()
@@ -1499,6 +1480,7 @@ class ItemViewSet(
         tree = tree.annotate_with_numchild()
         tree = tree.annotate_user_has_link_trace(user)
         tree = tree.annotate_user_has_direct_access(user)
+        tree = get_permissions_backend().annotate_nb_accesses(tree)
         tree = self._filter_suspicious_items(tree, user)
 
         serializer = self.get_serializer(
@@ -1732,6 +1714,7 @@ class ItemViewSet(
         queryset = queryset.filter(pk__in=result_ids)
         queryset = queryset.annotate_user_roles(user)
         queryset = queryset.annotate_user_has_direct_access(user)
+        queryset = get_permissions_backend().annotate_nb_accesses(queryset)
         queryset = queryset.annotate_is_favorite(user)
         queryset = queryset.annotate_with_numchild()
 
@@ -1849,6 +1832,7 @@ class ItemViewSet(
         queryset = filterset.filter_queryset(queryset)
         queryset = queryset.annotate_user_roles(user)
         queryset = queryset.annotate_user_has_direct_access(user)
+        queryset = get_permissions_backend().annotate_nb_accesses(queryset)
         queryset = queryset.annotate_with_numchild()
         if scope_has_link_password:
             queryset = self._filter_retrievable(list(queryset), user)
@@ -1892,13 +1876,13 @@ class ItemViewSet(
                 if item_id not in parents and item_id not in missing_parent_ids:
                     missing_parent_ids.add(item_id)
 
-        # Fetch missing ancestors from database
+        # Fetch missing ancestors from database, with their number of accesses: they are
+        # serialized with each item below them
         if missing_parent_ids:
-            for parent in (
-                models.Item.objects.annotate_with_numchild()
-                .filter(id__in=missing_parent_ids)
-                .iterator()
-            ):
+            parents_queryset = get_permissions_backend().annotate_nb_accesses(
+                models.Item.objects.annotate_with_numchild().filter(id__in=missing_parent_ids)
+            )
+            for parent in parents_queryset.iterator():
                 parents[str(parent.id)] = parent
 
         # Set parents for each item
@@ -2113,14 +2097,12 @@ class ItemViewSet(
         item = self.get_object()
         try:
             with transaction.atomic():
-                deleted, _ = models.ItemAccess.objects.filter(
+                models.ItemAccess.objects.filter(
                     item__path__in_subtree=item.path, user=request.user
                 ).delete()
                 models.LinkTrace.objects.filter(
                     item__path__in_subtree=item.path, user=request.user
                 ).delete()
-                if deleted:
-                    transaction.on_commit(item.invalidate_nb_accesses_cache)
         except DatabaseError:
             logger.error(
                 "Impossible to leave item %s for user %s",

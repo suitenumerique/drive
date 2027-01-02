@@ -303,7 +303,7 @@ def test_api_items_list_authenticated_direct(django_assert_num_queries):
         str(child4_with_access.id),
     }
 
-    with django_assert_num_queries(10):
+    with django_assert_num_queries(6):
         response = client.get("/api/v1.0/items/")
 
     # nb_accesses should now be cached
@@ -343,7 +343,7 @@ def test_api_items_list_authenticated_via_team(django_assert_num_queries, mock_u
 
     expected_ids = {str(item.id) for item in items_team1 + items_team2}
 
-    with django_assert_num_queries(10):
+    with django_assert_num_queries(5):
         response = client.get("/api/v1.0/items/")
 
     # nb_accesses should now be cached
@@ -387,7 +387,7 @@ def test_api_items_list_authenticated_link_reach_restricted(
     folder_item = factories.ItemFactory(link_reach="public", type=models.ItemTypeChoices.FOLDER)
     models.LinkTrace.objects.create(item=folder_item, user=user)
 
-    with django_assert_num_queries(7):
+    with django_assert_num_queries(5):
         response = client.get("/api/v1.0/items/")
 
     # nb_accesses should now be cached
@@ -445,7 +445,7 @@ def test_api_items_list_authenticated_link_reach_public_or_authenticated(
         str(visible_child.id),
     }
 
-    with django_assert_num_queries(10):
+    with django_assert_num_queries(7):
         response = client.get("/api/v1.0/items/")
 
     # nb_accesses should now be cached
@@ -550,7 +550,7 @@ def test_api_items_list_favorites_no_extra_queries(django_assert_num_queries):
     )
 
     url = "/api/v1.0/items/"
-    with django_assert_num_queries(12):
+    with django_assert_num_queries(5):
         response = client.get(url)
 
     # nb_accesses should now be cached
@@ -645,3 +645,22 @@ def test_api_items_list_excludes_pending_items():
     results = response.json()["results"]
     assert len(results) == 1
     assert results[0]["id"] == str(ready_item.id)
+
+
+@pytest.mark.parametrize("nb_items", [1, 10, 100])
+def test_api_items_list_nb_accesses_counted_with_the_items(nb_items, django_assert_num_queries):
+    """
+    The numbers of accesses should be counted by the query listing the items, whatever
+    the cache holds: the queries of a list do not grow with the number of items.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+    factories.ItemFactory.create_batch(nb_items, users=[user], type=models.ItemTypeChoices.FOLDER)
+
+    with django_assert_num_queries(5):
+        response = client.get(f"/api/v1.0/items/?page_size={nb_items}")
+
+    assert response.status_code == 200
+    assert len(response.json()["results"]) == nb_items
+    assert all(result["nb_accesses"] == 1 for result in response.json()["results"])
