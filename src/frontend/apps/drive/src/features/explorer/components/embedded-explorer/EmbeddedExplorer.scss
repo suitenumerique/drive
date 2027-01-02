@@ -317,6 +317,10 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
   .c__datagrid__table__container {
     @media (hover: hover) and (pointer: fine) {
       overflow-x: auto;
+
+      table {
+        min-width: 900px;
+      }
     }
   }
 
