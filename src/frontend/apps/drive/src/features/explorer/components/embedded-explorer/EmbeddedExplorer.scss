@@ -314,6 +314,23 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
   // The ui-kit cell is 40px and includes the 1px row border. The icon is
   // 40px too, so the border clipped it and the hover background stepped
   // up before the actions button.
+  @media (hover: hover) and (pointer: fine) {
+    > div {
+      align-self: stretch;
+      min-width: 0;
+    }
+  }
+
+  .c__datagrid__table__container {
+    @media (hover: hover) and (pointer: fine) {
+      overflow-x: auto;
+
+      &:not(.explorer__compact) table {
+        min-width: 900px;
+      }
+    }
+  }
+
   .c__datagrid__table__container > table td {
     height: calc(40px + 2px);
   }
@@ -477,18 +494,18 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
 
   // Hide info-col-2 before tablet (at xl breakpoint)
   &__th--info-col-2 {
-    @media (max-width: $xl) {
+    @media (max-width: $xl) and (pointer: coarse) {
       display: none;
     }
   }
 
   table tbody td:nth-child(4) {
-    @media (max-width: $xl) {
+    @media (max-width: $xl) and (pointer: coarse) {
       display: none;
     }
   }
 
-  @media (max-width: $tablet) {
+  @media (max-width: $tablet) and (pointer: coarse) {
     table {
       tr td:first-child,
       tr th:first-child {
