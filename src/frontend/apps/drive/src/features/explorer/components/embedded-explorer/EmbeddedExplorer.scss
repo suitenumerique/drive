@@ -318,7 +318,7 @@ $xl: map.get($themes, "default", "globals", "breakpoints", "xl");
     @media (hover: hover) and (pointer: fine) {
       overflow-x: auto;
 
-      table {
+      &:not(.explorer__compact) table {
         min-width: 900px;
       }
     }
