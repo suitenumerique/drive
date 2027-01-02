@@ -21,6 +21,17 @@ class PermissionsBackend(ABC):
     def effective_accesses(self, item: models.Item) -> QuerySet[models.ItemAccess]:
         """Return the accesses applying to the item, direct or inherited."""
 
+    def annotate_nb_accesses(self, queryset):
+        """
+        Annotate the items of a queryset with their number of accesses, in the query
+        listing them. By default nothing: Item.nb_accesses then counts effective_accesses()
+        for each item, one query each. The role backend sums the nb_direct_accesses field
+        over the path instead, which matches its own effective accesses only (the
+        ItemAccess rows on the item and its ancestors): another backend opts in only if it
+        defines them the same way.
+        """
+        return queryset
+
     @abstractmethod
     def roles_at(self, user: models.User | AnonymousUser, path: str) -> QuerySet[str]:
         """Return the roles the user holds at the given path, direct or inherited."""

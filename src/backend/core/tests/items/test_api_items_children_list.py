@@ -1264,7 +1264,7 @@ def test_api_items_children_list_num_queries(django_assert_num_queries):
     file_child = factories.ItemFactory(parent=item, type=models.ItemTypeChoices.FILE)
     factories.UserItemAccessFactory(item=file_child)
 
-    with django_assert_num_queries(6):
+    with django_assert_num_queries(5):
         response = client.get(
             f"/api/v1.0/items/{item.id!s}/children/?type=folder",
         )

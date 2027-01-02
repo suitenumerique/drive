@@ -2,16 +2,22 @@
 Unit tests for the item model
 """
 
+import importlib
 import random
 import smtplib
+import threading
+import time
 from datetime import timedelta
 from logging import Logger
 from unittest import mock
+from uuid import uuid4
 
+from django.apps import apps as django_apps
 from django.contrib.auth.models import AnonymousUser
 from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.db import connection, connections
 from django.utils import timezone
 
 import pytest
@@ -19,6 +25,7 @@ from lasuite.drf.models.choices import LinkReachChoices
 
 from core import factories, models
 from core.storage.cache import get_storage_used_cache_key
+from core.triggers import ReadOnlyField
 
 pytestmark = pytest.mark.django_db
 
@@ -1757,3 +1764,191 @@ def test_models_items_get_abilities_link_password_inherited_from_ancestor():
     user = AnonymousUser()
     user.unlocked_link_items = {parent.link_unlock_key}
     assert child.get_abilities(user)["retrieve"] is True
+
+
+# the nb_direct_accesses field kept by a trigger
+
+
+def _nb_direct_accesses(item):
+    """Read the count from the database, not the one loaded with the item."""
+    item.refresh_from_db(fields=["nb_direct_accesses"])
+    return item.nb_direct_accesses
+
+
+def test_models_items_nb_direct_accesses_follows_the_accesses():
+    """
+    The triggers keep the accesses set directly on each item, whatever changes them:
+    saves, bulk creates, bulk deletes, moves, QuerySet.update() and cascades.
+    """
+    item, other = factories.ItemFactory.create_batch(2)
+    assert _nb_direct_accesses(item) == 0
+
+    access = factories.UserItemAccessFactory(item=item)
+    models.ItemAccess.objects.bulk_create(
+        [models.ItemAccess(item=item, team=f"team-{index}", role="reader") for index in range(3)]
+    )
+    assert _nb_direct_accesses(item) == 4
+
+    access.item = other
+    access.save()
+    assert (_nb_direct_accesses(item), _nb_direct_accesses(other)) == (3, 1)
+
+    access.role = "editor"
+    access.save()
+    assert (_nb_direct_accesses(item), _nb_direct_accesses(other)) == (3, 1)
+
+    models.ItemAccess.objects.filter(item=item, team="team-2").update(item=other)
+    assert (_nb_direct_accesses(item), _nb_direct_accesses(other)) == (2, 2)
+    models.ItemAccess.objects.filter(team="team-2").update(item=item)
+
+    models.ItemAccess.objects.filter(item=item, team="team-0").delete()
+    assert _nb_direct_accesses(item) == 2
+
+    access.user.delete()  # cascades to the access
+    assert (_nb_direct_accesses(item), _nb_direct_accesses(other)) == (2, 0)
+
+
+def test_models_items_save_keeps_nb_direct_accesses():
+    """
+    Saving an item loaded before a change of accesses does not overwrite the count, and
+    a new item starts without accesses, even copied from another one or bulk created.
+    """
+    item = factories.ItemFactory()
+    loaded = models.Item.objects.get(pk=item.pk)
+    factories.UserItemAccessFactory(item=item)
+
+    loaded.title = "renamed"
+    loaded.save()
+
+    assert _nb_direct_accesses(item) == 1
+    assert models.Item.objects.get(pk=item.pk).title == "renamed"
+
+    copy = models.Item.objects.get(pk=item.pk)
+    copy.pk = None
+    copy.id = uuid4()
+    copy.path = str(copy.id)
+    copy._state.adding = True  # pylint: disable=protected-access
+    copy.save()
+    assert copy.nb_direct_accesses == 1
+    assert _nb_direct_accesses(copy) == 0
+
+    created = models.Item(title="created", type=models.ItemTypeChoices.FOLDER, creator=item.creator)
+    created.path = str(created.id)
+    created.nb_direct_accesses = 7
+    models.Item.objects.bulk_create([created])
+    assert _nb_direct_accesses(created) == 0
+
+
+def test_models_items_annotate_nb_accesses_sums_the_ancestors():
+    """The number of accesses of an item sums the accesses set on it and its ancestors."""
+    root = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER)
+    folder = factories.ItemFactory(parent=root, type=models.ItemTypeChoices.FOLDER)
+    file = factories.ItemFactory(parent=folder)
+    factories.UserItemAccessFactory.create_batch(3, item=root)
+    factories.UserItemAccessFactory(item=file)
+    factories.UserItemAccessFactory()  # an unrelated access
+
+    counts = dict(
+        models.Item.objects.filter(pk__in=[root.pk, folder.pk, file.pk])
+        .annotate_nb_accesses()
+        .values_list("pk", "nb_accesses_annotated")
+    )
+
+    assert counts == {root.pk: 3, folder.pk: 3, file.pk: 4}
+    assert [item.nb_accesses for item in (root, folder, file)] == [3, 3, 4]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_models_items_nb_direct_accesses_locks_items_in_key_order():
+    """
+    A statement changing the accesses of several items locks them in the order of their
+    keys, whatever the order of its rows: two such statements wait for each other but
+    never deadlock, each holding an item the other one waits for.
+
+    Another transaction holds the item with the smallest key: a statement adding an
+    access to each item waits for it before locking any other item.
+    """
+    first, *others = sorted(factories.ItemFactory.create_batch(20), key=lambda item: item.pk)
+
+    def share():
+        # The rows give the first item last
+        models.ItemAccess.objects.bulk_create(
+            [
+                models.ItemAccess(item=item, team=f"team-{item.pk}", role="reader")
+                for item in [*reversed(others), first]
+            ]
+        )
+        connection.close()
+
+    holder, checker = (connections.create_connection("default") for _ in range(2))
+    sharing = threading.Thread(target=share)
+    holder.set_autocommit(False)
+    try:
+        with holder.cursor() as cursor:
+            cursor.execute("SELECT FROM drive_item WHERE id = %s FOR NO KEY UPDATE", [first.pk])
+        sharing.start()
+
+        with checker.cursor() as cursor:
+            for _ in range(500):
+                cursor.execute(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                )
+                if cursor.fetchone()[0]:
+                    break
+                time.sleep(0.01)
+            else:
+                pytest.fail("the statement adding the accesses never waited")
+
+            # Fails if the waiting statement has locked any of the other items
+            checker.set_autocommit(False)
+            cursor.execute(
+                "SELECT FROM drive_item WHERE id = ANY(%s) FOR NO KEY UPDATE NOWAIT",
+                [[item.pk for item in others]],
+            )
+            checker.rollback()
+    finally:
+        holder.rollback()
+        if sharing.is_alive():
+            sharing.join()
+        holder.close()
+        checker.close()
+
+    assert {_nb_direct_accesses(item) for item in [first, *others]} == {1}
+
+
+def test_models_items_nb_direct_accesses_read_only():
+    """Only the trigger on the accesses changes the count: writing it is ignored."""
+    item = factories.ItemFactory()
+    factories.UserItemAccessFactory(item=item)
+
+    models.Item.objects.filter(pk=item.pk).update(nb_direct_accesses=5, title="renamed")
+
+    assert _nb_direct_accesses(item) == 1
+    assert models.Item.objects.get(pk=item.pk).title == "renamed"
+
+    item.nb_direct_accesses = 5
+    item.save()
+    assert _nb_direct_accesses(item) == 1
+
+
+def test_models_items_fill_nb_direct_accesses(monkeypatch):
+    """
+    The migration filling the field writes the exact count of every item, batch by
+    batch: whatever the trigger applied before, and for items without accesses too.
+    """
+    filling = importlib.import_module("core.migrations.0041_fill_item_nb_direct_accesses")
+    monkeypatch.setattr(filling, "BATCH_SIZE", 2)
+    items = factories.ItemFactory.create_batch(5)
+    factories.UserItemAccessFactory.create_batch(3, item=items[0])
+    factories.UserItemAccessFactory(item=items[3])
+
+    # Counts the trigger would have applied from 0 before the filling, or wrong ones
+    with connection.cursor() as cursor:
+        ReadOnlyField.allow_writes(cursor, models.Item, "nb_direct_accesses")
+    models.Item.objects.filter(pk__in=[item.pk for item in items]).update(nb_direct_accesses=-1)
+
+    schema_editor = mock.Mock(connection=connection, quote_name=connection.ops.quote_name)
+    filling.fill_nb_direct_accesses(django_apps, schema_editor)
+
+    assert [_nb_direct_accesses(item) for item in items] == [3, 0, 0, 1, 0]

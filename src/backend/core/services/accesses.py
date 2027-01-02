@@ -16,16 +16,28 @@ def batch_share_process_rows(item, issuer, rows):
     an invitation unless one already exists. Return the created shares and the
     skipped emails.
     """
-    # A concurrent batch share of the same item waits here, then sees the shares
-    # created by this one. Inserts referencing the item are not blocked.
-    models.Item.objects.select_for_update(no_key=True).get(pk=item.pk)
-
     # Emails are normalized by the serializer, like the stored ones.
     # Active users come last, so they win over inactive ones sharing their email.
     users_by_email = {
         user.email: user
         for user in models.User.objects.filter(email__in=rows.keys()).order_by("is_active")
     }
+
+    # Lock the item, and the descendants whose accesses of these users the share may
+    # remove, all at once in the order of their keys, like the triggers counting the
+    # accesses: a concurrent change of accesses on them (another batch share, a user
+    # leaving) waits instead of deadlocking, and a concurrent batch share of the same
+    # item sees the shares created by this one. Inserts referencing them are not
+    # blocked.
+    descendants_with_accesses = models.ItemAccess.objects.filter(
+        item__path__in_subtree=item.path, user__in=users_by_email.values()
+    ).values("item_id")
+    list(
+        models.Item.objects.filter(db.Q(pk=item.pk) | db.Q(pk__in=descendants_with_accesses))
+        .order_by("pk")
+        .select_for_update(no_key=True)
+        .values_list("pk", flat=True)
+    )
 
     # Compute the max role each matched user already holds on the item or one
     # of its ancestors, mirroring the single access creation checks. Users with

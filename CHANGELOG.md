@@ -8,6 +8,10 @@ and this project adheres to
 
 ## [Unreleased]
 
+### Changed
+
+- ⚡️(backend) count the accesses of items from a column of direct accesses
+
 ## [v1.4.0] - 2026-12-21
 
 ### Added

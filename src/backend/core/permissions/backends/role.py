@@ -252,6 +252,10 @@ class RolePermissionsBackend(PermissionsBackend):
         # see roles_at and docs/scaling.md
         return models.ItemAccess.objects.filter(item_id__in=str(item.path).split("."))
 
+    def annotate_nb_accesses(self, queryset):
+        """The accesses of an item are the ItemAccess rows on its path labels: sum their counts."""
+        return queryset.annotate_nb_accesses()
+
     def roles_at(self, user: models.User | AnonymousUser, path: str) -> QuerySet[str]:
         """Return the roles the user holds at the given path, direct or inherited."""
         # Not `item__path__ancestors=path`: its `@>` operator can only use the GiST

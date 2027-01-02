@@ -45,6 +45,7 @@ from timezone_field import TimeZoneField
 from core.permissions import get_permissions_backend
 from core.services.mail import get_email_base_url, send_templated_email
 from core.storage.cache import invalidate_storage_used_cache
+from core.triggers import CountRelatedRows, ReadOnlyField
 from core.utils.item_title import manage_unique_title as manage_unique_title_utils
 
 logger = getLogger(__name__)
@@ -1135,6 +1136,23 @@ class ItemQuerySet(AnnotateUserRoleQuerySetMixin, TreeQuerySet):
         favorite = ItemFavorite.objects.filter(item_id=models.OuterRef("pk"), user=user)
         return self.exclude(models.Exists(favorite))
 
+    def annotate_nb_accesses(self):
+        """
+        Annotate each item with the number of accesses applying to it, its own and its
+        ancestors' (nb_accesses_annotated), in the query listing the items: the sum of
+        the nb_direct_accesses of the items whose ids make its path (see IdInPath), a few
+        primary key lookups whatever the number of accesses.
+        """
+        nb_accesses = (
+            self.model.objects.filter(IdInPath(models.F("id"), models.OuterRef("path")))
+            .order_by()
+            .annotate(total=models.Func(models.F("nb_direct_accesses"), function="SUM"))
+            .values("total")
+        )
+        return self.annotate(
+            nb_accesses_annotated=models.Subquery(nb_accesses, output_field=models.IntegerField())
+        )
+
     def owned_by(self, user):
         """Filter items the given user owns, directly or through an ancestor access."""
         owner_access = ItemAccess.objects.filter(
@@ -1391,6 +1409,9 @@ class Item(TreeModel, BaseModel):
             "or the client_id of the resource server that created it."
         ),
     )
+    # The accesses set on this item itself, not on its ancestors: counted by a trigger on
+    # the accesses (see ItemAccess.Meta), read only for the application (see Meta)
+    nb_direct_accesses = models.IntegerField(default=0, editable=False)
 
     label_size = 7
 
@@ -1416,6 +1437,8 @@ class Item(TreeModel, BaseModel):
                 ),
                 name="check_target_only_on_restrictions",
             ),
+            # Saving an item loaded before a change of its accesses keeps the count
+            ReadOnlyField(name="item_nb_direct_accesses_read_only", field="nb_direct_accesses"),
         ]
         indexes = [
             GistIndex(fields=["path"]),
@@ -1591,7 +1614,9 @@ class Item(TreeModel, BaseModel):
         items_by_cache_key = {
             item.get_nb_accesses_cache_key(): item
             for item in items
-            if not hasattr(item, "_nb_accesses") and item.type != ItemTypeChoices.RESTRICTION
+            if not hasattr(item, "_nb_accesses")
+            and not hasattr(item, "nb_accesses_annotated")
+            and item.type != ItemTypeChoices.RESTRICTION
         }
         for cache_key, nb_accesses in cache.get_many(list(items_by_cache_key)).items():
             if nb_accesses is not None:
@@ -1607,6 +1632,9 @@ class Item(TreeModel, BaseModel):
             if self.type == ItemTypeChoices.RESTRICTION:
                 # Annotated by with_restriction_target for the users accessing the target
                 return getattr(self, "nb_target_accesses", 0)
+            if hasattr(self, "nb_accesses_annotated"):
+                # Counted by the database with the item (ItemQuerySet.annotate_nb_accesses)
+                return self.nb_accesses_annotated
             cache_key = self.get_nb_accesses_cache_key()
             nb_accesses = cache.get(cache_key)
 
@@ -2456,6 +2484,9 @@ class ItemAccess(BaseModel):
                 | models.Q(user__isnull=True, team__gt=""),
                 name="check_item_access_either_user_or_team",
                 violation_error_message=_("Either user or team must be set, not both."),
+            ),
+            CountRelatedRows(
+                name="item_access_count", foreign_key="item", count_field="nb_direct_accesses"
             ),
         ]
 
