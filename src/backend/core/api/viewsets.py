@@ -1876,13 +1876,13 @@ class ItemViewSet(
                 if item_id not in parents and item_id not in missing_parent_ids:
                     missing_parent_ids.add(item_id)
 
-        # Fetch missing ancestors from database
+        # Fetch missing ancestors from database, with their number of accesses: they are
+        # serialized with each item below them
         if missing_parent_ids:
-            for parent in (
-                models.Item.objects.annotate_with_numchild()
-                .filter(id__in=missing_parent_ids)
-                .iterator()
-            ):
+            parents_queryset = get_permissions_backend().annotate_nb_accesses(
+                models.Item.objects.annotate_with_numchild().filter(id__in=missing_parent_ids)
+            )
+            for parent in parents_queryset.iterator():
                 parents[str(parent.id)] = parent
 
         # Set parents for each item
@@ -2097,14 +2097,12 @@ class ItemViewSet(
         item = self.get_object()
         try:
             with transaction.atomic():
-                deleted, _ = models.ItemAccess.objects.filter(
+                models.ItemAccess.objects.filter(
                     item__path__in_subtree=item.path, user=request.user
                 ).delete()
                 models.LinkTrace.objects.filter(
                     item__path__in_subtree=item.path, user=request.user
                 ).delete()
-                if deleted:
-                    transaction.on_commit(item.invalidate_nb_accesses_cache)
         except DatabaseError:
             logger.error(
                 "Impossible to leave item %s for user %s",

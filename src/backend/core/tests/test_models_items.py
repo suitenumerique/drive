@@ -1204,62 +1204,51 @@ def test_models_items__email_invitation__skipped_when_email_host_missing(
 # item number of accesses
 
 
-def test_models_items_nb_accesses_cache_is_set_and_retrieved(
+def test_models_items_nb_accesses_counts_the_accesses_of_the_ancestors(
     django_assert_num_queries,
-    django_capture_on_commit_callbacks,
 ):
-    """Test that nb_accesses is cached after the first computation."""
-    item = factories.ItemFactory()
-    key = f"item_{item.id!s}_nb_accesses"
+    """An item read on its own counts its accesses and its ancestors' in one query."""
+    parent = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER)
+    item = factories.ItemFactory(parent=parent)
     nb_accesses = random.randint(1, 4)
     factories.UserItemAccessFactory.create_batch(nb_accesses, item=item)
+    factories.UserItemAccessFactory(item=parent)
     factories.UserItemAccessFactory()  # An unrelated access should not be counted
 
-    # Initially, the nb_accesses should not be cached
-    assert cache.get(key) is None
-
-    # Compute the nb_accesses for the first time (this should set the cache)
     with django_assert_num_queries(1):
-        assert item.nb_accesses == nb_accesses
-
-    # Ensure that the nb_accesses is now cached
-    with django_assert_num_queries(0):
-        assert item.nb_accesses == nb_accesses
-    assert cache.get(key) == nb_accesses
-
-    # The cache value should be invalidated when a item access is created
-    with django_capture_on_commit_callbacks(execute=True):
-        models.ItemAccess.objects.create(item=item, user=factories.UserFactory(), role="reader")
-    assert cache.get(key) is None  # Cache should be invalidated
-    with django_assert_num_queries(1):
-        new_nb_accesses = item.nb_accesses
-    assert new_nb_accesses == nb_accesses + 1
-    assert cache.get(key) == new_nb_accesses  # Cache should now contain the new value
+        assert item.nb_accesses == nb_accesses + 1
 
 
-def test_models_items_nb_accesses_cache_is_invalidated_on_access_removal(
-    django_assert_num_queries,
-    django_capture_on_commit_callbacks,
-):
-    """Test that the cache is invalidated when an item access is deleted."""
+def test_models_items_nb_accesses_up_to_date():
+    """The number of accesses follows the accesses created and deleted, without delay."""
     item = factories.ItemFactory()
-    key = f"item_{item.id!s}_nb_accesses"
     access = factories.UserItemAccessFactory(item=item)
-
-    # Initially, the nb_accesses should be cached
     assert item.nb_accesses == 1
-    assert cache.get(key) == 1
 
-    # Remove the access and check if cache is invalidated
-    with django_capture_on_commit_callbacks(execute=True):
-        access.delete()
-    assert cache.get(key) is None  # Cache should be invalidated
+    models.ItemAccess.objects.create(item=item, user=factories.UserFactory(), role="reader")
+    assert item.nb_accesses == 2
 
-    # Recompute the nb_accesses (this should trigger a cache set)
+    access.delete()
+    models.ItemAccess.objects.filter(item=item).delete()  # bulk, as the reconciliation
+    assert item.nb_accesses == 0
+
+
+def test_models_items_annotate_nb_accesses(django_assert_num_queries):
+    """A list counts the accesses of its items in the query listing them."""
+    parent = factories.ItemFactory(type=models.ItemTypeChoices.FOLDER)
+    children = factories.ItemFactory.create_batch(3, parent=parent)
+    factories.UserItemAccessFactory.create_batch(2, item=parent)
+    factories.UserItemAccessFactory(item=children[0])
+
     with django_assert_num_queries(1):
-        new_nb_accesses = item.nb_accesses
-    assert new_nb_accesses == 0
-    assert cache.get(key) == 0  # Cache should now contain the new value
+        counts = {
+            item.pk: item.nb_accesses
+            for item in models.Item.objects.filter(
+                pk__in=[child.pk for child in children]
+            ).annotate_nb_accesses()
+        }
+
+    assert counts == {children[0].pk: 3, children[1].pk: 2, children[2].pk: 2}
 
 
 @pytest.mark.parametrize("item_type", models.ItemTypeChoices.values)

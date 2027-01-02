@@ -368,12 +368,6 @@ def test_items_api_tree_authenticated_direct_access(django_assert_num_queries):
         item__type=models.ItemTypeChoices.FOLDER,
     )
 
-    # Without nb_accesses cache
-    with django_assert_num_queries(5):
-        # access to the tree for level2_2
-        client.get(f"/api/v1.0/items/{level3_1.item.id}/tree/")
-
-    # With nb_accesses cache
     with django_assert_num_queries(5):
         # access to the tree for level2_2
         response = client.get(f"/api/v1.0/items/{level3_1.item.id}/tree/")

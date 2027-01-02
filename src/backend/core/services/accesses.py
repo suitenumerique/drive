@@ -83,11 +83,9 @@ def batch_share_process_rows(item, issuer, rows):
             created_invitations.append((email, role))
 
     # Saving the accesses one by one would walk the whole subtree for each of
-    # them: create them at once, then clean the descendants and the cache once.
+    # them: create them at once, then clean the descendants once.
     models.ItemAccess.objects.bulk_create(accesses)
     synchronize_descendants_accesses(item, *accesses)
-    if accesses:
-        item.invalidate_nb_accesses_cache()
 
     return created_accesses, created_invitations, skipped
 

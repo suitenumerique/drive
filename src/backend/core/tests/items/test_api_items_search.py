@@ -3,6 +3,8 @@
 
 import random
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 import pytest
@@ -1140,4 +1142,41 @@ def test_api_items_search_parents_readable_only(
     assert len(results) == 1
     assert [parent["id"] for parent in results[0]["parents"]] == [
         str(folders[level].id) for level in expected_parent_levels
+    ]
+
+
+def test_api_items_search_parents_nb_accesses_counted_with_them():
+    """
+    The parents of the results are serialized with each result: their number of
+    accesses is counted in the query fetching them, not one query each time.
+    """
+    user = factories.UserFactory()
+    client = APIClient()
+    client.force_login(user)
+
+    root = factories.ItemFactory(users=[(user, "owner")], type=models.ItemTypeChoices.FOLDER)
+    factories.UserItemAccessFactory(item=root)
+    folder = factories.ItemFactory(parent=root, type=models.ItemTypeChoices.FOLDER)
+    factories.UserItemAccessFactory(item=folder)
+    for _ in range(5):
+        factories.ItemFactory(
+            parent=folder,
+            title="needle",
+            type=models.ItemTypeChoices.FILE,
+            update_upload_state=models.ItemUploadStateChoices.READY,
+        )
+
+    with CaptureQueriesContext(connection) as context:
+        response = client.get("/api/v1.0/items/search/?title=needle")
+
+    assert response.status_code == 200
+    results = response.json()["results"]
+    assert len(results) == 5
+    for result in results:
+        assert result["nb_accesses"] == 3
+        assert [parent["nb_accesses"] for parent in result["parents"]] == [2, 3]
+    assert not [
+        query
+        for query in context.captured_queries
+        if query["sql"].startswith('SELECT COUNT(*) AS "__count" FROM "drive_item_access"')
     ]

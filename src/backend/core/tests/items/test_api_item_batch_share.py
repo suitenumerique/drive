@@ -8,7 +8,6 @@ from unittest import mock
 from uuid import UUID
 
 from django.core import mail
-from django.core.cache import cache
 from django.db import connection, connections, transaction
 from django.test import override_settings
 
@@ -505,20 +504,19 @@ def test_api_item_batch_share_synchronizes_descendants():
 
 @override_settings(ALLOW_SHARE_IMPORT_FILE=True)
 @pytest.mark.parametrize(
-    "users_count, expected_queries, expected_cache_calls",
-    [(1, 11, 1), (20, 11, 1), (500, 11, 1)],
+    "users_count, expected_queries",
+    [(1, 10), (20, 10), (500, 10)],
 )
 def test_api_item_batch_share_cost(
     users_count,
     expected_queries,
-    expected_cache_calls,
     django_assert_num_queries,
     django_capture_on_commit_callbacks,
 ):
     """
     Sharing a folder of 3 items with 1, 20 or 500 users should run the pinned
-    number of queries and cache invalidation calls. The invitation emails are not
-    counted: a Celery worker sends them, out of the request.
+    number of queries. The invitation emails are not counted: a Celery worker
+    sends them, out of the request.
     """
     user = factories.UserFactory()
     item = factories.ItemFactory(users=[(user, "owner")], type=models.ItemTypeChoices.FOLDER)
@@ -533,10 +531,8 @@ def test_api_item_batch_share_cost(
     client = APIClient()
     client.force_login(user)
 
-    # The cache is invalidated once the transaction commits
     with (
         mock.patch.object(send_invitation_mail, "delay") as mock_delay,
-        mock.patch.object(cache, "delete_many") as cache_delete_many,
         django_assert_num_queries(expected_queries),
         django_capture_on_commit_callbacks(execute=True),
     ):
@@ -544,47 +540,7 @@ def test_api_item_batch_share_cost(
 
     assert response.status_code == 200
     assert response.json()["accesses_created"] == users_count
-    assert cache_delete_many.call_count == expected_cache_calls
     assert mock_delay.call_count == users_count
-
-
-@override_settings(ALLOW_SHARE_IMPORT_FILE=True)
-def test_api_item_batch_share_invalidates_nb_accesses_cache(
-    django_capture_on_commit_callbacks,
-):
-    """
-    The nb_accesses cache of the item and its descendants should be invalidated
-    once the accesses are committed, so that no request can cache the count
-    from before the batch in between.
-    """
-    user = factories.UserFactory()
-    item = factories.ItemFactory(users=[(user, "owner")], type=models.ItemTypeChoices.FOLDER)
-    child = factories.ItemFactory(parent=item)
-    factories.UserFactory(email="alice@example.com")
-
-    client = APIClient()
-    client.force_login(user)
-
-    # Warm the cache for both items
-    assert item.nb_accesses == 1
-    assert child.nb_accesses == 1
-
-    with django_capture_on_commit_callbacks() as callbacks:
-        response = client.post(
-            batch_share_url(item),
-            {"rows": [{"email": "alice@example.com", "role": "editor"}]},
-            format="json",
-        )
-
-    assert response.status_code == 200
-    assert cache.get(item.get_nb_accesses_cache_key()) == 1
-    assert cache.get(child.get_nb_accesses_cache_key()) == 1
-
-    for callback in callbacks:
-        callback()
-
-    assert cache.get(item.get_nb_accesses_cache_key()) is None
-    assert cache.get(child.get_nb_accesses_cache_key()) is None
 
 
 @pytest.mark.django_db(transaction=True)

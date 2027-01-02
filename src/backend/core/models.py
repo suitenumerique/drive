@@ -17,7 +17,6 @@ from django.contrib.auth.hashers import check_password, identify_hasher, make_pa
 from django.contrib.postgres.fields import ArrayField
 from django.contrib.postgres.indexes import GistIndex
 from django.core import mail, validators
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.db.models.expressions import RawSQL
@@ -519,16 +518,8 @@ class UserReconciliation(BaseModel):
         # Actually perform the bulk operations
         ItemAccess.objects.bulk_update(updated_accesses, ["user", "role"])
         if removed_accesses:
-            from core.api.utils import filter_root_paths  # noqa: PLC0415  # pylint: disable=import-outside-toplevel
-
             ids_to_delete = [entry.id for entry in removed_accesses]
             ItemAccess.objects.filter(id__in=ids_to_delete).delete()
-            # Bulk delete bypasses ItemAccess.delete(), so the nb_accesses cache
-            # of the affected items must be invalidated explicitly.
-            # Deduplicate to one invalidation per root path: each call covers its subtree.
-            items_by_path = {str(entry.item.path): entry.item for entry in removed_accesses}
-            for path in filter_root_paths(list(items_by_path.keys())):
-                items_by_path[path].invalidate_nb_accesses_cache()
 
         ItemFavorite.objects.bulk_update(updated_favorites, ["user"])
         if removed_favorites:
@@ -1593,10 +1584,6 @@ class Item(TreeModel, BaseModel):
         """Return the depth of the item in the tree."""
         return len(self.path)
 
-    def get_nb_accesses_cache_key(self):
-        """Generate a unique cache key for each item."""
-        return f"item_{self.id!s}_nb_accesses"
-
     def manage_unique_title(self, title):
         """Manage the unique title in the same path."""
         return manage_unique_title_utils(
@@ -1604,28 +1591,14 @@ class Item(TreeModel, BaseModel):
             title,
         )
 
-    @classmethod
-    def prefetch_nb_accesses(cls, items):
-        """
-        Read the cached number of accesses of many items in a single cache round trip,
-        items missing from the cache compute it when their `nb_accesses` is read.
-        """
-        # Restrictions report their nb_target_accesses annotation, nothing to cache
-        items_by_cache_key = {
-            item.get_nb_accesses_cache_key(): item
-            for item in items
-            if not hasattr(item, "_nb_accesses")
-            and not hasattr(item, "nb_accesses_annotated")
-            and item.type != ItemTypeChoices.RESTRICTION
-        }
-        for cache_key, nb_accesses in cache.get_many(list(items_by_cache_key)).items():
-            if nb_accesses is not None:
-                # pylint: disable-next=protected-access
-                items_by_cache_key[cache_key]._nb_accesses = nb_accesses  # noqa: SLF001
-
     @property
     def nb_accesses(self):
-        """Calculate the number of accesses."""
+        """
+        Return the number of accesses applying to the item, its own and its ancestors'.
+
+        Lists count them in their own query (ItemQuerySet.annotate_nb_accesses), an item
+        read on its own counts them in one query.
+        """
         try:
             return self._nb_accesses
         except AttributeError:
@@ -1635,14 +1608,7 @@ class Item(TreeModel, BaseModel):
             if hasattr(self, "nb_accesses_annotated"):
                 # Counted by the database with the item (ItemQuerySet.annotate_nb_accesses)
                 return self.nb_accesses_annotated
-            cache_key = self.get_nb_accesses_cache_key()
-            nb_accesses = cache.get(cache_key)
-
-            if nb_accesses is None:
-                nb_accesses = get_permissions_backend().effective_accesses(self).count()
-                cache.set(cache_key, nb_accesses)
-
-            return nb_accesses
+            return get_permissions_backend().effective_accesses(self).count()
 
     @property
     def numchild(self):
@@ -1675,16 +1641,6 @@ class Item(TreeModel, BaseModel):
         if len(self.path) > 1:
             return self._meta.model.objects.filter(path=str(self.path[:-1])).first()
         return None
-
-    def invalidate_nb_accesses_cache(self):
-        """
-        Invalidate the cache for number of accesses, including on affected descendants.
-        """
-        keys = [
-            item.get_nb_accesses_cache_key()
-            for item in self._meta.model.objects.filter(path__in_subtree=self.path).only("id")
-        ]
-        transaction.on_commit(lambda: cache.delete_many(keys))
 
     def get_role(self, user):
         """Return the role a user has on an item."""
@@ -2255,7 +2211,6 @@ class Item(TreeModel, BaseModel):
             target=item,
             title=item.title,
         )
-        item.invalidate_nb_accesses_cache()
 
         return item
 
@@ -2341,8 +2296,6 @@ class Item(TreeModel, BaseModel):
             for node in [item, *explicit.distinct().order_by("path")]:
                 node._normalize_explicit_accesses()  # noqa: SLF001  # pylint: disable=protected-access
                 node._normalize_explicit_link_reach()  # noqa: SLF001  # pylint: disable=protected-access
-
-        item.invalidate_nb_accesses_cache()
 
         return item
 
@@ -2492,16 +2445,6 @@ class ItemAccess(BaseModel):
 
     def __str__(self):
         return f"{self.user!s} is {self.role:s} in item {self.item!s}"
-
-    def save(self, *args, **kwargs):
-        """Override save to clear the item's cache for number of accesses."""
-        super().save(*args, **kwargs)
-        self.item.invalidate_nb_accesses_cache()
-
-    def delete(self, *args, **kwargs):
-        """Override delete to clear the item's cache for number of accesses."""
-        super().delete(*args, **kwargs)
-        self.item.invalidate_nb_accesses_cache()
 
     @property
     def target_key(self):
